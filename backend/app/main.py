@@ -107,6 +107,21 @@ async def lifespan(app: FastAPI):
                 BEFORE UPDATE OR DELETE ON supplier_risk_snapshots
                 FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_supplier_risk_snapshot_mutation()
             """))
+            await conn.execute(text("""
+                CREATE OR REPLACE FUNCTION pgcc_prevent_supplier_access_review_mutation()
+                RETURNS trigger AS $review$
+                BEGIN
+                    RAISE EXCEPTION 'Supplier access reviews are append-only'
+                        USING ERRCODE = '55000';
+                END;
+                $review$ LANGUAGE plpgsql;
+            """))
+            await conn.execute(text("DROP TRIGGER IF EXISTS trg_supplier_access_reviews_append_only ON supplier_access_reviews"))
+            await conn.execute(text("""
+                CREATE TRIGGER trg_supplier_access_reviews_append_only
+                BEFORE UPDATE OR DELETE ON supplier_access_reviews
+                FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_supplier_access_review_mutation()
+            """))
         print("PGCC | development schema ensured via create_all")
     else:
         print("PGCC | production schema must be managed through Alembic migrations")
