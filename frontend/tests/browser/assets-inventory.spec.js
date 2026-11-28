@@ -414,6 +414,8 @@ test('admin manages asset relationships and reviews supplier and risk impact', a
   await riskRequest;
 
   await page.getByRole('button', { name: 'Fermer' }).click();
+  // Wait for Vue to remove the relation modal before interacting with the page beneath it.
+  await expect(page.locator('.overlay')).toHaveCount(0);
   await page.getByRole('button', { name: 'Impact' }).first().click();
   await expect(page.getByRole('heading', { name: 'Analyse d’impact — Serveur de production' })).toBeVisible();
   await expect(page.getByText('Synthèse des risques liés à l’actif et à ses dépendances')).toBeVisible();
