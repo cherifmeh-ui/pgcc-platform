@@ -24,6 +24,44 @@ async def lifespan(app: FastAPI):
         async with engine.begin() as conn:
             await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
             await conn.run_sync(Base.metadata.create_all)
+            # create_all does not manage PostgreSQL triggers; mirror the Alembic
+            # append-only guards in disposable development schemas.
+            await conn.execute(text("""
+                CREATE OR REPLACE FUNCTION pgcc_prevent_risk_assessment_mutation()
+                RETURNS trigger AS $
+                BEGIN
+                    RAISE EXCEPTION 'Risk assessments are immutable; create a superseding assessment'
+                        USING ERRCODE = '55000';
+                END;
+                $ LANGUAGE plpgsql;
+            """))
+            await conn.execute(text("DROP TRIGGER IF EXISTS trg_risk_assessments_append_only ON risk_assessments"))
+            await conn.execute(text("""
+                CREATE TRIGGER trg_risk_assessments_append_only
+                BEFORE UPDATE OR DELETE ON risk_assessments
+                FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_risk_assessment_mutation()
+            """))
+            await conn.execute(text("""
+                CREATE OR REPLACE FUNCTION pgcc_prevent_published_risk_methodology_mutation()
+                RETURNS trigger AS $
+                BEGIN
+                    IF OLD.status IN ('active', 'retired') THEN
+                        RAISE EXCEPTION 'Published risk methodologies are immutable; create a new version'
+                            USING ERRCODE = '55000';
+                    END IF;
+                    IF TG_OP = 'DELETE' THEN
+                        RETURN OLD;
+                    END IF;
+                    RETURN NEW;
+                END;
+                $ LANGUAGE plpgsql;
+            """))
+            await conn.execute(text("DROP TRIGGER IF EXISTS trg_risk_methodologies_immutable ON risk_methodologies"))
+            await conn.execute(text("""
+                CREATE TRIGGER trg_risk_methodologies_immutable
+                BEFORE UPDATE OR DELETE ON risk_methodologies
+                FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_published_risk_methodology_mutation()
+            """))
         print("PGCC | development schema ensured via create_all")
     else:
         print("PGCC | production schema must be managed through Alembic migrations")

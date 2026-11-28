@@ -156,3 +156,16 @@ Ces points ne bloquent pas la préparation du code générique, mais doivent res
 - stratégies de traitement autorisées et responsabilités organisationnelles.
 
 **Conclusion :** cette conception permet de développer un workflow GRC traçable sans casser les modules existants ni figer arbitrairement des règles métier propres à la CTF. Elle constitue la base de réalisation de l'issue #8, sous réserve de garder les paramètres organisationnels non approuvés inactifs.
+
+
+## 9. État d'implémentation — fondation 0032 (28 novembre 2026)
+
+La première tranche technique est livrée sur `chore/phase0-stabilization` :
+- tables `risk_methodologies` et `risk_assessments`, avec FK restrictives, contraintes de plage/cohérence et index de consultation ;
+- méthodologies en brouillon par défaut ; aucune méthode legacy/CTF n'est créée ni déclarée active ;
+- évaluations immuables en base (UPDATE/DELETE refusés) ; une réévaluation doit créer un nouvel enregistrement chaîné ;
+- méthodologies publiées (`active` ou `retired`) protégées contre modification/suppression ;
+- migration additive `0032_risk_assessment_foundation`, sans conversion ni fabrication de données historiques ;
+- modèles enregistrés pour Alembic et le schéma de développement.
+
+Cette tranche ne fournit pas encore les services/API d'évaluation, décisions de traitement, acceptations formelles ou historique de statuts. Ces éléments restent dans le backlog d'implémentation. Les règles métier CTF non approuvées restent inactives.

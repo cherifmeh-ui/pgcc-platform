@@ -23,6 +23,8 @@ def test_risk_lifecycle_migration_is_additive_and_append_only():
     assert 'down_revision = "0031_risk_action_restrict"' in source
     assert 'ondelete="RESTRICT"' in source
     assert "trg_risk_assessments_append_only" in source
+    assert "trg_risk_methodologies_immutable" in source
+    assert "pgcc_prevent_published_risk_methodology_mutation" in source
     assert "BEFORE UPDATE OR DELETE" in source
     assert "DROP TABLE" not in source.split("def upgrade() -> None:", 1)[1].split("def downgrade() -> None:", 1)[0]
     assert "CREATE" not in source.split("def upgrade() -> None:", 1)[1].split("def downgrade() -> None:", 1)[0] or "CREATE TRIGGER" in source

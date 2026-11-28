@@ -82,6 +82,27 @@ def upgrade() -> None:
     """)
     op.execute("DROP TRIGGER IF EXISTS trg_risk_assessments_append_only ON risk_assessments")
     op.execute("""
+        CREATE OR REPLACE FUNCTION pgcc_prevent_published_risk_methodology_mutation()
+        RETURNS trigger AS $
+        BEGIN
+            IF OLD.status IN ('active', 'retired') THEN
+                RAISE EXCEPTION 'Published risk methodologies are immutable; create a new version'
+                    USING ERRCODE = '55000';
+            END IF;
+            IF TG_OP = 'DELETE' THEN
+                RETURN OLD;
+            END IF;
+            RETURN NEW;
+        END;
+        $ LANGUAGE plpgsql;
+    """)
+    op.execute("DROP TRIGGER IF EXISTS trg_risk_methodologies_immutable ON risk_methodologies")
+    op.execute("""
+        CREATE TRIGGER trg_risk_methodologies_immutable
+        BEFORE UPDATE OR DELETE ON risk_methodologies
+        FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_published_risk_methodology_mutation()
+    """)
+    op.execute("""
         CREATE TRIGGER trg_risk_assessments_append_only
         BEFORE UPDATE OR DELETE ON risk_assessments
         FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_risk_assessment_mutation()
@@ -98,3 +119,6 @@ def downgrade() -> None:
     if sa.inspect(bind).has_table("risk_methodologies"):
         op.drop_table("risk_methodologies")
     op.execute("DROP FUNCTION IF EXISTS pgcc_prevent_risk_assessment_mutation()")
+    op.execute("DROP FUNCTION IF EXISTS pgcc_prevent_published_risk_methodology_mutation()")
+    if sa.inspect(bind).has_table("risk_methodologies"):
+        op.execute("DROP TRIGGER IF EXISTS trg_risk_methodologies_immutable ON risk_methodologies")
