@@ -196,3 +196,12 @@ Le trigger `0038_supplier_assessment_lock` contrôle aussi au niveau PostgreSQL 
 Les tests PostgreSQL couvrent maintenant ces deux refus, en plus du gel des réponses et de la transition légitime vers `Validée`.
 
 CI Push `46192990922` et PR `46192994766` : **5/5 jobs réussis chacun** ; Backend **634 passed / 69 skipped / 1 warning** ; PostgreSQL **68 passed / 1 warning** ; Playwright **27/27** ; Compose Smoke et Production Runtime Smoke réussis.
+
+
+## Tranche 12 — Sérialisation des mises à jour contractuelles
+
+La route `PATCH /suppliers/{supplier_id}/contracts/{contract_id}` verrouille maintenant la ligne du contrat avec `SELECT FOR UPDATE` avant de calculer et appliquer les changements. Cela évite les mises à jour concurrentes perdues entre deux gestionnaires. Le test unitaire compile la requête PostgreSQL et vérifie la présence du verrou, ainsi que l'exécution de l'audit et du commit.
+
+La sérialisation ne remplace pas l'historique des avenants : la conservation append-only des versions contractuelles (état avant/après, auteur, date, motif, document signé) reste à développer et est suivie dans l'issue #9.
+
+CI HEAD `2772405e5956b3cdc20fe65a322172e31104874b` : Push `46193445354` et PR `46193449117`, **5/5 jobs réussis chacun** ; Backend **635 passed / 69 skipped / 1 warning** ; PostgreSQL **68 passed / 1 warning** ; Playwright **27/27** ; build, Compose Smoke et Production Runtime Smoke réussis.

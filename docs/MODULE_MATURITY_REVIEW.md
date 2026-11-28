@@ -1080,3 +1080,12 @@ Le TPRM reste **Partiel** : validation organisationnelle du questionnaire et des
 Le trigger `0038_supplier_assessment_lock` vérifie désormais les valeurs de décision autorisées, interdit l'auto-validation par l'évaluateur et bloque l'approbation inconditionnelle d'une évaluation Élevée/Critique. Les tests PostgreSQL couvrent ces cas ainsi que le gel du contenu après soumission.
 
 CI HEAD `acc79a407cc4404a67878336bd69be4d4763b037` : Push `46192990922` et PR `46192994766`, **5/5 jobs réussis chacun** ; Backend **634 passed / 69 skipped** ; PostgreSQL **68 passed** ; Playwright **27/27** ; Compose et Production Runtime Smoke réussis.
+
+
+### TPRM — sérialisation des modifications contractuelles (28 novembre 2026)
+
+Le PATCH contrat verrouille désormais la ligne en base (`SELECT FOR UPDATE`) pour éviter les mises à jour concurrentes perdues. Le test unitaire vérifie le SQL PostgreSQL compilé et le chemin audit/commit.
+
+CI HEAD `2772405e5956b3cdc20fe65a322172e31104874b` : Push `46193445354` et PR `46193449117`, **5/5 jobs réussis chacun** ; Backend **635 passed / 69 skipped** ; PostgreSQL **68 passed** ; Playwright **27/27** ; Compose et Production Runtime Smoke réussis.
+
+L'historique append-only des avenants/versions contractuelles reste ouvert (issue #9).
