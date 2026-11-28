@@ -73,7 +73,7 @@ def upgrade() -> None:
 
     op.execute("""
         CREATE OR REPLACE FUNCTION pgcc_prevent_risk_assessment_mutation()
-        RETURNS trigger AS $$
+        RETURNS trigger AS $pgcc$$
         BEGIN
             RAISE EXCEPTION 'Risk assessments are immutable; create a superseding assessment'
                 USING ERRCODE = '55000';
@@ -83,7 +83,7 @@ def upgrade() -> None:
     op.execute("DROP TRIGGER IF EXISTS trg_risk_assessments_append_only ON risk_assessments")
     op.execute("""
         CREATE OR REPLACE FUNCTION pgcc_prevent_published_risk_methodology_mutation()
-        RETURNS trigger AS $
+        RETURNS trigger AS $pgcc$
         BEGIN
             IF OLD.status IN ('active', 'retired') THEN
                 RAISE EXCEPTION 'Published risk methodologies are immutable; create a new version'
@@ -94,7 +94,7 @@ def upgrade() -> None:
             END IF;
             RETURN NEW;
         END;
-        $ LANGUAGE plpgsql;
+        $pgcc$ LANGUAGE plpgsql;
     """)
     op.execute("DROP TRIGGER IF EXISTS trg_risk_methodologies_immutable ON risk_methodologies")
     op.execute("""
@@ -116,7 +116,6 @@ def downgrade() -> None:
         op.drop_index("ix_risk_assessments_methodology_id", table_name="risk_assessments")
         op.drop_index("ix_risk_assessments_risk_assessed_at", table_name="risk_assessments")
         op.drop_table("risk_assessments")
-    if sa.inspect(bind).has_table("risk_methodologies"):
         op.drop_table("risk_methodologies")
     op.execute("DROP FUNCTION IF EXISTS pgcc_prevent_risk_assessment_mutation()")
     op.execute("DROP FUNCTION IF EXISTS pgcc_prevent_published_risk_methodology_mutation()")

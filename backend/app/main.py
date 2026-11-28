@@ -28,12 +28,12 @@ async def lifespan(app: FastAPI):
             # append-only guards in disposable development schemas.
             await conn.execute(text("""
                 CREATE OR REPLACE FUNCTION pgcc_prevent_risk_assessment_mutation()
-                RETURNS trigger AS $
+                RETURNS trigger AS $pgcc$
                 BEGIN
                     RAISE EXCEPTION 'Risk assessments are immutable; create a superseding assessment'
                         USING ERRCODE = '55000';
                 END;
-                $ LANGUAGE plpgsql;
+                $pgcc$ LANGUAGE plpgsql;
             """))
             await conn.execute(text("DROP TRIGGER IF EXISTS trg_risk_assessments_append_only ON risk_assessments"))
             await conn.execute(text("""
@@ -43,7 +43,7 @@ async def lifespan(app: FastAPI):
             """))
             await conn.execute(text("""
                 CREATE OR REPLACE FUNCTION pgcc_prevent_published_risk_methodology_mutation()
-                RETURNS trigger AS $
+                RETURNS trigger AS $pgcc$
                 BEGIN
                     IF OLD.status IN ('active', 'retired') THEN
                         RAISE EXCEPTION 'Published risk methodologies are immutable; create a new version'
@@ -54,7 +54,7 @@ async def lifespan(app: FastAPI):
                     END IF;
                     RETURN NEW;
                 END;
-                $ LANGUAGE plpgsql;
+                $pgcc$ LANGUAGE plpgsql;
             """))
             await conn.execute(text("DROP TRIGGER IF EXISTS trg_risk_methodologies_immutable ON risk_methodologies"))
             await conn.execute(text("""
