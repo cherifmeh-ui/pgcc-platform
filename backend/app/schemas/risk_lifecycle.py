@@ -110,3 +110,21 @@ class RiskTreatmentDecisionResponse(BaseModel):
     action_ids: list[UUID]
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class RiskStatusTransitionCreate(BaseModel):
+    target_status: Literal["Ouvert", "En traitement", "Traité"]
+    reason: str = Field(min_length=3, max_length=2000)
+
+
+class RiskStatusEventResponse(BaseModel):
+    id: UUID
+    risk_id: UUID
+    from_status: str
+    to_status: str
+    reason: str | None
+    actor_id: UUID
+    source_kind: str
+    occurred_at: str
+
+    model_config = ConfigDict(from_attributes=True)

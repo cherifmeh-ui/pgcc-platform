@@ -18,6 +18,7 @@ class RiskResponse(BaseModel):
     owner_id: Optional[UUID] = None
     status: Optional[str] = None
     treatment_plan: Optional[str] = Field(default=None, max_length=10000)
+    status_change_reason: Optional[str] = Field(default=None, min_length=3, max_length=2000)
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
 

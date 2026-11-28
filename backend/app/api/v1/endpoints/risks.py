@@ -13,6 +13,7 @@ from app.core.database import get_db
 from app.models.risk import Risk
 from app.models.risk_lifecycle import (
     RiskAssessment, RiskMethodology, RiskTreatmentDecision, RiskTreatmentActionLink,
+    RiskStatusEvent,
 )
 from app.models.asset import Asset, AssetRiskLink
 from app.models.supplier import SupplierRiskLink
@@ -23,6 +24,7 @@ from app.schemas.risk_lifecycle import (
     RiskAssessmentCreate, RiskAssessmentResponse,
     RiskMethodologyCreate, RiskMethodologyResponse,
     RiskTreatmentDecisionCreate, RiskTreatmentDecisionResponse,
+    RiskStatusTransitionCreate, RiskStatusEventResponse,
 )
 from app.services.risk_lifecycle import calculate_methodology_score
 from app.services.security_logger import enqueue_audit_event, log_action  # log_action retained for test/integration patch compatibility
@@ -159,6 +161,8 @@ async def update_risk(
         )
 
     update_data = risk_data.model_dump(exclude_unset=True)
+    status_change_reason = update_data.pop("status_change_reason", None)
+    previous_status = risk.status
 
     # Validate the effective state, not only fields present in a partial update.
     effective_status = update_data.get("status", risk.status)
@@ -182,6 +186,16 @@ async def update_risk(
 
     for field, value in update_data.items():
         setattr(risk, field, value)
+
+    if risk.status != previous_status:
+        db.add(RiskStatusEvent(
+            risk_id=risk.id,
+            from_status=previous_status,
+            to_status=risk.status,
+            reason=(status_change_reason.strip() if status_change_reason else None),
+            actor_id=current_user.id,
+            source_kind="legacy_api",
+        ))
 
     await enqueue_audit_event(
         db,
@@ -208,6 +222,90 @@ async def update_risk(
         owner_id=risk.owner_id,
         status=risk.status,
         treatment_plan=risk.treatment_plan,
+        created_at=risk.created_at.isoformat() if risk.created_at else None,
+        updated_at=risk.updated_at.isoformat() if risk.updated_at else None,
+    )
+
+
+@router.get(
+    "/{risk_id}/status-history",
+    response_model=List[RiskStatusEventResponse],
+)
+async def list_risk_status_history(
+    risk_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("risks", "read"),
+):
+    exists = await db.execute(select(Risk.id).where(Risk.id == risk_id))
+    if exists.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="Risque introuvable.")
+    result = await db.execute(
+        select(RiskStatusEvent)
+        .where(RiskStatusEvent.risk_id == risk_id)
+        .order_by(RiskStatusEvent.occurred_at.desc(), RiskStatusEvent.id.desc())
+    )
+    return [
+        RiskStatusEventResponse(
+            id=item.id, risk_id=item.risk_id, from_status=item.from_status,
+            to_status=item.to_status, reason=item.reason, actor_id=item.actor_id,
+            source_kind=item.source_kind, occurred_at=item.occurred_at.isoformat(),
+        )
+        for item in result.scalars().all()
+    ]
+
+
+@router.post(
+    "/{risk_id}/transitions",
+    response_model=RiskResponse,
+)
+async def transition_risk_status(
+    risk_id: UUID,
+    payload: RiskStatusTransitionCreate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("risks", "update"),
+):
+    result = await db.execute(
+        select(Risk).where(Risk.id == risk_id).with_for_update()
+    )
+    risk = result.scalar_one_or_none()
+    if risk is None:
+        raise HTTPException(status_code=404, detail="Risque introuvable.")
+    if payload.target_status == risk.status:
+        raise HTTPException(status_code=409, detail="Le risque possède déjà ce statut.")
+    if payload.target_status in {"En traitement", "Traité"} and not (risk.treatment_plan or "").strip():
+        raise HTTPException(
+            status_code=422,
+            detail="Un plan de traitement documenté est obligatoire pour ce statut.",
+        )
+
+    previous_status = risk.status
+    risk.status = payload.target_status
+    db.add(RiskStatusEvent(
+        risk_id=risk.id,
+        from_status=previous_status,
+        to_status=payload.target_status,
+        reason=payload.reason.strip(),
+        actor_id=current_user.id,
+        source_kind="transition_api",
+    ))
+    await db.flush()
+    await enqueue_audit_event(
+        db,
+        user_email=current_user.email,
+        action="TRANSITION",
+        resource="risks",
+        resource_id=risk.ref,
+        details=f"Transition du risque: {previous_status} → {risk.status}",
+        request=request,
+    )
+    await db.commit()
+    await db.refresh(risk)
+    return RiskResponse(
+        id=risk.id, ref=risk.ref, title=risk.title, description=risk.description,
+        threat=risk.threat, impact=risk.impact, likelihood=risk.likelihood,
+        risk_level=risk.risk_level, site=risk.site, owner_id=risk.owner_id,
+        status=risk.status, treatment_plan=risk.treatment_plan,
         created_at=risk.created_at.isoformat() if risk.created_at else None,
         updated_at=risk.updated_at.isoformat() if risk.updated_at else None,
     )
@@ -279,6 +377,15 @@ async def delete_risk(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Ce risque possède des propositions de traitement historisées. La suppression est refusée.",
+        )
+
+    status_event_count = await db.execute(
+        select(func.count(RiskStatusEvent.id)).where(RiskStatusEvent.risk_id == risk.id)
+    )
+    if status_event_count.scalar_one() > 0:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Ce risque possède un historique de statuts immuable. La suppression est refusée.",
         )
 
     await db.delete(risk)

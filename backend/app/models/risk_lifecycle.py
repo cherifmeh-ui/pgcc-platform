@@ -169,3 +169,27 @@ class RiskTreatmentActionLink(Base):
         UUID(as_uuid=True), ForeignKey("action_items.id", ondelete="RESTRICT"), nullable=False
     )
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class RiskStatusEvent(Base):
+    """Append-only record of a risk status change."""
+    __tablename__ = "risk_status_events"
+    __table_args__ = (
+        CheckConstraint(
+            "source_kind IN ('legacy_api', 'transition_api')",
+            name="ck_risk_status_events_source_kind",
+        ),
+        CheckConstraint("btrim(from_status) <> ''", name="ck_risk_status_events_from_status_nonblank"),
+        CheckConstraint("btrim(to_status) <> ''", name="ck_risk_status_events_to_status_nonblank"),
+        Index("ix_risk_status_events_risk_occurred_at", "risk_id", "occurred_at", "id"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    risk_id = Column(UUID(as_uuid=True), ForeignKey("risks.id", ondelete="RESTRICT"), nullable=False)
+    from_status = Column(String(50), nullable=False)
+    to_status = Column(String(50), nullable=False)
+    reason = Column(Text, nullable=True)
+    actor_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    source_kind = Column(String(30), nullable=False)
+    occurred_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)

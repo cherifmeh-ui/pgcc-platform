@@ -155,3 +155,19 @@ async def test_treatment_proposal_rejects_action_from_another_risk():
     assert exc.value.status_code == 422
     db.add.assert_not_called()
     db.commit.assert_not_awaited()
+
+
+
+def test_status_transition_schema_requires_reason_and_excludes_formal_acceptance():
+    from pydantic import ValidationError
+    from app.schemas.risk_lifecycle import RiskStatusTransitionCreate
+
+    valid = RiskStatusTransitionCreate(
+        target_status="En traitement",
+        reason="Plan de traitement lancé",
+    )
+    assert valid.target_status == "En traitement"
+    with pytest.raises(ValidationError):
+        RiskStatusTransitionCreate(target_status="Accepté", reason="Décision")
+    with pytest.raises(ValidationError):
+        RiskStatusTransitionCreate(target_status="Traité", reason="  ")

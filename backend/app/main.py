@@ -62,6 +62,21 @@ async def lifespan(app: FastAPI):
                 BEFORE UPDATE OR DELETE ON risk_methodologies
                 FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_published_risk_methodology_mutation()
             """))
+            await conn.execute(text("""
+                CREATE OR REPLACE FUNCTION pgcc_prevent_risk_status_event_mutation()
+                RETURNS trigger AS $pgcc$
+                BEGIN
+                    RAISE EXCEPTION 'Risk status history is append-only'
+                        USING ERRCODE = '55000';
+                END;
+                $pgcc$ LANGUAGE plpgsql;
+            """))
+            await conn.execute(text("DROP TRIGGER IF EXISTS trg_risk_status_events_append_only ON risk_status_events"))
+            await conn.execute(text("""
+                CREATE TRIGGER trg_risk_status_events_append_only
+                BEFORE UPDATE OR DELETE ON risk_status_events
+                FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_risk_status_event_mutation()
+            """))
         print("PGCC | development schema ensured via create_all")
     else:
         print("PGCC | production schema must be managed through Alembic migrations")

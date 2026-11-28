@@ -16,6 +16,7 @@ from app.models.risk_lifecycle import (
     RiskMethodology,
     RiskTreatmentActionLink,
     RiskTreatmentDecision,
+    RiskStatusEvent,
 )
 from app.models.user import User
 
@@ -52,6 +53,32 @@ async def test_postgres_enforces_immutable_risk_assessments_and_treatment_propos
         db.add(risk)
         await db.flush()
         risk_id = risk.id
+
+        status_event = RiskStatusEvent(
+            risk_id=risk_id,
+            from_status="Ouvert",
+            to_status="En traitement",
+            reason="Plan de traitement lancé",
+            actor_id=user_id,
+            source_kind="transition_api",
+        )
+        db.add(status_event)
+        await db.flush()
+        status_event_id = status_event.id
+
+        with pytest.raises(DBAPIError):
+            async with db.begin_nested():
+                await db.execute(
+                    update(RiskStatusEvent)
+                    .where(RiskStatusEvent.id == status_event_id)
+                    .values(reason="Historique altéré")
+                )
+
+        with pytest.raises(DBAPIError):
+            async with db.begin_nested():
+                await db.execute(
+                    delete(RiskStatusEvent).where(RiskStatusEvent.id == status_event_id)
+                )
 
         methodology = RiskMethodology(
             code=f"TEST-{token}", version="1", name="Test methodology",
