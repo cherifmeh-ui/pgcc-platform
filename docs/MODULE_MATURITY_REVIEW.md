@@ -18,7 +18,7 @@
 | Authentification / RBAC | endpoints auth/me, core security, RBAC, store auth, tests CI | Présent, à sécuriser | sessions, rotation/revocation, MFA, permissions par endpoint, scénarios négatifs |
 | Risques | Risk, méthodologies/évaluations versionnées, propositions de traitement et d'acceptation résiduelle, événements de statut append-only, API/UI d'historique et transitions, RBAC HTTP, PostgreSQL et Playwright | Partiel, tranches 0032–0035 validées CI ; refus HTTP des demandes d'acceptation vérifié | Approbation/acceptation formelle, activation méthodologie selon gouvernance, tests de concurrence/rollback et matrice RBAC exhaustive, workflow complet, rapports/KPI |
 | Actions | endpoint actions, ActionItem, verification, workflow/lifecycle services, panel UI | Présent, maturité inconnue | états, transitions, ownership, échéances, preuves, vérification, tests |
-| Cartographie / actifs | endpoint assets, Asset, Applications, AssetsView, docs d'implémentation/revue | MVP, à valider | import, pagination, filtres, export, graph, dépendances, impact, intégrité et RBAC |
+| Cartographie / actifs | Asset, Applications, import/export, graphe, impact, liens risques/fournisseurs, RBAC HTTP, Playwright et PostgreSQL | Fonctionnellement avancé, preuves automatisées solides ; maturité métier partielle | matrice métier des transitions, benchmark latence/mémoire représentatif, sémantique relationnelle CTF, référentiel owner/custodian/direction, erreurs UI et revue finale |
 | Applications | endpoint apps, modèle Application, AppsView | Présent | relation avec Asset, source de vérité, lifecycle, imports |
 | Conformité ISO | endpoint compliance, ISOControl, assessment/evidence models, ISO view | Partiel | dataset 93 contrôles, source/licence, applicability, assessment workflow, preuves, SoA |
 | Documents / preuves | endpoint documents, Document/Chunk, extractor, RAG, DocumentsView | Partiel | ACL au retrieval, versioning, stockage, malware scanning, sandbox parsing, retention |
@@ -1019,3 +1019,12 @@ CI du HEAD `a59d85d5b1fb6ff7f10b8d19e30c0c6e28dda305` : push `46186607341` et PR
 Les rôles executive, auditor et viewer ne peuvent pas créer une demande d'acceptation : HTTP 403 et aucune requête SELECT/écriture métier avant refus. L'administrateur reste le seul rôle autorisé à proposer ; cela ne confère pas un droit d'approbation.
 
 CI HEAD `95158d2d` : push `46186935681` et PR `46186939051`, 5/5 jobs réussis chacun ; Backend 627 passed / 66 skipped ; PostgreSQL 65 passed ; Node 9/9 ; Playwright 27/27.
+
+
+### Cartographie — couverture et limites au 28 novembre 2026
+
+Les tests couvrent désormais la matrice de permissions assets (lecture/création/mise à jour/retrait/export par rôle), les refus HTTP avant accès métier, les relations concurrentes et la prévention de cycles, l'import CSV transactionnel, l'équivalence des filtres page/export, les liens vers risques/fournisseurs et les parcours Playwright principaux.
+
+CI sur le HEAD de code `95158d2d` : push `46186935681` et PR `46186939051`, 5/5 jobs verts chacun ; Backend 627 passed / 66 skipped ; PostgreSQL 65 passed ; Node 9/9 ; Playwright 27/27 sur trois moteurs.
+
+Le module reste partiel sur les règles de transitions métier non définies, le benchmark de latence/mémoire sur volume représentatif, la sémantique des relations et le référentiel organisationnel des propriétaires/responsables. Aucun SLA ni référentiel CTF n'est inventé.

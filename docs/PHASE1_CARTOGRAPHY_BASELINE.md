@@ -1237,3 +1237,33 @@ Starlette/AnyIO ; il n'a pas fait échouer les suites.
 
 La validation s'applique au code de ce HEAD. Les modifications documentaires
 ultérieures ont leur propre CI et ne sont pas couvertes par extrapolation.
+
+
+## Cartographie — checkpoint RBAC, import/export et relations (28 novembre 2026)
+
+Le code Cartographie conserve les contrats existants et les preuves suivantes sont présentes dans la suite :
+
+- Matrice RBAC backend `assets:read/create/update/delete/export` pour admin, executive, auditor, viewer et rôle inconnu ; tests HTTP de refus avant SELECT/flush/commit pour les opérations de mutation non autorisées et la lecture viewer.
+- Routes testées : inventaire paginé, graphe, qualité, détail, impact, relations, liens risques/fournisseurs, export CSV et import template/preview/confirm.
+- Relations PostgreSQL : unicité, auto-référence, prévention de cycles, arêtes opposées concurrentes et cycle concurrent à trois nœuds ; sérialisation des liens vers risques/fournisseurs avec retrait d'actif.
+- Import CSV : taille maximale 1 Mio, limite de lignes, en-têtes dupliqués/inconnus, colonnes supplémentaires, application inconnue, doublons normalisés, prévisualisation/confirmation, concurrence, atomicité, rollback multi-lignes et audit.
+- Pagination/export : tests PostgreSQL confirment que les filtres et l'ordre des références sont identiques entre pages et CSV.
+- E2E : inventaire, filtres, graphe, CRUD, retrait logique, import/export, relations, liens risques/fournisseurs et analyse d'impact ; les 27 tests Playwright de la suite complète passent sur Chromium, Firefox et WebKit.
+- Performance déjà mesurée : le graphe de 600 actifs et 599 relations retourne 600 nœuds/599 arêtes avec exactement deux SELECT ensemblistes. Cela démontre l'absence de N+1 sur ce scénario, mais pas une capacité cible ou un SLA.
+
+### État des priorités
+
+**Couverture technique établie :** matrice RBAC de base et refus HTTP, opérations concurrentes des relations, import CSV transactionnel, équivalence page/export, intégrations risques/fournisseurs et parcours navigateur principaux.
+
+**Restent ouverts :**
+- matrice métier formelle des transitions de cycle de vie (les invariants retrait/réactivation sont testés, mais les transitions métier autorisées ne sont pas inventées) ;
+- benchmark latence/mémoire graphe, impact et qualité sur volumes CTF représentatifs ;
+- sémantique métier et sens des types de relations orientées ;
+- modèle owner/custodian/direction après identification du référentiel organisationnel CTF ;
+- scénarios UI d'erreurs et revue finale de non-régression.
+
+### Preuve CI sur le HEAD de code 95158d2d
+
+Workflows Push `46186935681` et Pull Request `46186939051` : **5/5 jobs réussis chacun**. Backend **627 passed / 66 skipped** ; PostgreSQL Integration **65 passed** ; tests Node **9/9** ; Playwright **27/27** sur Chromium, Firefox et WebKit ; build, Compose Smoke et Production Runtime Smoke réussis.
+
+La Phase 1 reste ouverte jusqu'à traitement des points restants et CI verte sur le HEAD documentaire final.
