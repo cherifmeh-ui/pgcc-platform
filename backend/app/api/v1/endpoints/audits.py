@@ -1,0 +1,227 @@
+"""Initial API for audit programs, engagements and immutable scope entries."""
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import require_permission
+from app.core.database import get_db
+from app.models.audit import AuditEngagement, AuditProgram, AuditScopeItem
+from app.models.user import User
+from app.schemas.audit import (
+    AuditEngagementCreate, AuditEngagementResponse,
+    AuditProgramCreate, AuditProgramResponse,
+    AuditScopeItemCreate, AuditScopeItemResponse,
+)
+from app.services.security_logger import enqueue_audit_event
+
+router = APIRouter(prefix="/audits", tags=["Audit & Gouvernance"])
+
+
+@router.get("/programs", response_model=list[AuditProgramResponse])
+async def list_programs(
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("audits", "read"),
+):
+    result = await db.execute(
+        select(AuditProgram)
+        .order_by(AuditProgram.period_start.desc().nullslast(), AuditProgram.code.asc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return result.scalars().all()
+
+
+@router.post(
+    "/programs",
+    response_model=AuditProgramResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_program(
+    payload: AuditProgramCreate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("audits", "create"),
+):
+    program = AuditProgram(**payload.model_dump(), created_by_id=current_user.id)
+    db.add(program)
+    try:
+        await db.flush()
+        await enqueue_audit_event(
+            db,
+            user_email=current_user.email,
+            action="CREATE",
+            resource="audits",
+            resource_id=str(program.id),
+            details=f"Programme d'audit créé: {program.code}",
+            request=request,
+        )
+        await db.commit()
+        await db.refresh(program)
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Le code du programme existe déjà ou une contrainte d'intégrité est invalide.",
+        ) from exc
+    except Exception:
+        await db.rollback()
+        raise
+    return program
+
+
+@router.get("/engagements", response_model=list[AuditEngagementResponse])
+async def list_engagements(
+    program_id: UUID | None = None,
+    status_filter: str | None = Query(default=None, alias="status", max_length=20),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("audits", "read"),
+):
+    statement = select(AuditEngagement)
+    if program_id is not None:
+        statement = statement.where(AuditEngagement.program_id == program_id)
+    if status_filter is not None:
+        statement = statement.where(AuditEngagement.status == status_filter)
+    result = await db.execute(
+        statement.order_by(AuditEngagement.created_at.desc(), AuditEngagement.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return result.scalars().all()
+
+
+@router.post(
+    "/engagements",
+    response_model=AuditEngagementResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_engagement(
+    payload: AuditEngagementCreate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("audits", "create"),
+):
+    if payload.program_id is not None:
+        program = await db.scalar(
+            select(AuditProgram.id).where(AuditProgram.id == payload.program_id)
+        )
+        if program is None:
+            raise HTTPException(status_code=404, detail="Programme d'audit introuvable.")
+    if payload.lead_auditor_id is not None:
+        auditor = await db.scalar(
+            select(User.id).where(
+                User.id == payload.lead_auditor_id,
+                User.is_active.is_(True),
+            )
+        )
+        if auditor is None:
+            raise HTTPException(status_code=400, detail="Le responsable d'audit n'existe pas ou son compte est inactif.")
+
+    engagement = AuditEngagement(
+        **payload.model_dump(),
+        created_by_id=current_user.id,
+    )
+    db.add(engagement)
+    try:
+        await db.flush()
+        await enqueue_audit_event(
+            db,
+            user_email=current_user.email,
+            action="CREATE",
+            resource="audits",
+            resource_id=str(engagement.id),
+            details=f"Mission d'audit créée: {engagement.reference}",
+            request=request,
+        )
+        await db.commit()
+        await db.refresh(engagement)
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="La référence de mission existe déjà ou une contrainte d'intégrité est invalide.",
+        ) from exc
+    except Exception:
+        await db.rollback()
+        raise
+    return engagement
+
+
+@router.get(
+    "/engagements/{engagement_id}/scope",
+    response_model=list[AuditScopeItemResponse],
+)
+async def list_scope(
+    engagement_id: UUID,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("audits", "read"),
+):
+    exists = await db.scalar(
+        select(AuditEngagement.id).where(AuditEngagement.id == engagement_id)
+    )
+    if exists is None:
+        raise HTTPException(status_code=404, detail="Mission d'audit introuvable.")
+    result = await db.execute(
+        select(AuditScopeItem)
+        .where(AuditScopeItem.engagement_id == engagement_id)
+        .order_by(AuditScopeItem.created_at, AuditScopeItem.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return result.scalars().all()
+
+
+@router.post(
+    "/engagements/{engagement_id}/scope",
+    response_model=AuditScopeItemResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_scope_item(
+    engagement_id: UUID,
+    payload: AuditScopeItemCreate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("audits", "manage_scope"),
+):
+    exists = await db.scalar(
+        select(AuditEngagement.id).where(AuditEngagement.id == engagement_id)
+    )
+    if exists is None:
+        raise HTTPException(status_code=404, detail="Mission d'audit introuvable.")
+    item = AuditScopeItem(
+        engagement_id=engagement_id,
+        **payload.model_dump(),
+        created_by_id=current_user.id,
+    )
+    db.add(item)
+    try:
+        await db.flush()
+        await enqueue_audit_event(
+            db,
+            user_email=current_user.email,
+            action="CREATE_SCOPE_ITEM",
+            resource="audits",
+            resource_id=str(item.id),
+            details=f"Élément de périmètre ajouté à la mission {engagement_id}",
+            request=request,
+        )
+        await db.commit()
+        await db.refresh(item)
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cet élément de périmètre existe déjà ou une contrainte d'intégrité est invalide.",
+        ) from exc
+    except Exception:
+        await db.rollback()
+        raise
+    return item
