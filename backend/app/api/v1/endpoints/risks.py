@@ -232,6 +232,26 @@ async def delete_risk(
     risk_ref = risk.ref
     risk_title = risk.title
 
+    assessment_count = await db.execute(
+        select(func.count(RiskAssessment.id)).where(RiskAssessment.risk_id == risk.id)
+    )
+    if assessment_count.scalar_one() > 0:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Ce risque possède un historique d'évaluations immuables. La suppression est refusée.",
+        )
+
+    treatment_count = await db.execute(
+        select(func.count(RiskTreatmentDecision.id)).where(
+            RiskTreatmentDecision.risk_id == risk.id
+        )
+    )
+    if treatment_count.scalar_one() > 0:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Ce risque possède des propositions de traitement historisées. La suppression est refusée.",
+        )
+
     # Preserve both corrective-action history and asset-risk traceability.
     action_count_result = await db.execute(
         select(func.count(ActionItem.id)).where(ActionItem.risk_id == risk.id)
