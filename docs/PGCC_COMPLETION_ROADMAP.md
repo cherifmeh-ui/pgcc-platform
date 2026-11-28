@@ -252,11 +252,14 @@ Les issues complémentaires seront créées par lot lorsque le périmètre techn
 ## 7. Statut actuel et prochaine action
 
 Au 29 novembre 2026 :
-- Le correctif Playwright et la feuille de route sont présents sur le commit `750fc2a5b6132d857e2c3567d01bdf86dc0b39d2`.
-- Les deux workflows Push et Pull Request associés à ce SHA sont terminés avec succès. Les 5 jobs (backend, frontend, PostgreSQL integration, Compose smoke et production runtime smoke) sont verts.
-- Le domaine Audit & Gouvernance a fait l'objet d'une conception technique dédiée dans `docs/architecture/AUDIT_GOVERNANCE_DOMAIN.md`, commit `cd6d99b3dceaa946a1d4b090d799c5e95820d3e1`. Cette conception réutilise l'outbox et les journaux append-only existants et distingue clairement audit technique et audit métier.
-- Le commit documentaire `cd6d99b3dceaa946a1d4b090d799c5e95820d3e1` est maintenant le HEAD de la branche ; son workflow Push est en cours. Il doit être validé avant de considérer ce dernier changement comme vérifié.
+- Le SHA `d451b7cba7b9fae80ef4030af3271ddbb7b11382` a été validé par les workflows Push et Pull Request : 5/5 jobs réussis.
+- La conception Audit & Gouvernance est enregistrée dans `docs/architecture/AUDIT_GOVERNANCE_DOMAIN.md`.
+- Le premier socle métier Audit est maintenant implémenté sur la branche de travail : modèles Programme/Mission/Périmètre, migration Alembic `0040_audit_core`, schémas Pydantic, API FastAPI, RBAC restrictif, intégration transactionnelle à `audit_outbox`, route et écran Vue.
+- Les éléments de périmètre sont protégés contre UPDATE/DELETE au niveau PostgreSQL. Une correction se fait par une nouvelle entrée qui référence l'élément remplacé ; un index unique partiel empêche plusieurs remplacements directs du même élément.
+- Tests ajoutés : validations Pydantic et RBAC, garde-fous de migration/API, test PostgreSQL d'immutabilité/supersession, tests navigateur de création du parcours et de consultation en lecture seule.
+- Le workflow CI a été adapté pour reconnaître `0040_audit_core` comme nouvelle tête Alembic et exécuter le test PostgreSQL Audit.
+- Le HEAD actuel est `adf0a427da326f793350652423d654d344b107fc`. Ses workflows sont encore en attente d'exécution GitHub Actions ; aucun résultat de validation n'est revendiqué à ce stade.
 
-La CI verte sur `750fc2a` démontre la validation automatisée de ce SHA précis, y compris les tests PostgreSQL de migrations, drift, upgrade/downgrade, backup/restore, outbox append-only et le runtime de production éphémère. Elle ne démontre pas la revue indépendante, la recette CTF, ni la mise en production.
+La CI verte sur `d451b7c` ne valide pas les nouveaux changements du domaine Audit. Le SHA courant devra passer l'ensemble des jobs backend, PostgreSQL, frontend/Playwright, Compose et runtime avant que cette tranche soit considérée comme validée.
 
 **État global : développement en cours ; PGCC n'est pas terminé et n'est pas déclaré prêt pour production.**
