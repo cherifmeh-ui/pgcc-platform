@@ -67,6 +67,7 @@
               
               <!-- Bouton Assistant IA -->
               <button @click="openAiAssistant(risk)" class="action-btn ai" title="Assistant IA">✨</button>
+              <button @click="openRiskLifecycle(risk)" class="action-btn lifecycle" title="Évaluations et historique">📊</button>
               
               <button v-if="canReadAssets" @click="showRiskAssets(risk)" class="action-btn" title="Actifs concernés">🖥️</button>
               <!-- Bouton Plan d'Action (Phase 8.5) -->
@@ -180,6 +181,14 @@
       :risk-title="selectedRiskTitleForActions"
       @close="handleCloseActionsPanel"
     />
+
+    <RiskLifecyclePanel
+      :is-open="showRiskLifecyclePanel"
+      :risk="selectedRiskForLifecycle"
+      :can-assess="canAssessRisks"
+      :can-manage-methodologies="canManageRiskMethodologies"
+      @close="showRiskLifecyclePanel = false"
+    />
   </div>
 </template>
 
@@ -189,6 +198,7 @@ import { useAuthStore } from '@/stores/auth';
 import apiClient from '@/services/api';
 import AiAssistantPanel from '@/components/AiAssistantPanel.vue';
 import ActionsPanel from '@/components/ActionsPanel.vue'; // ✅ IMPORT CRUCIAL POUR LE PAC
+import RiskLifecyclePanel from '@/components/RiskLifecyclePanel.vue';
 
 const authStore = useAuthStore();
 const canReadAssets = computed(() => authStore.canAccessModule('assets', 'read'));
@@ -283,6 +293,15 @@ function toggleMatrixFilter(cell) {
 const canCreate = computed(() => authStore.canAccessModule('risks', 'create'));
 const canUpdate = computed(() => authStore.canAccessModule('risks', 'update'));
 const canDelete = computed(() => authStore.canAccessModule('risks', 'delete'));
+const canAssessRisks = computed(() => authStore.canAccessModule('risks', 'assess'));
+const canManageRiskMethodologies = computed(() => authStore.canAccessModule('risks', 'manage_methodologies'));
+const showRiskLifecyclePanel = ref(false);
+const selectedRiskForLifecycle = ref(null);
+
+function openRiskLifecycle(risk) {
+  selectedRiskForLifecycle.value = risk;
+  showRiskLifecyclePanel.value = true;
+}
 
 // --- Calcul Heatmap ---
 const riskLevels = computed(() => {
