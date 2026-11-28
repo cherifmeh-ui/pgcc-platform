@@ -123,6 +123,21 @@ async def lifespan(app: FastAPI):
                 FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_supplier_access_review_mutation()
             """))
             await conn.execute(text("""
+                CREATE OR REPLACE FUNCTION pgcc_prevent_supplier_contract_version_mutation()
+                RETURNS trigger AS $contract_version$
+                BEGIN
+                    RAISE EXCEPTION 'Supplier contract versions are append-only'
+                        USING ERRCODE = '55000';
+                END;
+                $contract_version$ LANGUAGE plpgsql;
+            """))
+            await conn.execute(text("DROP TRIGGER IF EXISTS trg_supplier_contract_versions_append_only ON supplier_contract_versions"))
+            await conn.execute(text("""
+                CREATE TRIGGER trg_supplier_contract_versions_append_only
+                BEFORE UPDATE OR DELETE ON supplier_contract_versions
+                FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_supplier_contract_version_mutation()
+            """))
+            await conn.execute(text("""
                 CREATE OR REPLACE FUNCTION pgcc_guard_supplier_assessment_mutation()
                 RETURNS trigger AS $assessment$
                 BEGIN
