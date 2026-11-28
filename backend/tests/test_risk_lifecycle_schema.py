@@ -34,3 +34,16 @@ def test_no_legacy_risk_assessments_or_methodologies_are_fabricated():
     migration = (ROOT / "migrations" / "versions" / "0032_risk_assessment_foundation.py").read_text(encoding="utf-8")
     assert "INSERT INTO risk_methodologies" not in migration
     assert "INSERT INTO risk_assessments" not in migration
+
+
+def test_treatment_proposal_migration_is_append_only_and_scope_guarded():
+    migration = ROOT / "migrations" / "versions" / "0033_risk_treatment_proposals.py"
+    source = migration.read_text(encoding="utf-8")
+    ast.parse(source)
+    assert 'revision = "0033_risk_treatment_proposals"' in source
+    assert 'down_revision = "0032_risk_assessment_foundation"' in source
+    assert "trg_risk_treatment_decisions_append_only" in source
+    assert "trg_risk_treatment_action_links_append_only" in source
+    assert "trg_risk_treatment_action_link_scope" in source
+    assert "pgcc_validate_risk_treatment_action_link_scope" in source
+    assert "uq_risk_treatment_decision_supersedes_once" in source

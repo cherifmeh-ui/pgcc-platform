@@ -121,6 +121,26 @@ async def test_postgres_enforces_assessment_immutability_and_single_supersession
         db.add(link)
         await db.flush()
 
+        other_risk = Risk(
+            ref=f"RL-OTHER-{token}", title="Other risk scope fixture",
+            impact=1, likelihood=1, risk_level=1, status="Ouvert",
+        )
+        db.add(other_risk)
+        await db.flush()
+        foreign_action = ActionItem(
+            risk_id=other_risk.id,
+            title="Action from another risk",
+        )
+        db.add(foreign_action)
+        await db.flush()
+        with pytest.raises(DBAPIError):
+            async with db.begin_nested():
+                db.add(RiskTreatmentActionLink(
+                    decision_id=proposal.id,
+                    action_item_id=foreign_action.id,
+                ))
+                await db.flush()
+
         with pytest.raises(DBAPIError):
             async with db.begin_nested():
                 proposal.rationale = "Tampered proposal"

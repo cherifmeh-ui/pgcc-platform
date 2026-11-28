@@ -88,6 +88,31 @@ def upgrade() -> None:
         BEFORE UPDATE OR DELETE ON risk_treatment_action_links
         FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_risk_treatment_mutation()
     """)
+    op.execute("""
+        CREATE OR REPLACE FUNCTION pgcc_validate_risk_treatment_action_link_scope()
+        RETURNS trigger AS $scope$
+        DECLARE
+            decision_risk UUID;
+            action_risk UUID;
+        BEGIN
+            SELECT risk_id INTO decision_risk
+              FROM risk_treatment_decisions WHERE id = NEW.decision_id;
+            SELECT risk_id INTO action_risk
+              FROM action_items WHERE id = NEW.action_item_id;
+            IF decision_risk IS NULL OR action_risk IS NULL OR decision_risk <> action_risk THEN
+                RAISE EXCEPTION 'A treatment proposal can only link actions belonging to the same risk'
+                    USING ERRCODE = '23514';
+            END IF;
+            RETURN NEW;
+        END;
+        $scope$ LANGUAGE plpgsql;
+    """)
+    op.execute("DROP TRIGGER IF EXISTS trg_risk_treatment_action_link_scope ON risk_treatment_action_links")
+    op.execute("""
+        CREATE TRIGGER trg_risk_treatment_action_link_scope
+        BEFORE INSERT ON risk_treatment_action_links
+        FOR EACH ROW EXECUTE FUNCTION pgcc_validate_risk_treatment_action_link_scope()
+    """)
 
 
 def downgrade() -> None:
@@ -95,6 +120,7 @@ def downgrade() -> None:
     inspector = sa.inspect(bind)
     if inspector.has_table("risk_treatment_action_links"):
         op.execute("DROP TRIGGER IF EXISTS trg_risk_treatment_action_links_append_only ON risk_treatment_action_links")
+        op.execute("DROP TRIGGER IF EXISTS trg_risk_treatment_action_link_scope ON risk_treatment_action_links")
         op.drop_table("risk_treatment_action_links")
     if inspector.has_table("risk_treatment_decisions"):
         op.execute("DROP TRIGGER IF EXISTS trg_risk_treatment_decisions_append_only ON risk_treatment_decisions")
@@ -105,3 +131,4 @@ def downgrade() -> None:
             op.drop_index("ix_risk_treatment_decisions_risk_proposed_at", table_name="risk_treatment_decisions")
         op.drop_table("risk_treatment_decisions")
     op.execute("DROP FUNCTION IF EXISTS pgcc_prevent_risk_treatment_mutation()")
+    op.execute("DROP FUNCTION IF EXISTS pgcc_validate_risk_treatment_action_link_scope()")
