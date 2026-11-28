@@ -195,10 +195,14 @@ jobs:
           # Simulate the deployed legacy CASCADE policy before migration 0031.
           docker exec "$postgres_container" psql -U pgcc_test -d pgcc_legacy_test -v ON_ERROR_STOP=1 -c "ALTER TABLE action_items DROP CONSTRAINT IF EXISTS fk_action_items_risk_id_risks_restrict; ALTER TABLE action_items DROP CONSTRAINT IF EXISTS action_items_risk_id_fkey; ALTER TABLE action_items ADD CONSTRAINT action_items_risk_id_fkey FOREIGN KEY (risk_id) REFERENCES risks(id) ON DELETE CASCADE"
           docker exec "$postgres_container" psql -U pgcc_test -d pgcc_legacy_test -v ON_ERROR_STOP=1 -c "INSERT INTO documents (id, title, doc_type, filename, file_data) VALUES (gen_random_uuid(), 'Phase 0 legacy digest fixture', 'PSSI', 'phase0-legacy-sha256-fixture.pdf', decode('255044462d6c6567616379', 'hex'))"
+          docker exec "$postgres_container" psql -U pgcc_test -d pgcc_legacy_test -v ON_ERROR_STOP=1 -c "INSERT INTO suppliers (id, code, legal_name) VALUES ('10000000-0000-4000-8000-000000000039', 'LEGACY-0039', 'Fournisseur historique migration 0039')"
+          docker exec "$postgres_container" psql -U pgcc_test -d pgcc_legacy_test -v ON_ERROR_STOP=1 -c "INSERT INTO supplier_contracts (id, supplier_id, reference, title, start_date) VALUES ('10000000-0000-4000-8000-000000000139', '10000000-0000-4000-8000-000000000039', 'LEGACY-CONTRACT-0039', 'Legacy supplier contract baseline', '2024-01-01')"
           expected_legacy_digest=$(printf '%s' '%PDF-legacy' | sha256sum | awk '{print $1}')
           DATABASE_URL=postgresql+asyncpg://pgcc_test:pgcc_test@localhost:5432/pgcc_legacy_test alembic upgrade head
           actual_legacy_digest=$(docker exec "$postgres_container" psql -U pgcc_test -d pgcc_legacy_test -Atc "SELECT file_sha256 FROM documents WHERE filename = 'phase0-legacy-sha256-fixture.pdf'")
           test "$actual_legacy_digest" = "$expected_legacy_digest"
+          contract_baseline=$(docker exec "$postgres_container" psql -U pgcc_test -d pgcc_legacy_test -Atc "SELECT source_kind || ':' || version_number || ':' || snapshot->>'title' FROM supplier_contract_versions WHERE contract_id = '10000000-0000-4000-8000-000000000139'")
+          test "$contract_baseline" = "migration_baseline:1:Legacy supplier contract baseline"
           delete_rule=$(docker exec "$postgres_container" psql -U pgcc_test -d pgcc_legacy_test -Atc "SELECT confdeltype FROM pg_constraint WHERE conname = 'fk_action_items_risk_id_risks_restrict'")
           test "$delete_rule" = "r"
           DATABASE_URL=postgresql+asyncpg://pgcc_test:pgcc_test@localhost:5432/pgcc_legacy_test alembic downgrade 0025_user_auth_version
