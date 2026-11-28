@@ -258,7 +258,7 @@ Au 29 novembre 2026 :
 - Les éléments de périmètre sont protégés contre UPDATE/DELETE au niveau PostgreSQL. Une correction se fait par une nouvelle entrée qui référence l'élément remplacé ; un index unique partiel empêche plusieurs remplacements directs du même élément.
 - Tests ajoutés : validations Pydantic et RBAC, garde-fous de migration/API, test PostgreSQL d'immutabilité/supersession, tests navigateur de création du parcours et de consultation en lecture seule.
 - Le workflow CI a été adapté pour reconnaître `0040_audit_core` comme nouvelle tête Alembic et exécuter le test PostgreSQL Audit.
-- Le HEAD actuel est `adf0a427da326f793350652423d654d344b107fc`. Ses workflows sont encore en attente d'exécution GitHub Actions ; aucun résultat de validation n'est revendiqué à ce stade.
+- Le HEAD actuel au moment de cette mise à jour est `817e6a773f4ee07fa9e2b015d0e44525238ec59f`. Les workflows du nouveau socle restent en attente d'exécution GitHub Actions ; aucun résultat de validation n'est revendiqué à ce stade.
 
 La CI verte sur `d451b7c` ne valide pas les nouveaux changements du domaine Audit. Le SHA courant devra passer l'ensemble des jobs backend, PostgreSQL, frontend/Playwright, Compose et runtime avant que cette tranche soit considérée comme validée.
 
