@@ -1,0 +1,126 @@
+"""PostgreSQL integration checks for immutable audit scope history."""
+from __future__ import annotations
+
+import os
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import delete, select, update
+from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.models.audit import AuditEngagement, AuditProgram, AuditScopeItem
+from app.models.user import User
+
+DATABASE_URL = os.getenv("PGCC_INTEGRATION_DATABASE_URL")
+pytestmark = pytest.mark.skipif(
+    not DATABASE_URL,
+    reason="PGCC_INTEGRATION_DATABASE_URL not configured; requires migrated PostgreSQL",
+)
+
+
+@pytest.mark.asyncio
+async def test_audit_scope_is_append_only_and_supersession_is_single_use():
+    engine = create_async_engine(DATABASE_URL, pool_size=2, max_overflow=0)
+    try:
+        async with engine.connect() as connection:
+            outer = await connection.begin()
+            sessions = async_sessionmaker(
+                bind=connection,
+                expire_on_commit=False,
+                join_transaction_mode="create_savepoint",
+            )
+            marker = uuid4().hex
+            async with sessions() as session:
+                actor = User(
+                    email=f"audit-scope-{marker}@example.invalid",
+                    full_name="Audit scope integration test",
+                    role="admin",
+                    password_hash="not-used",
+                    is_active=True,
+                )
+                session.add(actor)
+                await session.flush()
+
+                program = AuditProgram(
+                    code=f"AUD-{marker[:12]}",
+                    title="Programme fixture",
+                    created_by_id=actor.id,
+                )
+                session.add(program)
+                await session.flush()
+
+                engagement = AuditEngagement(
+                    program_id=program.id,
+                    reference=f"AUD-M-{marker[:12]}",
+                    title="Mission fixture",
+                    created_by_id=actor.id,
+                )
+                session.add(engagement)
+                await session.flush()
+
+                original = AuditScopeItem(
+                    engagement_id=engagement.id,
+                    item_type="application",
+                    target_reference="APP-ERP",
+                    description="Application ERP incluse",
+                    is_included=True,
+                    created_by_id=actor.id,
+                )
+                session.add(original)
+                await session.flush()
+                original_id = original.id
+
+                with pytest.raises(DBAPIError, match="immutable"):
+                    async with session.begin_nested():
+                        await session.execute(
+                            update(AuditScopeItem)
+                            .where(AuditScopeItem.id == original_id)
+                            .values(description="Périmètre modifié sans historique")
+                        )
+
+                with pytest.raises(DBAPIError, match="immutable"):
+                    async with session.begin_nested():
+                        await session.execute(
+                            delete(AuditScopeItem).where(AuditScopeItem.id == original_id)
+                        )
+
+                replacement = AuditScopeItem(
+                    engagement_id=engagement.id,
+                    item_type="application",
+                    target_reference="APP-ERP",
+                    description="Application ERP exclue après revue",
+                    is_included=False,
+                    supersedes_scope_item_id=original_id,
+                    created_by_id=actor.id,
+                )
+                session.add(replacement)
+                await session.flush()
+                replacement_id = replacement.id
+
+                with pytest.raises(IntegrityError):
+                    async with session.begin_nested():
+                        session.add(AuditScopeItem(
+                            engagement_id=engagement.id,
+                            item_type="application",
+                            target_reference="APP-ERP",
+                            description="Deuxième remplacement interdit",
+                            is_included=False,
+                            supersedes_scope_item_id=original_id,
+                            created_by_id=actor.id,
+                        ))
+                        await session.flush()
+
+                persisted = await session.scalar(
+                    select(AuditScopeItem).where(AuditScopeItem.id == original_id)
+                )
+                superseding = await session.scalar(
+                    select(AuditScopeItem).where(AuditScopeItem.id == replacement_id)
+                )
+                assert persisted.description == "Application ERP incluse"
+                assert superseding.supersedes_scope_item_id == original_id
+                assert superseding.is_included is False
+
+            await outer.rollback()
+    finally:
+        await engine.dispose()
