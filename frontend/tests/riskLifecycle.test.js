@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   buildAssessmentPayload,
   buildMethodologyPayload,
+  buildTreatmentProposalPayload,
 } from '../src/services/riskLifecycle.js';
 
 test('methodology payload is draft-only and fixes the validated scoring contract', async () => {
@@ -63,4 +64,26 @@ test('evidence references are carried without inventing an identifier', () => {
   });
   assert.equal(payload.source_kind, 'evidence_reference');
   assert.equal(payload.source_reference, 'DOC-2026-04');
+});
+
+
+test('treatment proposal payload keeps the status server-controlled and de-duplicates action links', () => {
+  const payload = buildTreatmentProposalPayload({
+    strategy_code: ' MITIGATE ',
+    strategy_label: ' Réduction du risque ',
+    scope: ' Périmètre SI ',
+    rationale: ' Plan documenté ',
+    action_ids: ['action-1', 'action-1', 'action-2'],
+    source_reference: ' DOC-CTF-01 ',
+  });
+  assert.deepEqual(payload, {
+    strategy_code: 'MITIGATE',
+    strategy_label: 'Réduction du risque',
+    scope: 'Périmètre SI',
+    rationale: 'Plan documenté',
+    action_ids: ['action-1', 'action-2'],
+    supersedes_decision_id: null,
+    source_reference: 'DOC-CTF-01',
+  });
+  assert.equal('decision_status' in payload, false);
 });

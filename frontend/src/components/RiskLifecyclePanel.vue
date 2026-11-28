@@ -126,6 +126,59 @@
               Aucune méthodologie active. L'enregistrement des évaluations reste désactivé jusqu'à l'approbation d'une méthode.
             </p>
           </section>
+
+          <section class="lifecycle-section">
+            <h3>Propositions de traitement</h3>
+            <p class="lifecycle-note">
+              Les enregistrements sont des propositions non approuvées. Leur validation formelle dépendra du processus de gouvernance CTF.
+            </p>
+            <div v-if="treatmentDecisions.length" class="lifecycle-assessment-list">
+              <article v-for="decision in treatmentDecisions" :key="decision.id" class="lifecycle-assessment">
+                <div class="assessment-topline">
+                  <strong>{{ decision.strategy_label }} ({{ decision.strategy_code }})</strong>
+                  <span class="lifecycle-status">Proposée</span>
+                </div>
+                <p>{{ decision.rationale }}</p>
+                <small v-if="decision.scope">Périmètre : {{ decision.scope }}</small>
+                <small>{{ decision.action_ids.length }} action(s) associée(s) · {{ formatDate(decision.proposed_at) }}</small>
+                <small v-if="decision.supersedes_decision_id">Remplace une proposition antérieure</small>
+              </article>
+            </div>
+            <p v-else-if="!loading" class="lifecycle-muted">Aucune proposition de traitement enregistrée.</p>
+
+            <form v-if="canProposeTreatment" class="lifecycle-form" @submit.prevent="createTreatmentProposal">
+              <h4>Enregistrer une proposition</h4>
+              <div class="lifecycle-form-grid">
+                <label>Code de stratégie
+                  <input v-model="treatmentForm.strategy_code" required minlength="2" maxlength="50" pattern="[A-Za-z0-9][A-Za-z0-9._-]*" />
+                </label>
+                <label>Libellé
+                  <input v-model="treatmentForm.strategy_label" required minlength="3" maxlength="255" />
+                </label>
+              </div>
+              <label>Périmètre
+                <textarea v-model="treatmentForm.scope" rows="2" maxlength="5000"></textarea>
+              </label>
+              <label>Justification
+                <textarea v-model="treatmentForm.rationale" required minlength="3" maxlength="5000" rows="3"></textarea>
+              </label>
+              <fieldset v-if="availableActions.length" class="lifecycle-actions">
+                <legend>Actions correctives associées</legend>
+                <label v-for="action in availableActions" :key="action.id" class="lifecycle-action-option">
+                  <input v-model="treatmentForm.action_ids" type="checkbox" :value="action.id" />
+                  <span>{{ action.title }} · {{ action.status }}</span>
+                </label>
+              </fieldset>
+              <p v-else class="lifecycle-muted">Aucune action corrective disponible pour ce risque.</p>
+              <label>Référence documentaire (facultatif)
+                <input v-model="treatmentForm.source_reference" maxlength="255" />
+              </label>
+              <p class="lifecycle-note">Cette opération crée une proposition immuable au statut « proposée ». Elle ne vaut pas approbation ni acceptation du risque.</p>
+              <button type="submit" class="lifecycle-primary" :disabled="savingTreatment">
+                {{ savingTreatment ? 'Enregistrement…' : 'Enregistrer la proposition' }}
+              </button>
+            </form>
+          </section>
         </div>
       </section>
     </div>
@@ -135,23 +188,37 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue';
 import apiClient from '@/services/api';
-import { buildAssessmentPayload, buildMethodologyPayload } from '@/services/riskLifecycle';
+import {
+  buildAssessmentPayload, buildMethodologyPayload, buildTreatmentProposalPayload,
+} from '@/services/riskLifecycle';
 
 const props = defineProps({
   isOpen: { type: Boolean, default: false },
   risk: { type: Object, default: null },
   canAssess: { type: Boolean, default: false },
   canManageMethodologies: { type: Boolean, default: false },
+  canProposeTreatment: { type: Boolean, default: false },
 });
 defineEmits(['close']);
 
 const loading = ref(false);
 const savingMethodology = ref(false);
 const savingAssessment = ref(false);
+const savingTreatment = ref(false);
 const error = ref('');
 const methodologies = ref([]);
 const assessments = ref([]);
+const treatmentDecisions = ref([]);
+const availableActions = ref([]);
 const methodForm = reactive({ code: '', version: '1.0', name: '', description: '' });
+const treatmentForm = reactive({
+  strategy_code: '',
+  strategy_label: '',
+  scope: '',
+  rationale: '',
+  action_ids: [],
+  source_reference: '',
+});
 const assessmentForm = reactive({
   methodology_id: '',
   assessment_kind: 'inherent',
@@ -175,12 +242,19 @@ async function loadData() {
   loading.value = true;
   error.value = '';
   try {
-    const [methodResponse, assessmentResponse] = await Promise.all([
+    const requests = [
       apiClient.get('/risks/methodologies'),
       apiClient.get(`/risks/${props.risk.id}/assessments`),
-    ]);
+      apiClient.get(`/risks/${props.risk.id}/treatment-decisions`),
+    ];
+    if (props.canProposeTreatment) {
+      requests.push(apiClient.get('/actions/', { params: { risk_id: props.risk.id } }));
+    }
+    const [methodResponse, assessmentResponse, treatmentResponse, actionResponse] = await Promise.all(requests);
     methodologies.value = Array.isArray(methodResponse.data) ? methodResponse.data : [];
     assessments.value = Array.isArray(assessmentResponse.data) ? assessmentResponse.data : [];
+    treatmentDecisions.value = Array.isArray(treatmentResponse.data) ? treatmentResponse.data : [];
+    availableActions.value = Array.isArray(actionResponse?.data) ? actionResponse.data : [];
   } catch (err) {
     error.value = err.response?.data?.detail || 'Impossible de charger le cycle de vie du risque.';
   } finally {
@@ -210,6 +284,26 @@ async function createMethodology() {
     error.value = err.response?.data?.detail || 'Impossible de créer la méthodologie.';
   } finally {
     savingMethodology.value = false;
+  }
+}
+
+async function createTreatmentProposal() {
+  savingTreatment.value = true;
+  error.value = '';
+  try {
+    await apiClient.post(
+      `/risks/${props.risk.id}/treatment-decisions`,
+      buildTreatmentProposalPayload(treatmentForm),
+    );
+    Object.assign(treatmentForm, {
+      strategy_code: '', strategy_label: '', scope: '',
+      rationale: '', action_ids: [], source_reference: '',
+    });
+    await loadData();
+  } catch (err) {
+    error.value = err.response?.data?.detail || 'Impossible d’enregistrer la proposition de traitement.';
+  } finally {
+    savingTreatment.value = false;
   }
 }
 
@@ -263,6 +357,10 @@ async function createAssessment() {
 .lifecycle-primary { width:100%; padding:.65rem .9rem; border:0; border-radius:7px; background:#0f172a; color:white; font-weight:600; cursor:pointer; }
 .lifecycle-primary:disabled { opacity:.55; cursor:not-allowed; }
 .lifecycle-score-preview { margin:0; color:#334155; font-size:.85rem; font-weight:600; }
+.lifecycle-actions { display:grid; gap:.45rem; padding:.65rem; border:1px solid #cbd5e1; border-radius:6px; }
+.lifecycle-actions legend { padding:0 .3rem; color:#475569; font-size:.82rem; font-weight:600; }
+.lifecycle-action-option { display:flex !important; grid-template-columns:auto 1fr; align-items:center; gap:.5rem !important; font-weight:400 !important; }
+.lifecycle-action-option input { width:auto; min-height:auto; }
 .assessment-topline { display:flex; justify-content:space-between; align-items:center; }
 .assessment-score { padding:.2rem .55rem; border-radius:999px; background:#e0f2fe; color:#075985; font-weight:700; }
 .lifecycle-assessment p { margin:.45rem 0; color:#334155; font-size:.86rem; white-space:pre-wrap; }

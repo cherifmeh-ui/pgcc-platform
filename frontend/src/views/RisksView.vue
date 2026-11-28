@@ -187,6 +187,7 @@
       :risk="selectedRiskForLifecycle"
       :can-assess="canAssessRisks"
       :can-manage-methodologies="canManageRiskMethodologies"
+      :can-propose-treatment="canProposeRiskTreatment"
       @close="showRiskLifecyclePanel = false"
     />
   </div>
@@ -295,6 +296,7 @@ const canUpdate = computed(() => authStore.canAccessModule('risks', 'update'));
 const canDelete = computed(() => authStore.canAccessModule('risks', 'delete'));
 const canAssessRisks = computed(() => authStore.canAccessModule('risks', 'assess'));
 const canManageRiskMethodologies = computed(() => authStore.canAccessModule('risks', 'manage_methodologies'));
+const canProposeRiskTreatment = computed(() => authStore.canAccessModule('risks', 'propose_treatment'));
 const showRiskLifecyclePanel = ref(false);
 const selectedRiskForLifecycle = ref(null);
 

@@ -27,3 +27,16 @@ export function buildAssessmentPayload(form) {
     source_reference: String(form.source_reference || '').trim() || null,
   };
 }
+
+
+export function buildTreatmentProposalPayload(form) {
+  return {
+    strategy_code: String(form.strategy_code || '').trim(),
+    strategy_label: String(form.strategy_label || '').trim(),
+    scope: String(form.scope || '').trim() || null,
+    rationale: String(form.rationale || '').trim(),
+    action_ids: Array.isArray(form.action_ids) ? [...new Set(form.action_ids)] : [],
+    supersedes_decision_id: null,
+    source_reference: String(form.source_reference || '').trim() || null,
+  };
+}

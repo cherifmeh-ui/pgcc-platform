@@ -42,6 +42,7 @@ test('risk lifecycle panel records draft methodologies without inventing approva
         permissions: {
           risks: ['read', 'create', 'update', 'delete', 'assess', 'manage_methodologies'],
           assets: ['read'],
+          actions: ['read'],
           dashboard: ['read'],
         },
       };
@@ -53,6 +54,26 @@ test('risk lifecycle panel records draft methodologies without inventing approva
       body = methodologies;
     } else if (url.pathname === `/api/v1/risks/${riskId}/assessments` && method === 'GET') {
       body = [];
+    } else if (url.pathname === `/api/v1/risks/${riskId}/treatment-decisions` && method === 'GET') {
+      body = [];
+    } else if (url.pathname === '/api/v1/actions/' && method === 'GET') {
+      body = [{ id: 'e2e-action-id', risk_id: riskId, title: 'Action corrective E2E', status: 'À faire', priority: 'Moyenne' }];
+    } else if (url.pathname === `/api/v1/risks/${riskId}/treatment-decisions` && method === 'POST') {
+      createdPayload = request.postDataJSON();
+      body = {
+        id: 'e2e-treatment-id',
+        risk_id: riskId,
+        ...createdPayload,
+        decision_status: 'proposed',
+        proposed_by_id: 'e2e-admin',
+        proposed_at: '2026-11-28T10:10:00Z',
+      };
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify(body),
+      });
+      return;
     } else if (url.pathname === '/api/v1/risks/methodologies' && method === 'POST') {
       createdPayload = request.postDataJSON();
       const created = {
@@ -113,4 +134,19 @@ test('risk lifecycle panel records draft methodologies without inventing approva
     scoring_rule: { type: 'impact_x_likelihood' },
   });
   expect(createdPayload).not.toHaveProperty('status');
+
+  await panel.getByLabel('Code de stratégie').fill('MITIGATE');
+  await panel.getByLabel('Libellé').fill('Réduction du risque');
+  await panel.getByLabel('Justification').last().fill('Proposition documentée pour le test');
+  await panel.getByLabel('Action corrective E2E · À faire').check();
+  await panel.getByRole('button', { name: 'Enregistrer la proposition' }).click();
+  await expect(panel.getByText('Réduction du risque (MITIGATE)')).toBeVisible();
+  expect(createdPayload).toMatchObject({
+    strategy_code: 'MITIGATE',
+    strategy_label: 'Réduction du risque',
+    rationale: 'Proposition documentée pour le test',
+    action_ids: ['e2e-action-id'],
+    supersedes_decision_id: null,
+  });
+  expect(createdPayload).not.toHaveProperty('decision_status');
 });
