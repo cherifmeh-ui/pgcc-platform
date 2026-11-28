@@ -10,7 +10,8 @@ import AppsView from '@/views/AppsView.vue';
 import AssetsView from '@/views/AssetsView.vue';
 import SuppliersView from '@/views/SuppliersView.vue';
 import IsoComplianceView from '@/views/IsoComplianceView.vue';
-import DocumentsView from '@/views/DocumentsView.vue'; // ⬅️ NOUVELLE VUE BIBLIOTHÈQUE
+import DocumentsView from '@/views/DocumentsView.vue'; // Bibliothèque documentaire
+import AuditsView from '@/views/AuditsView.vue';
 import NotFoundView from '@/views/NotFoundView.vue';
 import AppLayout from '@/components/AppLayout.vue';
 
@@ -68,6 +69,13 @@ const routes = [
         meta: { requiresAuth: true, module: 'iso27002', action: 'read' } 
       },
       
+      {
+        path: 'audits',
+        name: 'Audits',
+        component: AuditsView,
+        meta: { requiresAuth: true, module: 'audits', action: 'read' }
+      },
+
       { 
         path: 'documents', // ⬅️ AJOUTÉ ICI : Bibliothèque Documentaire
         name: 'Library', 
