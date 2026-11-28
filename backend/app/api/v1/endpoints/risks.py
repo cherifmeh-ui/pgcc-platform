@@ -1,4 +1,5 @@
 # backend/app/api/v1/endpoints/risks.py
+from datetime import datetime, timezone
 from typing import List
 from uuid import UUID
 
@@ -301,6 +302,7 @@ async def propose_risk_acceptance(
         justification=payload.justification.strip(),
         acceptance_status="proposed",
         proposed_by_id=current_user.id,
+        proposed_at=datetime.now(timezone.utc),
         source_reference=payload.source_reference.strip() if payload.source_reference else None,
     )
     db.add(item)

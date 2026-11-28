@@ -135,6 +135,12 @@ class RiskAcceptanceCreate(BaseModel):
     justification: str = Field(min_length=3, max_length=5000)
     source_reference: str | None = Field(default=None, max_length=255)
 
+    @model_validator(mode="after")
+    def validate_nonblank_justification(self):
+        if not self.justification.strip():
+            raise ValueError("La justification de la demande d'acceptation ne peut pas être vide.")
+        return self
+
 
 class RiskAcceptanceResponse(BaseModel):
     id: UUID

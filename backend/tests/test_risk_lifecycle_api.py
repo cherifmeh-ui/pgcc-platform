@@ -360,3 +360,23 @@ async def test_acceptance_proposal_rejects_non_residual_or_foreign_assessment():
     assert exc.value.status_code == 422
     db.add.assert_not_called()
     db.commit.assert_not_awaited()
+
+
+def test_acceptance_proposal_schema_rejects_blank_justification():
+    from pydantic import ValidationError
+    from app.schemas.risk_lifecycle import RiskAcceptanceCreate
+
+    with pytest.raises(ValidationError):
+        RiskAcceptanceCreate(
+            residual_assessment_id=uuid4(),
+            justification="   ",
+        )
+
+
+def test_propose_acceptance_permission_is_admin_only():
+    from app.utils.rbac import role_has_permission
+
+    assert role_has_permission("admin", "risks", "propose_acceptance")
+    assert not role_has_permission("executive", "risks", "propose_acceptance")
+    assert not role_has_permission("auditor", "risks", "propose_acceptance")
+    assert not role_has_permission("viewer", "risks", "propose_acceptance")
