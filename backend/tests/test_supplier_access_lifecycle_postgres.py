@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException, Request
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.models.action_item import ActionItem  # register Risk.actions mapper target
@@ -989,11 +989,23 @@ async def test_supplier_review_and_expiration_over_http_with_real_jwt_and_postgr
                     )
                 )
             if review_id is not None:
+                # The production table is append-only. Disable only this trigger
+                # inside the isolated test cleanup transaction so fixtures do not
+                # persist across integration tests; the trigger is re-enabled
+                # before the cleanup transaction commits.
+                await cleanup.execute(text(
+                    "ALTER TABLE supplier_access_reviews "
+                    "DISABLE TRIGGER trg_supplier_access_reviews_append_only"
+                ))
                 await cleanup.execute(
                     delete(SupplierAccessReview).where(
                         SupplierAccessReview.id == review_id
                     )
                 )
+                await cleanup.execute(text(
+                    "ALTER TABLE supplier_access_reviews "
+                    "ENABLE TRIGGER trg_supplier_access_reviews_append_only"
+                ))
             for request_id in (review_request_id, expiry_request_id):
                 if request_id is not None:
                     await cleanup.execute(
