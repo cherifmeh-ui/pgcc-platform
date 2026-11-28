@@ -84,6 +84,47 @@
           </section>
 
           <section class="lifecycle-section">
+            <h3>Demandes d'acceptation du risque résiduel</h3>
+            <p class="lifecycle-note">Les demandes restent au statut « proposée ». Aucune autorité, approbation ou acceptation formelle n'est présumée par l'application.</p>
+            <div v-if="acceptanceProposals.length" class="lifecycle-assessment-list">
+              <article v-for="proposal in acceptanceProposals" :key="proposal.id" class="lifecycle-assessment">
+                <div class="assessment-topline">
+                  <strong>Demande d'acceptation</strong>
+                  <span class="lifecycle-status">Proposée · en attente</span>
+                </div>
+                <p>{{ proposal.justification }}</p>
+                <small>Évaluation résiduelle : {{ proposal.residual_assessment_id }} · {{ formatDate(proposal.proposed_at) }}</small>
+                <small>Proposée par : {{ proposal.proposed_by_id }}</small>
+              </article>
+            </div>
+            <p v-else-if="!loading" class="lifecycle-muted">Aucune demande d'acceptation enregistrée.</p>
+            <form v-if="canProposeAcceptance && residualAssessments.length" class="lifecycle-form" @submit.prevent="createAcceptanceProposal">
+              <h4>Soumettre une demande d'acceptation</h4>
+              <label>Évaluation résiduelle de référence
+                <select v-model="acceptanceForm.residual_assessment_id" required>
+                  <option value="" disabled>Choisir une évaluation résiduelle</option>
+                  <option v-for="item in residualAssessments" :key="item.id" :value="item.id">
+                    {{ formatDate(item.assessed_at) }} · {{ item.score }}/25 · {{ item.rationale }}
+                  </option>
+                </select>
+              </label>
+              <label>Justification de la demande
+                <textarea v-model="acceptanceForm.justification" required minlength="3" maxlength="5000" rows="3"></textarea>
+              </label>
+              <label>Référence documentaire (facultatif)
+                <input v-model="acceptanceForm.source_reference" maxlength="255" />
+              </label>
+              <p class="lifecycle-note">Cette opération crée uniquement une demande en attente. La décision finale doit être prise hors de ce formulaire, selon les délégations et règles CTF approuvées.</p>
+              <button type="submit" class="lifecycle-primary" :disabled="savingAcceptance || !acceptanceForm.justification.trim() || !acceptanceForm.residual_assessment_id">
+                {{ savingAcceptance ? 'Enregistrement…' : 'Soumettre la demande d’acceptation' }}
+              </button>
+            </form>
+            <p v-else-if="canProposeAcceptance && !residualAssessments.length" class="lifecycle-muted">
+              Une évaluation résiduelle est nécessaire avant de soumettre une demande d'acceptation.
+            </p>
+          </section>
+
+          <section class="lifecycle-section">
             <h3>Historique des évaluations</h3>
             <div v-if="assessments.length" class="lifecycle-assessment-list">
               <article v-for="item in assessments" :key="item.id" class="lifecycle-assessment">
@@ -220,7 +261,7 @@ import { computed, reactive, ref, watch } from 'vue';
 import apiClient from '@/services/api';
 import {
   buildAssessmentPayload, buildMethodologyPayload, buildTreatmentProposalPayload,
-  buildStatusTransitionPayload,
+  buildStatusTransitionPayload, buildAcceptanceProposalPayload,
 } from '@/services/riskLifecycle';
 
 const props = defineProps({
@@ -230,6 +271,7 @@ const props = defineProps({
   canManageMethodologies: { type: Boolean, default: false },
   canProposeTreatment: { type: Boolean, default: false },
   canTransitionStatus: { type: Boolean, default: false },
+  canProposeAcceptance: { type: Boolean, default: false },
 });
 const emit = defineEmits(['close', 'status-updated']);
 
@@ -238,14 +280,18 @@ const savingMethodology = ref(false);
 const savingAssessment = ref(false);
 const savingTreatment = ref(false);
 const savingStatus = ref(false);
+const savingAcceptance = ref(false);
 const error = ref('');
 const methodologies = ref([]);
 const statusEvents = ref([]);
+const acceptanceProposals = ref([]);
 const assessments = ref([]);
 const treatmentDecisions = ref([]);
 const availableActions = ref([]);
 const methodForm = reactive({ code: '', version: '1.0', name: '', description: '' });
 const statusForm = reactive({ target_status: 'En traitement', reason: '' });
+const acceptanceForm = reactive({ residual_assessment_id: '', justification: '', source_reference: '' });
+const residualAssessments = computed(() => assessments.value.filter(item => item.assessment_kind === 'residual'));
 const statusTargets = computed(() => ['Ouvert', 'En traitement', 'Traité'].filter(value => value !== props.risk?.status));
 const treatmentForm = reactive({
   strategy_code: '',
@@ -287,15 +333,17 @@ async function loadData() {
       apiClient.get(`/risks/${props.risk.id}/assessments`),
       apiClient.get(`/risks/${props.risk.id}/treatment-decisions`),
       apiClient.get('/risks/' + props.risk.id + '/status-history'),
+      apiClient.get('/risks/' + props.risk.id + '/acceptances'),
     ];
     if (props.canProposeTreatment) {
       requests.push(apiClient.get('/actions/', { params: { risk_id: props.risk.id } }));
     }
-    const [methodResponse, assessmentResponse, treatmentResponse, statusResponse, actionResponse] = await Promise.all(requests);
+    const [methodResponse, assessmentResponse, treatmentResponse, statusResponse, acceptanceResponse, actionResponse] = await Promise.all(requests);
     methodologies.value = Array.isArray(methodResponse.data) ? methodResponse.data : [];
     assessments.value = Array.isArray(assessmentResponse.data) ? assessmentResponse.data : [];
     treatmentDecisions.value = Array.isArray(treatmentResponse.data) ? treatmentResponse.data : [];
     statusEvents.value = Array.isArray(statusResponse.data) ? statusResponse.data : [];
+    acceptanceProposals.value = Array.isArray(acceptanceResponse.data) ? acceptanceResponse.data : [];
     availableActions.value = Array.isArray(actionResponse?.data) ? actionResponse.data : [];
   } catch (err) {
     error.value = err.response?.data?.detail || 'Impossible de charger le cycle de vie du risque.';
@@ -313,6 +361,23 @@ function formatDate(value) {
   if (!value) return '—';
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('fr-FR');
+}
+
+async function createAcceptanceProposal() {
+  savingAcceptance.value = true;
+  error.value = '';
+  try {
+    await apiClient.post(
+      '/risks/' + props.risk.id + '/acceptances',
+      buildAcceptanceProposalPayload(acceptanceForm),
+    );
+    Object.assign(acceptanceForm, { residual_assessment_id: '', justification: '', source_reference: '' });
+    await loadData();
+  } catch (err) {
+    error.value = err.response?.data?.detail || 'Impossible de soumettre la demande d’acceptation.';
+  } finally {
+    savingAcceptance.value = false;
+  }
 }
 
 async function createStatusTransition() {

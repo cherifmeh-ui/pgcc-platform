@@ -189,6 +189,7 @@
       :can-manage-methodologies="canManageRiskMethodologies"
       :can-propose-treatment="canProposeRiskTreatment"
       :can-transition-status="canUpdate"
+      :can-propose-acceptance="canProposeRiskAcceptance"
       @status-updated="loadRisks"
       @close="showRiskLifecyclePanel = false"
     />
@@ -299,6 +300,7 @@ const canDelete = computed(() => authStore.canAccessModule('risks', 'delete'));
 const canAssessRisks = computed(() => authStore.canAccessModule('risks', 'assess'));
 const canManageRiskMethodologies = computed(() => authStore.canAccessModule('risks', 'manage_methodologies'));
 const canProposeRiskTreatment = computed(() => authStore.canAccessModule('risks', 'propose_treatment'));
+const canProposeRiskAcceptance = computed(() => authStore.canAccessModule('risks', 'propose_acceptance'));
 const showRiskLifecyclePanel = ref(false);
 const selectedRiskForLifecycle = ref(null);
 

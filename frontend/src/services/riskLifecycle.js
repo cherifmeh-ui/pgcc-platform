@@ -45,3 +45,12 @@ export function buildTreatmentProposalPayload(form) {
 export function buildStatusTransitionPayload({ target_status, reason }) {
   return { target_status, reason: String(reason || '').trim() };
 }
+
+
+export function buildAcceptanceProposalPayload({ residual_assessment_id, justification, source_reference = '' }) {
+  return {
+    residual_assessment_id,
+    justification: String(justification || '').trim(),
+    source_reference: String(source_reference || '').trim() || null,
+  };
+}

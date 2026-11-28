@@ -6,6 +6,7 @@ import {
   buildMethodologyPayload,
   buildTreatmentProposalPayload,
   buildStatusTransitionPayload,
+  buildAcceptanceProposalPayload,
 } from '../src/services/riskLifecycle.js';
 
 test('methodology payload is draft-only and fixes the validated scoring contract', async () => {
@@ -91,4 +92,16 @@ test('treatment proposal payload keeps the status server-controlled and de-dupli
 
 test('status transition payload trims the required reason and sends only the target status', () => {
   assert.deepEqual(buildStatusTransitionPayload({ target_status: 'En traitement', reason: '  Plan documenté  ' }), { target_status: 'En traitement', reason: 'Plan documenté' });
+});
+
+test('acceptance proposal payload references a residual assessment without implying approval', () => {
+  assert.deepEqual(buildAcceptanceProposalPayload({
+    residual_assessment_id: 'assessment-1',
+    justification: '  Demande motivée  ',
+    source_reference: ' DOC-01 ',
+  }), {
+    residual_assessment_id: 'assessment-1',
+    justification: 'Demande motivée',
+    source_reference: 'DOC-01',
+  });
 });

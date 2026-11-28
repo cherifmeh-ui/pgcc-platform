@@ -18,8 +18,26 @@ test('risk lifecycle panel records draft methodologies without inventing approva
     created_at: '2026-11-28T10:00:00Z',
     updated_at: '2026-11-28T10:00:00Z',
   };
-  let methodologies = [];
+  let methodologies = [{
+    id: 'e2e-retired-methodology',
+    code: 'LEGACY',
+    version: '1.0',
+    name: 'Ancienne méthode',
+    status: 'retired',
+  }];
+  let assessments = [{
+    id: 'e2e-residual-assessment',
+    methodology_id: 'e2e-retired-methodology',
+    assessment_kind: 'residual',
+    impact: 2,
+    likelihood: 2,
+    score: 4,
+    rationale: 'Évaluation résiduelle existante',
+    assessed_at: '2026-11-28T09:00:00Z',
+  }];
   let treatmentDecisions = [];
+  let acceptanceProposals = [];
+  let acceptancePayload = null;
   let statusEvents = [];
   let transitionPayload = null;
   let createdPayload = null;
@@ -43,7 +61,7 @@ test('risk lifecycle panel records draft methodologies without inventing approva
     } else if (url.pathname === '/api/v1/me/permissions' && method === 'GET') {
       body = {
         permissions: {
-          risks: ['read', 'create', 'update', 'delete', 'assess', 'manage_methodologies', 'propose_treatment'],
+          risks: ['read', 'create', 'update', 'delete', 'assess', 'manage_methodologies', 'propose_treatment', 'propose_acceptance'],
           assets: ['read'],
           actions: ['read'],
           dashboard: ['read'],
@@ -56,7 +74,23 @@ test('risk lifecycle panel records draft methodologies without inventing approva
     } else if (url.pathname === '/api/v1/risks/methodologies' && method === 'GET') {
       body = methodologies;
     } else if (url.pathname === `/api/v1/risks/${riskId}/assessments` && method === 'GET') {
-      body = [];
+      body = assessments;
+    } else if (url.pathname === `/api/v1/risks/${riskId}/acceptances` && method === 'GET') {
+      body = acceptanceProposals;
+    } else if (url.pathname === `/api/v1/risks/${riskId}/acceptances` && method === 'POST') {
+      acceptancePayload = request.postDataJSON();
+      const createdAcceptance = {
+        id: 'e2e-acceptance-proposal',
+        risk_id: riskId,
+        ...acceptancePayload,
+        acceptance_status: 'proposed',
+        proposed_by_id: 'e2e-admin',
+        proposed_at: '2026-11-28T10:30:00Z',
+      };
+      acceptanceProposals = [createdAcceptance];
+      body = createdAcceptance;
+      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(body) });
+      return;
     } else if (url.pathname === `/api/v1/risks/${riskId}/treatment-decisions` && method === 'GET') {
       body = treatmentDecisions;
     } else if (url.pathname === `/api/v1/risks/${riskId}/status-history` && method === 'GET') {
@@ -104,7 +138,7 @@ test('risk lifecycle panel records draft methodologies without inventing approva
         created_by_id: 'e2e-admin',
         created_at: '2026-11-28T10:05:00Z',
       };
-      methodologies = [created];
+      methodologies = [...methodologies, created];
       body = created;
       await route.fulfill({
         status: 201,
@@ -133,7 +167,7 @@ test('risk lifecycle panel records draft methodologies without inventing approva
   await page.getByTitle('Évaluations et historique').click();
 
   const panel = page.getByRole('dialog');
-  await expect(panel.getByText('Aucune méthodologie enregistrée.')).toBeVisible();
+  await expect(panel.getByText('LEGACY · v1.0')).toBeVisible();
   await panel.getByLabel('Code', { exact: true }).fill('CTF-E2E');
   await panel.getByLabel('Version').fill('1.0');
   await panel.getByLabel('Nom').fill('Méthodologie E2E');
@@ -177,4 +211,16 @@ test('risk lifecycle panel records draft methodologies without inventing approva
   await expect(panel.getByText('Ouvert → En traitement')).toBeVisible();
   expect(transitionPayload).toEqual({ target_status: 'En traitement', reason: 'Plan documenté mis en œuvre' });
   expect(transitionPayload.target_status).not.toBe('Accepté');
+
+  await panel.getByLabel('Évaluation résiduelle de référence').selectOption('e2e-residual-assessment');
+  await panel.getByLabel('Justification de la demande').fill('Le risque résiduel est soumis à décision de l’autorité compétente.');
+  await panel.getByRole('button', { name: 'Soumettre la demande d’acceptation' }).click();
+  await expect(panel.getByText('Proposée · en attente')).toBeVisible();
+  expect(acceptancePayload).toEqual({
+    residual_assessment_id: 'e2e-residual-assessment',
+    justification: 'Le risque résiduel est soumis à décision de l’autorité compétente.',
+    source_reference: null,
+  });
+  expect(acceptancePayload).not.toHaveProperty('acceptance_status');
+  expect(acceptancePayload).not.toHaveProperty('approved_by_id');
 });
