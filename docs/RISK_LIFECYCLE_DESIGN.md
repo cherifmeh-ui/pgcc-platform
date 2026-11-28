@@ -295,3 +295,12 @@ Cette entité est une **demande de décision**, pas une acceptation formelle. Le
 ### Limites
 
 Aucune demande n'est automatiquement approuvée et le statut courant du risque n'est pas modifié par la création d'une demande. Les tests de concurrence/rollback de l'API d'acceptation, la matrice RBAC HTTP exhaustive et le workflow d'approbation formelle restent à réaliser après définition de la gouvernance CTF.
+
+
+## 15. Revue RBAC HTTP des demandes d'acceptation — commit 95158d2d (28 novembre 2026)
+
+Une vérification HTTP confirme que seuls les administrateurs peuvent créer une demande d'acceptation résiduelle : les rôles executive, auditor et viewer reçoivent HTTP 403 avant toute requête métier ou écriture en base. Le test couvre explicitement l'absence de SELECT, FLUSH et COMMIT pour les rôles non autorisés.
+
+**CI du HEAD `95158d2da25d3da1ddace8346f40fe71533447b2` :** push `46186935681` et PR `46186939051`, **5/5 jobs réussis chacun** ; Backend **627 passed / 66 skipped** ; PostgreSQL **65 passed** ; Node **9/9** ; Playwright **27/27** sur Chromium, Firefox et WebKit ; build, Compose Smoke et Production Runtime Smoke réussis.
+
+La permission `risks:propose_acceptance` est ainsi couverte à la fois au niveau de la matrice unitaire et de la route HTTP. La décision finale d'acceptation reste hors périmètre tant que les délégations CTF ne sont pas définies.

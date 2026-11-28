@@ -16,7 +16,7 @@
 | Domaine | Éléments repérés | Statut initial | Revue nécessaire |
 |---|---|---|---|
 | Authentification / RBAC | endpoints auth/me, core security, RBAC, store auth, tests CI | Présent, à sécuriser | sessions, rotation/revocation, MFA, permissions par endpoint, scénarios négatifs |
-| Risques | Risk, méthodologies/évaluations versionnées, propositions de traitement et d'acceptation résiduelle, événements de statut append-only, API/UI d'historique et transitions, PostgreSQL et Playwright | Partiel, tranches 0032–0035 validées CI | Approbation/acceptation formelle, activation méthodologie selon gouvernance, tests de concurrence/rollback et matrice RBAC exhaustive, workflow complet, rapports/KPI |
+| Risques | Risk, méthodologies/évaluations versionnées, propositions de traitement et d'acceptation résiduelle, événements de statut append-only, API/UI d'historique et transitions, RBAC HTTP, PostgreSQL et Playwright | Partiel, tranches 0032–0035 validées CI ; refus HTTP des demandes d'acceptation vérifié | Approbation/acceptation formelle, activation méthodologie selon gouvernance, tests de concurrence/rollback et matrice RBAC exhaustive, workflow complet, rapports/KPI |
 | Actions | endpoint actions, ActionItem, verification, workflow/lifecycle services, panel UI | Présent, maturité inconnue | états, transitions, ownership, échéances, preuves, vérification, tests |
 | Cartographie / actifs | endpoint assets, Asset, Applications, AssetsView, docs d'implémentation/revue | MVP, à valider | import, pagination, filtres, export, graph, dépendances, impact, intégrité et RBAC |
 | Applications | endpoint apps, modèle Application, AppsView | Présent | relation avec Asset, source de vérité, lifecycle, imports |
@@ -1012,3 +1012,10 @@ Le module propose maintenant une demande d'acceptation liée obligatoirement à 
 CI du HEAD `a59d85d5b1fb6ff7f10b8d19e30c0c6e28dda305` : push `46186607341` et PR `46186611564`, **5/5 jobs réussis chacun** ; Backend 624 passed / 66 skipped ; PostgreSQL 65 passed ; Node 9/9 ; Playwright 27/27 ; Compose et Production Runtime Smoke réussis.
 
 **Maturité : Partiel.** L'acceptation formelle et son workflow d'approbation restent non implémentés jusqu'à la définition des délégations et règles CTF. Les tests de concurrence/rollback et la matrice RBAC HTTP exhaustive restent à compléter.
+
+
+### Vérification RBAC HTTP — demandes d'acceptation résiduelle
+
+Les rôles executive, auditor et viewer ne peuvent pas créer une demande d'acceptation : HTTP 403 et aucune requête SELECT/écriture métier avant refus. L'administrateur reste le seul rôle autorisé à proposer ; cela ne confère pas un droit d'approbation.
+
+CI HEAD `95158d2d` : push `46186935681` et PR `46186939051`, 5/5 jobs réussis chacun ; Backend 627 passed / 66 skipped ; PostgreSQL 65 passed ; Node 9/9 ; Playwright 27/27.
