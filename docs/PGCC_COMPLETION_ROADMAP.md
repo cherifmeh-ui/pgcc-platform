@@ -251,6 +251,12 @@ Les issues complémentaires seront créées par lot lorsque le périmètre techn
 
 ## 7. Statut actuel et prochaine action
 
-Au 29 novembre 2026, le HEAD de branche avant correction E2E était `aaa9fb1b4319abf3594df41456f22f9b7ed1bece`. L'échec observé concernait l'assertion Playwright sur plusieurs snapshots contractuels. Un correctif a été poussé sur la branche `chore/phase0-stabilization` au commit `cc152e68a0a48d97120fb2d5db994a0482063aac`, ciblant le snapshot sélectionné par son contenu distinctif. La CI de ce nouveau HEAD doit être consultée avant de déclarer le correctif validé.
+Au 29 novembre 2026 :
+- Le correctif Playwright et la feuille de route sont présents sur le commit `750fc2a5b6132d857e2c3567d01bdf86dc0b39d2`.
+- Les deux workflows Push et Pull Request associés à ce SHA sont terminés avec succès. Les 5 jobs (backend, frontend, PostgreSQL integration, Compose smoke et production runtime smoke) sont verts.
+- Le domaine Audit & Gouvernance a fait l'objet d'une conception technique dédiée dans `docs/architecture/AUDIT_GOVERNANCE_DOMAIN.md`, commit `cd6d99b3dceaa946a1d4b090d799c5e95820d3e1`. Cette conception réutilise l'outbox et les journaux append-only existants et distingue clairement audit technique et audit métier.
+- Le commit documentaire `cd6d99b3dceaa946a1d4b090d799c5e95820d3e1` est maintenant le HEAD de la branche ; son workflow Push est en cours. Il doit être validé avant de considérer ce dernier changement comme vérifié.
+
+La CI verte sur `750fc2a` démontre la validation automatisée de ce SHA précis, y compris les tests PostgreSQL de migrations, drift, upgrade/downgrade, backup/restore, outbox append-only et le runtime de production éphémère. Elle ne démontre pas la revue indépendante, la recette CTF, ni la mise en production.
 
 **État global : développement en cours ; PGCC n'est pas terminé et n'est pas déclaré prêt pour production.**
