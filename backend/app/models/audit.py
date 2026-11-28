@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import (
-    CheckConstraint, Column, Date, DateTime, ForeignKey, Index, String, Text,
+    Boolean, CheckConstraint, Column, Date, DateTime, ForeignKey, Index, String, Text,
     UniqueConstraint, text,
 )
 from sqlalchemy.dialects.postgresql import UUID
@@ -108,7 +108,7 @@ class AuditScopeItem(Base):
     target_reference = Column(String(255), nullable=True)
     description = Column(Text, nullable=False)
     justification = Column(Text, nullable=True)
-    is_included = Column(String(5), nullable=False, default="true", server_default="true")
+    is_included = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     created_by_id = Column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
     )
