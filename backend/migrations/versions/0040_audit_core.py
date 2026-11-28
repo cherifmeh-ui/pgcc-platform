@@ -81,16 +81,21 @@ def upgrade() -> None:
         sa.Column("target_reference", sa.String(length=255), nullable=True),
         sa.Column("description", sa.Text(), nullable=False),
         sa.Column("justification", sa.Text(), nullable=True),
+        sa.Column("supersedes_scope_item_id", postgresql.UUID(as_uuid=True), nullable=True),
         sa.Column("is_included", sa.Boolean(), server_default=sa.text("true"), nullable=False),
         sa.Column("created_by_id", postgresql.UUID(as_uuid=True), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.ForeignKeyConstraint(["engagement_id"], ["audit_engagements.id"], ondelete="RESTRICT"),
+        sa.ForeignKeyConstraint(["supersedes_scope_item_id"], ["audit_scope_items.id"], ondelete="RESTRICT"),
         sa.ForeignKeyConstraint(["created_by_id"], ["users.id"], ondelete="RESTRICT"),
         sa.CheckConstraint("btrim(item_type) <> ''", name="ck_audit_scope_items_type_nonblank"),
         sa.CheckConstraint("btrim(description) <> ''", name="ck_audit_scope_items_description_nonblank"),
-        sa.UniqueConstraint("engagement_id", "item_type", "target_reference", name="uq_audit_scope_items_engagement_target"),
     )
     op.create_index("ix_audit_scope_items_engagement", "audit_scope_items", ["engagement_id"])
+    op.create_index(
+        "uq_audit_scope_items_supersedes_once", "audit_scope_items", ["supersedes_scope_item_id"],
+        unique=True, postgresql_where=sa.text("supersedes_scope_item_id IS NOT NULL"),
+    )
 
     op.execute("""
         CREATE OR REPLACE FUNCTION pgcc_prevent_audit_scope_item_mutation()
@@ -111,6 +116,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.execute("DROP TRIGGER IF EXISTS trg_audit_scope_items_append_only ON audit_scope_items")
     op.execute("DROP FUNCTION IF EXISTS pgcc_prevent_audit_scope_item_mutation()")
+    op.drop_index("uq_audit_scope_items_supersedes_once", table_name="audit_scope_items")
     op.drop_index("ix_audit_scope_items_engagement", table_name="audit_scope_items")
     op.drop_table("audit_scope_items")
     op.drop_index("ix_audit_engagements_lead_auditor", table_name="audit_engagements")
