@@ -16,7 +16,7 @@
 | Domaine | Éléments repérés | Statut initial | Revue nécessaire |
 |---|---|---|---|
 | Authentification / RBAC | endpoints auth/me, core security, RBAC, store auth, tests CI | Présent, à sécuriser | sessions, rotation/revocation, MFA, permissions par endpoint, scénarios négatifs |
-| Risques | endpoint risks, modèle Risk, scoring service, vue Risks | Présent, maturité inconnue | lifecycle, scoring, résiduel, acceptation, historique, liens, audit |
+| Risques | Risk, méthodologies/évaluations versionnées, propositions de traitement, événements de statut append-only, API/UI partielle, PostgreSQL et Playwright | Partiel, fondation lifecycle et API de transition validées CI | UI de l'historique de statut, acceptation formelle, activation méthodologie selon gouvernance, workflow complet, rapports/KPI, matrice RBAC exhaustive |
 | Actions | endpoint actions, ActionItem, verification, workflow/lifecycle services, panel UI | Présent, maturité inconnue | états, transitions, ownership, échéances, preuves, vérification, tests |
 | Cartographie / actifs | endpoint assets, Asset, Applications, AssetsView, docs d'implémentation/revue | MVP, à valider | import, pagination, filtres, export, graph, dépendances, impact, intégrité et RBAC |
 | Applications | endpoint apps, modèle Application, AppsView | Présent | relation avec Asset, source de vérité, lifecycle, imports |
@@ -972,3 +972,18 @@ Le modèle risques dispose désormais d'une première tranche GRC vérifiable su
 Le panneau `RiskLifecyclePanel.vue` est intégré à `RisksView.vue`. Les utilisateurs autorisés consultent les méthodes et les évaluations ; l'admin peut enregistrer des méthodes en brouillon. Le formulaire d'évaluation n'apparaît que si une méthode active est disponible et si le rôle dispose de `risks:assess`. Aucun endpoint ou contrôle UI n'active une méthodologie, car l'approbation CTF n'est pas définie.
 
 **Maturité : Partiel.** La tranche méthodologie/évaluation possède maintenant API, persistance, RBAC, audit, interface et tests navigateur. Les décisions de traitement, acceptations formelles, historique des transitions, reporting et revue d'intégration globale restent à développer.
+
+
+## Mise à jour — cycle de vie des risques, migration 0034 (28 novembre 2026)
+
+La tranche technique du cycle de vie des risques couvre désormais :
+
+- méthodologies versionnées créées en brouillon et évaluations inhérentes/résiduelles immuables (0032) ;
+- propositions de traitement append-only, liées aux actions du même risque et explicitement non approuvées (0033) ;
+- historique append-only des changements de statut et API de transition motivée (0034) ;
+- compatibilité de la route legacy `PUT /risks/{id}` avec consignation de provenance `legacy_api` ;
+- refus de suppression d'un risque dès lors qu'un historique immuable le référence.
+
+**Validation CI sur HEAD `716b083e581b1473970860e162b0fec702f8d1fb` :** push et PR **5/5 jobs verts chacun** ; backend 617 passed / 66 skipped ; PostgreSQL 65 passed ; Playwright 27/27 sur Chromium, Firefox et WebKit ; Compose Smoke et Production Runtime Smoke réussis.
+
+**Maturité : Partiel, pas complet.** Le panneau UI ne présente pas encore l'historique des statuts ni le formulaire de transition. L'acceptation formelle, l'autorité de validation, la publication de méthodologie et les paramètres CTF restent hors activation faute de règles organisationnelles approuvées. Les KPI/rapports doivent encore être raccordés aux évaluations versionnées.

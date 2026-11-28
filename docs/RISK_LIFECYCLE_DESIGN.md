@@ -198,3 +198,31 @@ Validation UI :
 - Playwright `risk-lifecycle-panel.spec.js` : création d'une méthode en brouillon, absence d'activation implicite et absence de formulaire d'évaluation sans méthode active ;
 - workflow push `46182682540` et workflow PR `46182686915` : **5/5 jobs réussis chacun** ;
 - Playwright global : **27/27 tests réussis** sur Chromium, Firefox et WebKit.
+
+
+## 11. Historique des statuts et transitions — migration 0034 (28 novembre 2026)
+
+La tranche API de statut est maintenant implémentée de manière additive :
+
+- table `risk_status_events` liée aux risques et aux utilisateurs par FK `RESTRICT`, indexée par risque et date ;
+- trigger PostgreSQL append-only qui interdit UPDATE et DELETE des événements ;
+- `GET /risks/{id}/status-history` restitue les événements du plus récent au plus ancien ;
+- `POST /risks/{id}/transitions` applique une transition motivée, verrouille la ligne du risque (`SELECT FOR UPDATE`), met à jour le statut et ajoute l'événement dans la même transaction que l'audit outbox ;
+- les cibles autorisées par cette API sont `Ouvert`, `En traitement` et `Traité`. Le statut `Accepté` est volontairement exclu : aucune acceptation formelle ne peut être inférée d'un changement de statut ;
+- l'ancienne route `PUT /risks/{id}` reste compatible. Lorsqu'elle modifie le statut, elle produit un événement `source_kind=legacy_api` ; le motif est facultatif pour les anciens clients et reste nullable dans l'historique ;
+- la nouvelle route de transition exige un motif non vide. Les statuts `En traitement` et `Traité` conservent l'exigence existante d'un plan documenté ;
+- la suppression d'un risque ayant un historique de statut est refusée afin de préserver la traçabilité ;
+- aucune transition historique n'est fabriquée lors de la migration : la table commence vide et ne prétend pas reconstituer les statuts passés.
+
+### Preuves CI sur le HEAD 716b083e
+
+- Push workflow `46184875263` : **5/5 jobs réussis**.
+- Pull Request workflow `46184880748` : **5/5 jobs réussis**.
+- Backend : **617 passed / 66 skipped / 1 warning**.
+- PostgreSQL Integration : **65 passed / 1 warning**, dont le test d'immutabilité de l'historique de statut.
+- Frontend : **27/27 tests Playwright réussis** sur Chromium, Firefox et WebKit ; build frontend réussi.
+- Les migrations fresh/upgrade/downgrade, le contrôle Alembic, le backup/restore CI, Compose Smoke et Production Runtime Smoke sont réussis.
+
+### Limites restantes
+
+La transition est maintenant disponible dans l'API mais le panneau Vue ne présente pas encore l'historique des statuts ni le formulaire de transition. Les règles métier CTF (matrice de transitions, rôle approbateur, acceptation formelle, seuils et fréquence de revue) restent non définies et ne sont pas simulées par cette tranche.
