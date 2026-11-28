@@ -167,6 +167,10 @@ async def lifespan(app: FastAPI):
                                 RAISE EXCEPTION 'Supplier assessment evaluator cannot validate their own assessment'
                                     USING ERRCODE = '55000';
                             END IF;
+                            IF NEW.decision NOT IN ('Approuvé', 'Approuvé sous conditions', 'Refusé') THEN
+                                RAISE EXCEPTION 'Supplier assessment decision is invalid'
+                                    USING ERRCODE = '55000';
+                            END IF;
                             IF NEW.decision = 'Approuvé' AND NEW.risk_level IN ('Élevé', 'Critique') THEN
                                 RAISE EXCEPTION 'High-risk supplier assessments cannot be approved unconditionally'
                                     USING ERRCODE = '55000';

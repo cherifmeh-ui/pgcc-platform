@@ -321,6 +321,57 @@ async def test_supplier_assessment_content_freezes_after_submission_but_allows_v
                     assert persisted.status == "Validée"
                     assert persisted.answers == [{"question_id": "access", "score": 3}]
                     assert persisted.decision == "Approuvé"
+
+                    high_risk = SupplierAssessment(
+                        supplier_id=supplier.id,
+                        assessment_type="Périodique",
+                        scope="Périmètre critique",
+                        questionnaire_version="CTF-TPRM-1.0",
+                        questionnaire_snapshot=[{"id": "access", "weight": 1, "max_score": 5, "required": True}],
+                        answers=[{"question_id": "access", "score": 1}],
+                        status="À valider",
+                        score=95,
+                        risk_level="Critique",
+                        assessed_by_id=evaluator_id,
+                        submitted_at=now,
+                    )
+                    self_validation = SupplierAssessment(
+                        supplier_id=supplier.id,
+                        assessment_type="Périodique",
+                        scope="Périmètre maker-checker",
+                        questionnaire_version="CTF-TPRM-1.0",
+                        questionnaire_snapshot=[{"id": "access", "weight": 1, "max_score": 5, "required": True}],
+                        answers=[{"question_id": "access", "score": 3}],
+                        status="À valider",
+                        score=60,
+                        risk_level="Moyen",
+                        assessed_by_id=evaluator_id,
+                        submitted_at=now,
+                    )
+                    session.add_all([high_risk, self_validation])
+                    await session.flush()
+
+                    with pytest.raises(DBAPIError):
+                        async with session.begin_nested():
+                            await session.execute(
+                                update(SupplierAssessment)
+                                .where(SupplierAssessment.id == high_risk.id)
+                                .values(
+                                    status="Validée", decision="Approuvé",
+                                    validated_by_id=validator_id, validated_at=now,
+                                )
+                            )
+
+                    with pytest.raises(DBAPIError):
+                        async with session.begin_nested():
+                            await session.execute(
+                                update(SupplierAssessment)
+                                .where(SupplierAssessment.id == self_validation.id)
+                                .values(
+                                    status="Validée", decision="Approuvé",
+                                    validated_by_id=evaluator_id, validated_at=now,
+                                )
+                            )
             finally:
                 await outer.rollback()
     finally:
