@@ -147,6 +147,20 @@ PERMISSIONS: dict[str, dict[str, list[str]]] = {
     },
     
     # --- Rapports Stratégiques & Synthèse DG (Phase 8) ---
+    # --- Audit métier (permissions serveur, mutations initialement restrictives) ---
+    "audits": {
+        "read": [Role.ADMIN.value, Role.AUDITOR.value],
+        "create": [Role.ADMIN.value],
+        "update": [Role.ADMIN.value],
+        "manage_scope": [Role.ADMIN.value],
+        "manage_findings": [Role.ADMIN.value],
+        "submit_response": [Role.ADMIN.value],
+        "validate_response": [Role.ADMIN.value],
+        "manage_recommendations": [Role.ADMIN.value],
+        "close": [Role.ADMIN.value],
+        "export": [Role.ADMIN.value, Role.AUDITOR.value],
+    },
+
     "reports": {
         "read": [Role.ADMIN.value, Role.EXECUTIVE.value, Role.AUDITOR.value],
         "generate": [Role.ADMIN.value, Role.EXECUTIVE.value], # ← Permet la génération via bouton Dashboard
