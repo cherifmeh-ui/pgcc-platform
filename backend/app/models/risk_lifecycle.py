@@ -1,0 +1,90 @@
+"""Versioned risk methodologies and immutable point-in-time assessments."""
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import (
+    CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String, Text,
+    UniqueConstraint,
+)
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+
+from app.core.database import Base
+
+
+def utcnow():
+    return datetime.now(timezone.utc)
+
+
+class RiskMethodology(Base):
+    __tablename__ = "risk_methodologies"
+    __table_args__ = (
+        UniqueConstraint("code", "version", name="uq_risk_methodologies_code_version"),
+        CheckConstraint(
+            "status IN ('draft', 'active', 'retired')",
+            name="ck_risk_methodologies_status",
+        ),
+        CheckConstraint("btrim(code) <> ''", name="ck_risk_methodologies_code_nonblank"),
+        CheckConstraint("btrim(name) <> ''", name="ck_risk_methodologies_name_nonblank"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    code = Column(String(50), nullable=False)
+    version = Column(String(30), nullable=False)
+    name = Column(String(255), nullable=False)
+    description = Column(Text, nullable=True)
+    scale_definition = Column(JSONB, nullable=False)
+    scoring_rule = Column(JSONB, nullable=False)
+    status = Column(String(20), nullable=False, default="draft", server_default="draft")
+    created_by_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class RiskAssessment(Base):
+    __tablename__ = "risk_assessments"
+    __table_args__ = (
+        CheckConstraint(
+            "assessment_kind IN ('inherent', 'residual')",
+            name="ck_risk_assessments_kind",
+        ),
+        CheckConstraint("impact BETWEEN 1 AND 5", name="ck_risk_assessments_impact_range"),
+        CheckConstraint(
+            "likelihood BETWEEN 1 AND 5",
+            name="ck_risk_assessments_likelihood_range",
+        ),
+        CheckConstraint(
+            "score BETWEEN 1 AND 25 AND score = impact * likelihood",
+            name="ck_risk_assessments_score_consistency",
+        ),
+        CheckConstraint("btrim(rationale) <> ''", name="ck_risk_assessments_rationale_nonblank"),
+        Index("ix_risk_assessments_risk_assessed_at", "risk_id", "assessed_at"),
+        Index("ix_risk_assessments_methodology_id", "methodology_id"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    risk_id = Column(
+        UUID(as_uuid=True), ForeignKey("risks.id", ondelete="RESTRICT"), nullable=False
+    )
+    methodology_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("risk_methodologies.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    assessment_kind = Column(String(20), nullable=False)
+    impact = Column(Integer, nullable=False)
+    likelihood = Column(Integer, nullable=False)
+    score = Column(Integer, nullable=False)
+    rationale = Column(Text, nullable=False)
+    assessed_by_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    assessed_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+    supersedes_assessment_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("risk_assessments.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    source_kind = Column(String(30), nullable=False, default="direct", server_default="direct")
+    source_reference = Column(String(255), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
