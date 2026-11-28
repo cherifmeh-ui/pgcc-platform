@@ -201,7 +201,7 @@ jobs:
           DATABASE_URL=postgresql+asyncpg://pgcc_test:pgcc_test@localhost:5432/pgcc_legacy_test alembic upgrade head
           actual_legacy_digest=$(docker exec "$postgres_container" psql -U pgcc_test -d pgcc_legacy_test -Atc "SELECT file_sha256 FROM documents WHERE filename = 'phase0-legacy-sha256-fixture.pdf'")
           test "$actual_legacy_digest" = "$expected_legacy_digest"
-          contract_baseline=$(docker exec "$postgres_container" psql -U pgcc_test -d pgcc_legacy_test -Atc "SELECT source_kind || ':' || version_number || ':' || snapshot->>'title' FROM supplier_contract_versions WHERE contract_id = '10000000-0000-4000-8000-000000000139'")
+          contract_baseline=$(docker exec "$postgres_container" psql -U pgcc_test -d pgcc_legacy_test -Atc "SELECT source_kind || ':' || version_number || ':' || (snapshot->>'title') FROM supplier_contract_versions WHERE contract_id = '10000000-0000-4000-8000-000000000139'")
           test "$contract_baseline" = "migration_baseline:1:Legacy supplier contract baseline"
           delete_rule=$(docker exec "$postgres_container" psql -U pgcc_test -d pgcc_legacy_test -Atc "SELECT confdeltype FROM pg_constraint WHERE conname = 'fk_action_items_risk_id_risks_restrict'")
           test "$delete_rule" = "r"
