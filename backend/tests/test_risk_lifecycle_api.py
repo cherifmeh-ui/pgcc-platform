@@ -7,8 +7,12 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api.v1.endpoints.risks import (
     create_risk_assessment, create_risk_methodology,
+    transition_risk_status, update_risk,
 )
-from app.schemas.risk_lifecycle import RiskAssessmentCreate, RiskMethodologyCreate
+from app.schemas.risk_lifecycle import (
+    RiskAssessmentCreate, RiskMethodologyCreate, RiskStatusTransitionCreate,
+)
+from app.schemas.risk import RiskUpdate
 
 
 def methodology_payload():
@@ -171,3 +175,122 @@ def test_status_transition_schema_requires_reason_and_excludes_formal_acceptance
         RiskStatusTransitionCreate(target_status="Accepté", reason="Décision")
     with pytest.raises(ValidationError):
         RiskStatusTransitionCreate(target_status="Traité", reason="  ")
+
+
+from datetime import datetime, timezone
+
+
+def risk_fixture(status="Ouvert", treatment_plan=None):
+    return MagicMock(
+        id=uuid4(), ref="RISK-TRANSITION-1", title="Risque de test",
+        description="Description", threat="Menace", impact=3, likelihood=2,
+        risk_level=6, site="Tunis", owner_id=None, status=status,
+        treatment_plan=treatment_plan,
+        created_at=datetime.now(timezone.utc),
+        updated_at=datetime.now(timezone.utc),
+    )
+
+
+@pytest.mark.asyncio
+async def test_status_transition_writes_event_and_audit_atomically(monkeypatch):
+    from app.api.v1.endpoints import risks
+
+    db = AsyncMock()
+    db.add = MagicMock()
+    risk = risk_fixture(treatment_plan="Plan documenté")
+    result = MagicMock()
+    result.scalar_one_or_none.return_value = risk
+    db.execute.return_value = result
+    audit = AsyncMock()
+    monkeypatch.setattr(risks, "enqueue_audit_event", audit)
+    actor = MagicMock(id=uuid4(), email="rssi@example.invalid")
+
+    response = await transition_risk_status(
+        risk.id,
+        RiskStatusTransitionCreate(
+            target_status="En traitement", reason="Plan de traitement lancé",
+        ),
+        MagicMock(), db, actor,
+    )
+
+    event = db.add.call_args.args[0]
+    assert response.status == "En traitement"
+    assert event.from_status == "Ouvert"
+    assert event.to_status == "En traitement"
+    assert event.reason == "Plan de traitement lancé"
+    assert event.actor_id == actor.id
+    assert event.source_kind == "transition_api"
+    db.flush.assert_awaited_once()
+    db.commit.assert_awaited_once()
+    audit.assert_awaited_once()
+    assert audit.await_args.kwargs["action"] == "TRANSITION"
+
+
+@pytest.mark.asyncio
+async def test_status_transition_rejects_same_status_and_missing_treatment_plan():
+    db = AsyncMock()
+    db.add = MagicMock()
+    same_risk = risk_fixture(status="Ouvert")
+    same_result = MagicMock()
+    same_result.scalar_one_or_none.return_value = same_risk
+    db.execute.return_value = same_result
+
+    with pytest.raises(HTTPException) as same:
+        await transition_risk_status(
+            same_risk.id,
+            RiskStatusTransitionCreate(target_status="Ouvert", reason="Motif valide"),
+            MagicMock(), db, MagicMock(id=uuid4(), email="rssi@example.invalid"),
+        )
+    assert same.value.status_code == 409
+    db.add.assert_not_called()
+    db.commit.assert_not_awaited()
+
+    db.reset_mock()
+    no_plan_risk = risk_fixture(status="Ouvert", treatment_plan=None)
+    no_plan_result = MagicMock()
+    no_plan_result.scalar_one_or_none.return_value = no_plan_risk
+    db.execute.return_value = no_plan_result
+    with pytest.raises(HTTPException) as missing_plan:
+        await transition_risk_status(
+            no_plan_risk.id,
+            RiskStatusTransitionCreate(
+                target_status="En traitement", reason="Motif valide",
+            ),
+            MagicMock(), db, MagicMock(id=uuid4(), email="rssi@example.invalid"),
+        )
+    assert missing_plan.value.status_code == 422
+    db.add.assert_not_called()
+    db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_legacy_status_update_records_provenance_without_breaking_contract(monkeypatch):
+    from app.api.v1.endpoints import risks
+
+    db = AsyncMock()
+    db.add = MagicMock()
+    risk = risk_fixture(status="Ouvert")
+    result = MagicMock()
+    result.scalar_one_or_none.return_value = risk
+    db.execute.return_value = result
+    audit = AsyncMock()
+    monkeypatch.setattr(risks, "enqueue_audit_event", audit)
+    actor = MagicMock(id=uuid4(), email="rssi@example.invalid")
+
+    response = await update_risk(
+        risk.id,
+        RiskUpdate(
+            status="Traité", treatment_plan="Plan exécuté",
+            status_change_reason="Mesures réalisées et vérifiées",
+        ),
+        MagicMock(), db, actor,
+    )
+
+    event = db.add.call_args.args[0]
+    assert response.status == "Traité"
+    assert event.from_status == "Ouvert"
+    assert event.to_status == "Traité"
+    assert event.reason == "Mesures réalisées et vérifiées"
+    assert event.source_kind == "legacy_api"
+    db.commit.assert_awaited_once()
+    audit.assert_awaited_once()
