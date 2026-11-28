@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_permission
 from app.core.database import get_db
-from app.models.supplier import Supplier, SupplierContact, SupplierContract, SupplierAssessment, SupplierAssetLink, SupplierAccessRequest, SupplierAccessReview, SupplierRiskLink, SupplierRiskSnapshot
+from app.models.supplier import Supplier, SupplierContact, SupplierContract, SupplierAssessment, SupplierAssetLink, SupplierAccessRequest, SupplierAccessReview, SupplierRiskLink, SupplierRiskSnapshot, SupplierContractVersion
 from app.models.asset import Asset
 from app.models.risk import Risk
 from app.utils.rbac import role_has_permission
