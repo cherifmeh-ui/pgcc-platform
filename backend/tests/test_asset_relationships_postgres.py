@@ -555,7 +555,7 @@ async def test_asset_impact_includes_source_and_transitive_risks_once(monkeypatc
 
 
 @pytest.mark.asyncio
-async def test_asset_graph_query_count_is_constant_for_large_inventory():
+async def test_asset_graph_query_count_is_constant_for_large_inventory(record_property):
     """The graph read model must not regress to per-node ORM lazy-load queries."""
     engine = create_async_engine(DATABASE_URL, pool_size=5, max_overflow=0)
     sessions = async_sessionmaker(engine, expire_on_commit=False)
