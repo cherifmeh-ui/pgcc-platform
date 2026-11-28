@@ -1,0 +1,78 @@
+"""Validated API contracts for the versioned risk lifecycle."""
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class RiskMethodologyCreate(BaseModel):
+    code: str = Field(min_length=2, max_length=50, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+    version: str = Field(min_length=1, max_length=30)
+    name: str = Field(min_length=3, max_length=255)
+    description: str | None = Field(default=None, max_length=5000)
+    scale_definition: dict
+    scoring_rule: dict
+
+    @model_validator(mode="after")
+    def validate_supported_scoring_contract(self):
+        expected_scale = {
+            "impact": {"min": 1, "max": 5},
+            "likelihood": {"min": 1, "max": 5},
+        }
+        if self.scale_definition != expected_scale:
+            raise ValueError(
+                "Cette version de l'API ne prend en charge que les échelles impact/likelihood de 1 à 5."
+            )
+        if self.scoring_rule != {"type": "impact_x_likelihood"}:
+            raise ValueError("Règle de calcul non prise en charge.")
+        return self
+
+
+class RiskMethodologyResponse(BaseModel):
+    id: UUID
+    code: str
+    version: str
+    name: str
+    description: str | None
+    scale_definition: dict
+    scoring_rule: dict
+    status: str
+    created_by_id: UUID
+    created_at: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class RiskAssessmentCreate(BaseModel):
+    methodology_id: UUID
+    assessment_kind: Literal["inherent", "residual"]
+    impact: int = Field(ge=1, le=5, strict=True)
+    likelihood: int = Field(ge=1, le=5, strict=True)
+    rationale: str = Field(min_length=3, max_length=5000)
+    supersedes_assessment_id: UUID | None = None
+    source_kind: Literal["direct", "evidence_reference"] = "direct"
+    source_reference: str | None = Field(default=None, max_length=255)
+
+    @model_validator(mode="after")
+    def validate_source_reference(self):
+        if self.source_kind == "evidence_reference" and not (self.source_reference or "").strip():
+            raise ValueError("Une référence de preuve est obligatoire pour ce type de source.")
+        return self
+
+
+class RiskAssessmentResponse(BaseModel):
+    id: UUID
+    risk_id: UUID
+    methodology_id: UUID
+    assessment_kind: str
+    impact: int
+    likelihood: int
+    score: int
+    rationale: str
+    assessed_by_id: UUID
+    assessed_at: str
+    supersedes_assessment_id: UUID | None
+    source_kind: str
+    source_reference: str | None
+
+    model_config = ConfigDict(from_attributes=True)

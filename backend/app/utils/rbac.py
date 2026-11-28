@@ -27,6 +27,8 @@ PERMISSIONS: dict[str, dict[str, list[str]]] = {
         "delete": [Role.ADMIN.value],
         "comment": [Role.ADMIN.value, Role.EXECUTIVE.value, Role.AUDITOR.value],
         "accept": [Role.ADMIN.value, Role.EXECUTIVE.value],  # Acceptation du risque résiduel
+        "assess": [Role.ADMIN.value],
+        "manage_methodologies": [Role.ADMIN.value],
     },
     
     # --- Plan d'Actions Correctives (PAC) ---

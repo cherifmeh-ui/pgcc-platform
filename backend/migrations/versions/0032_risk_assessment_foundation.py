@@ -70,6 +70,14 @@ def upgrade() -> None:
         op.create_index("ix_risk_assessments_risk_assessed_at", "risk_assessments", ["risk_id", "assessed_at"])
     if "ix_risk_assessments_methodology_id" not in indexes:
         op.create_index("ix_risk_assessments_methodology_id", "risk_assessments", ["methodology_id"])
+    if "uq_risk_assessment_supersedes_once" not in indexes:
+        op.create_index(
+            "uq_risk_assessment_supersedes_once",
+            "risk_assessments",
+            ["supersedes_assessment_id"],
+            unique=True,
+            postgresql_where=sa.text("supersedes_assessment_id IS NOT NULL"),
+        )
 
     op.execute("""
         CREATE OR REPLACE FUNCTION pgcc_prevent_risk_assessment_mutation()
@@ -119,6 +127,8 @@ def downgrade() -> None:
             op.drop_index("ix_risk_assessments_methodology_id", table_name="risk_assessments")
         if "ix_risk_assessments_risk_assessed_at" in indexes:
             op.drop_index("ix_risk_assessments_risk_assessed_at", table_name="risk_assessments")
+        if "uq_risk_assessment_supersedes_once" in indexes:
+            op.drop_index("uq_risk_assessment_supersedes_once", table_name="risk_assessments")
         op.drop_table("risk_assessments")
     if inspector.has_table("risk_methodologies"):
         op.execute("DROP TRIGGER IF EXISTS trg_risk_methodologies_immutable ON risk_methodologies")

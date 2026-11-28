@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import (
     CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String, Text,
-    UniqueConstraint,
+    UniqueConstraint, text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 
@@ -60,6 +60,12 @@ class RiskAssessment(Base):
         CheckConstraint("btrim(rationale) <> ''", name="ck_risk_assessments_rationale_nonblank"),
         Index("ix_risk_assessments_risk_assessed_at", "risk_id", "assessed_at"),
         Index("ix_risk_assessments_methodology_id", "methodology_id"),
+        Index(
+            "uq_risk_assessment_supersedes_once",
+            "supersedes_assessment_id",
+            unique=True,
+            postgresql_where=text("supersedes_assessment_id IS NOT NULL"),
+        ),
     )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)

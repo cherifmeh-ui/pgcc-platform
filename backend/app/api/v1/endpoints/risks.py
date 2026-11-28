@@ -11,11 +11,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import require_permission
 from app.core.database import get_db
 from app.models.risk import Risk
+from app.models.risk_lifecycle import RiskAssessment, RiskMethodology
 from app.models.asset import Asset, AssetRiskLink
 from app.models.supplier import SupplierRiskLink
 from app.models.action_item import ActionItem
 from app.models.user import User
 from app.schemas.risk import RiskCreate, RiskResponse, RiskUpdate
+from app.schemas.risk_lifecycle import (
+    RiskAssessmentCreate, RiskAssessmentResponse,
+    RiskMethodologyCreate, RiskMethodologyResponse,
+)
+from app.services.risk_lifecycle import calculate_methodology_score
 from app.services.security_logger import enqueue_audit_event, log_action  # log_action retained for test/integration patch compatibility
 from app.services.risk_scoring import calculate_risk_level
 from app.utils.rbac import role_has_permission
@@ -308,3 +314,214 @@ async def list_risk_assets(
         )
         for asset, context in result.all()
     ]
+
+
+
+@router.get("/methodologies", response_model=List[RiskMethodologyResponse])
+async def list_risk_methodologies(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("risks", "read"),
+):
+    result = await db.execute(
+        select(RiskMethodology).order_by(
+            RiskMethodology.code.asc(), RiskMethodology.version.desc()
+        )
+    )
+    return [
+        RiskMethodologyResponse(
+            id=item.id, code=item.code, version=item.version, name=item.name,
+            description=item.description, scale_definition=item.scale_definition,
+            scoring_rule=item.scoring_rule, status=item.status,
+            created_by_id=item.created_by_id, created_at=item.created_at.isoformat(),
+        )
+        for item in result.scalars().all()
+    ]
+
+
+@router.post(
+    "/methodologies",
+    response_model=RiskMethodologyResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_risk_methodology(
+    payload: RiskMethodologyCreate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("risks", "manage_methodologies"),
+):
+    """Register a methodology as draft; publication requires a separate governance decision."""
+    item = RiskMethodology(
+        **payload.model_dump(),
+        status="draft",
+        created_by_id=current_user.id,
+    )
+    db.add(item)
+    try:
+        await db.flush()
+        await enqueue_audit_event(
+            db,
+            user_email=current_user.email,
+            action="CREATE_DRAFT",
+            resource="risk_methodologies",
+            resource_id=f"{item.code}:{item.version}",
+            details="Méthodologie de risque créée en brouillon, non activée.",
+            request=request,
+        )
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cette version de méthodologie existe déjà ou viole une contrainte.",
+        ) from exc
+    except Exception:
+        await db.rollback()
+        raise
+    await db.refresh(item)
+    return RiskMethodologyResponse(
+        id=item.id, code=item.code, version=item.version, name=item.name,
+        description=item.description, scale_definition=item.scale_definition,
+        scoring_rule=item.scoring_rule, status=item.status,
+        created_by_id=item.created_by_id, created_at=item.created_at.isoformat(),
+    )
+
+
+@router.get(
+    "/{risk_id}/assessments",
+    response_model=List[RiskAssessmentResponse],
+)
+async def list_risk_assessments(
+    risk_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("risks", "read"),
+):
+    exists = await db.execute(select(Risk.id).where(Risk.id == risk_id))
+    if exists.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="Risque introuvable.")
+    result = await db.execute(
+        select(RiskAssessment)
+        .where(RiskAssessment.risk_id == risk_id)
+        .order_by(RiskAssessment.assessed_at.desc(), RiskAssessment.id.desc())
+    )
+    return [
+        RiskAssessmentResponse(
+            id=item.id, risk_id=item.risk_id, methodology_id=item.methodology_id,
+            assessment_kind=item.assessment_kind, impact=item.impact,
+            likelihood=item.likelihood, score=item.score, rationale=item.rationale,
+            assessed_by_id=item.assessed_by_id, assessed_at=item.assessed_at.isoformat(),
+            supersedes_assessment_id=item.supersedes_assessment_id,
+            source_kind=item.source_kind, source_reference=item.source_reference,
+        )
+        for item in result.scalars().all()
+    ]
+
+
+@router.post(
+    "/{risk_id}/assessments",
+    response_model=RiskAssessmentResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_risk_assessment(
+    risk_id: UUID,
+    payload: RiskAssessmentCreate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("risks", "assess"),
+):
+    risk_result = await db.execute(
+        select(Risk).where(Risk.id == risk_id).with_for_update()
+    )
+    risk = risk_result.scalar_one_or_none()
+    if risk is None:
+        raise HTTPException(status_code=404, detail="Risque introuvable.")
+
+    methodology_result = await db.execute(
+        select(RiskMethodology)
+        .where(RiskMethodology.id == payload.methodology_id)
+        .with_for_update()
+    )
+    methodology = methodology_result.scalar_one_or_none()
+    if methodology is None:
+        raise HTTPException(status_code=404, detail="Méthodologie introuvable.")
+    if methodology.status != "active":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="La méthodologie n'est pas active. Aucune évaluation ne peut être enregistrée avec un brouillon.",
+        )
+    try:
+        score = calculate_methodology_score(
+            methodology, payload.impact, payload.likelihood
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    if payload.supersedes_assessment_id is not None:
+        previous_result = await db.execute(
+            select(RiskAssessment)
+            .where(RiskAssessment.id == payload.supersedes_assessment_id)
+            .with_for_update()
+        )
+        previous = previous_result.scalar_one_or_none()
+        if previous is None or previous.risk_id != risk_id or previous.assessment_kind != payload.assessment_kind:
+            raise HTTPException(
+                status_code=422,
+                detail="L'évaluation remplacée doit appartenir au même risque et au même type.",
+            )
+        already_superseded = await db.execute(
+            select(RiskAssessment.id).where(
+                RiskAssessment.supersedes_assessment_id == previous.id
+            ).limit(1)
+        )
+        if already_superseded.scalar_one_or_none() is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="Cette évaluation a déjà été remplacée.",
+            )
+
+    item = RiskAssessment(
+        risk_id=risk_id,
+        methodology_id=methodology.id,
+        assessment_kind=payload.assessment_kind,
+        impact=payload.impact,
+        likelihood=payload.likelihood,
+        score=score,
+        rationale=payload.rationale.strip(),
+        assessed_by_id=current_user.id,
+        supersedes_assessment_id=payload.supersedes_assessment_id,
+        source_kind=payload.source_kind,
+        source_reference=(payload.source_reference.strip() if payload.source_reference else None),
+    )
+    db.add(item)
+    try:
+        await db.flush()
+        await enqueue_audit_event(
+            db,
+            user_email=current_user.email,
+            action="CREATE_ASSESSMENT",
+            resource="risks",
+            resource_id=risk.ref,
+            details=(
+                f"Évaluation {payload.assessment_kind} enregistrée "
+                f"(score={score}, methodology={methodology.code}:{methodology.version})."
+            ),
+            request=request,
+        )
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Conflit d'intégrité : évaluation déjà remplacée ou relation invalide.",
+        ) from exc
+    except Exception:
+        await db.rollback()
+        raise
+    await db.refresh(item)
+    return RiskAssessmentResponse(
+        id=item.id, risk_id=item.risk_id, methodology_id=item.methodology_id,
+        assessment_kind=item.assessment_kind, impact=item.impact,
+        likelihood=item.likelihood, score=item.score, rationale=item.rationale,
+        assessed_by_id=item.assessed_by_id, assessed_at=item.assessed_at.isoformat(),
+        supersedes_assessment_id=item.supersedes_assessment_id,
+        source_kind=item.source_kind, source_reference=item.source_reference,
+    )
