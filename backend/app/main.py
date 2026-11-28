@@ -92,6 +92,21 @@ async def lifespan(app: FastAPI):
                 BEFORE UPDATE OR DELETE ON risk_acceptances
                 FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_risk_acceptance_mutation()
             """))
+            await conn.execute(text("""
+                CREATE OR REPLACE FUNCTION pgcc_prevent_supplier_risk_snapshot_mutation()
+                RETURNS trigger AS $snapshot$
+                BEGIN
+                    RAISE EXCEPTION 'Supplier risk snapshots are immutable'
+                        USING ERRCODE = '55000';
+                END;
+                $snapshot$ LANGUAGE plpgsql;
+            """))
+            await conn.execute(text("DROP TRIGGER IF EXISTS trg_supplier_risk_snapshots_immutable ON supplier_risk_snapshots"))
+            await conn.execute(text("""
+                CREATE TRIGGER trg_supplier_risk_snapshots_immutable
+                BEFORE UPDATE OR DELETE ON supplier_risk_snapshots
+                FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_supplier_risk_snapshot_mutation()
+            """))
         print("PGCC | development schema ensured via create_all")
     else:
         print("PGCC | production schema must be managed through Alembic migrations")
