@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import (
     Boolean, CheckConstraint, Column, Date, DateTime, ForeignKey, Index, String, Text,
-    UniqueConstraint, text,
+    text,
 )
 from sqlalchemy.dialects.postgresql import UUID
 
@@ -93,11 +93,11 @@ class AuditScopeItem(Base):
     __table_args__ = (
         CheckConstraint("btrim(item_type) <> ''", name="ck_audit_scope_items_type_nonblank"),
         CheckConstraint("btrim(description) <> ''", name="ck_audit_scope_items_description_nonblank"),
-        UniqueConstraint(
-            "engagement_id", "item_type", "target_reference",
-            name="uq_audit_scope_items_engagement_target",
-        ),
         Index("ix_audit_scope_items_engagement", "engagement_id"),
+        Index(
+            "uq_audit_scope_items_supersedes_once", "supersedes_scope_item_id",
+            unique=True, postgresql_where=text("supersedes_scope_item_id IS NOT NULL"),
+        ),
     )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -108,6 +108,9 @@ class AuditScopeItem(Base):
     target_reference = Column(String(255), nullable=True)
     description = Column(Text, nullable=False)
     justification = Column(Text, nullable=True)
+    supersedes_scope_item_id = Column(
+        UUID(as_uuid=True), ForeignKey("audit_scope_items.id", ondelete="RESTRICT"), nullable=True
+    )
     is_included = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     created_by_id = Column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
