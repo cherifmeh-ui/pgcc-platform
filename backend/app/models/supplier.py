@@ -267,3 +267,33 @@ class SupplierRiskSnapshot(Base):
         nullable=False, index=True,
     )
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class SupplierContractVersion(Base):
+    """Append-only point-in-time snapshot of a supplier contract."""
+    __tablename__ = "supplier_contract_versions"
+    __table_args__ = (
+        UniqueConstraint("contract_id", "version_number", name="uq_supplier_contract_versions_number"),
+        CheckConstraint("version_number >= 1", name="ck_supplier_contract_versions_number"),
+        CheckConstraint("change_type IN ('Création', 'Modification')", name="ck_supplier_contract_versions_type"),
+        CheckConstraint("source_kind IN ('create_api', 'patch_api', 'legacy_patch', 'migration_baseline')", name="ck_supplier_contract_versions_source"),
+        Index("ix_supplier_contract_versions_contract_version", "contract_id", "version_number"),
+    )
+
+    id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    contract_id = Column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("supplier_contracts.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    version_number = Column(Integer, nullable=False)
+    change_type = Column(String(20), nullable=False)
+    snapshot = Column(JSONB, nullable=False)
+    change_reason = Column(Text, nullable=True)
+    source_kind = Column(String(30), nullable=False)
+    changed_by_id = Column(
+        PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=True, index=True,
+    )
+    changed_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
