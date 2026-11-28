@@ -11,7 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import require_permission
 from app.core.database import get_db
 from app.models.risk import Risk
-from app.models.risk_lifecycle import RiskAssessment, RiskMethodology
+from app.models.risk_lifecycle import (
+    RiskAssessment, RiskMethodology, RiskTreatmentDecision, RiskTreatmentActionLink,
+)
 from app.models.asset import Asset, AssetRiskLink
 from app.models.supplier import SupplierRiskLink
 from app.models.action_item import ActionItem
@@ -20,6 +22,7 @@ from app.schemas.risk import RiskCreate, RiskResponse, RiskUpdate
 from app.schemas.risk_lifecycle import (
     RiskAssessmentCreate, RiskAssessmentResponse,
     RiskMethodologyCreate, RiskMethodologyResponse,
+    RiskTreatmentDecisionCreate, RiskTreatmentDecisionResponse,
 )
 from app.services.risk_lifecycle import calculate_methodology_score
 from app.services.security_logger import enqueue_audit_event, log_action  # log_action retained for test/integration patch compatibility
@@ -524,4 +527,158 @@ async def create_risk_assessment(
         assessed_by_id=item.assessed_by_id, assessed_at=item.assessed_at.isoformat(),
         supersedes_assessment_id=item.supersedes_assessment_id,
         source_kind=item.source_kind, source_reference=item.source_reference,
+    )
+
+
+
+@router.get(
+    "/{risk_id}/treatment-decisions",
+    response_model=List[RiskTreatmentDecisionResponse],
+)
+async def list_risk_treatment_decisions(
+    risk_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("risks", "read"),
+):
+    exists = await db.execute(select(Risk.id).where(Risk.id == risk_id))
+    if exists.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="Risque introuvable.")
+    result = await db.execute(
+        select(RiskTreatmentDecision)
+        .where(RiskTreatmentDecision.risk_id == risk_id)
+        .order_by(
+            RiskTreatmentDecision.proposed_at.desc(),
+            RiskTreatmentDecision.id.desc(),
+        )
+    )
+    decisions = result.scalars().all()
+    decision_ids = [item.id for item in decisions]
+    links_by_decision = {decision_id: [] for decision_id in decision_ids}
+    if decision_ids:
+        links = await db.execute(
+            select(RiskTreatmentActionLink.decision_id, RiskTreatmentActionLink.action_item_id)
+            .where(RiskTreatmentActionLink.decision_id.in_(decision_ids))
+            .order_by(RiskTreatmentActionLink.action_item_id)
+        )
+        for decision_id, action_id in links.all():
+            links_by_decision[decision_id].append(action_id)
+    return [
+        RiskTreatmentDecisionResponse(
+            id=item.id, risk_id=item.risk_id, strategy_code=item.strategy_code,
+            strategy_label=item.strategy_label, scope=item.scope,
+            rationale=item.rationale, decision_status=item.decision_status,
+            proposed_by_id=item.proposed_by_id, proposed_at=item.proposed_at.isoformat(),
+            supersedes_decision_id=item.supersedes_decision_id,
+            source_reference=item.source_reference,
+            action_ids=links_by_decision[item.id],
+        )
+        for item in decisions
+    ]
+
+
+@router.post(
+    "/{risk_id}/treatment-decisions",
+    response_model=RiskTreatmentDecisionResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_risk_treatment_decision(
+    risk_id: UUID,
+    payload: RiskTreatmentDecisionCreate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("risks", "propose_treatment"),
+):
+    """Record an immutable proposal only; it is not an approved treatment decision."""
+    risk_result = await db.execute(
+        select(Risk).where(Risk.id == risk_id).with_for_update()
+    )
+    risk = risk_result.scalar_one_or_none()
+    if risk is None:
+        raise HTTPException(status_code=404, detail="Risque introuvable.")
+
+    if payload.action_ids:
+        action_result = await db.execute(
+            select(ActionItem.id).where(
+                ActionItem.id.in_(payload.action_ids),
+                ActionItem.risk_id == risk_id,
+            )
+        )
+        valid_action_ids = set(action_result.scalars().all())
+        if valid_action_ids != set(payload.action_ids):
+            raise HTTPException(
+                status_code=422,
+                detail="Chaque action associée doit exister et appartenir au même risque.",
+            )
+
+    if payload.supersedes_decision_id is not None:
+        previous_result = await db.execute(
+            select(RiskTreatmentDecision)
+            .where(RiskTreatmentDecision.id == payload.supersedes_decision_id)
+            .with_for_update()
+        )
+        previous = previous_result.scalar_one_or_none()
+        if previous is None or previous.risk_id != risk_id:
+            raise HTTPException(
+                status_code=422,
+                detail="La proposition remplacée doit appartenir au même risque.",
+            )
+        successor_result = await db.execute(
+            select(RiskTreatmentDecision.id).where(
+                RiskTreatmentDecision.supersedes_decision_id == previous.id
+            ).limit(1)
+        )
+        if successor_result.scalar_one_or_none() is not None:
+            raise HTTPException(status_code=409, detail="Cette proposition a déjà été remplacée.")
+
+    item = RiskTreatmentDecision(
+        risk_id=risk_id,
+        strategy_code=payload.strategy_code.strip(),
+        strategy_label=payload.strategy_label.strip(),
+        scope=payload.scope.strip() if payload.scope else None,
+        rationale=payload.rationale.strip(),
+        decision_status="proposed",
+        proposed_by_id=current_user.id,
+        supersedes_decision_id=payload.supersedes_decision_id,
+        source_reference=payload.source_reference.strip() if payload.source_reference else None,
+    )
+    db.add(item)
+    try:
+        await db.flush()
+        for action_id in payload.action_ids:
+            db.add(RiskTreatmentActionLink(
+                decision_id=item.id,
+                action_item_id=action_id,
+            ))
+        await db.flush()
+        await enqueue_audit_event(
+            db,
+            user_email=current_user.email,
+            action="PROPOSE_TREATMENT",
+            resource="risks",
+            resource_id=risk.ref,
+            details=(
+                f"Proposition de traitement enregistrée : "
+                f"{item.strategy_code} ({len(payload.action_ids)} action(s) liée(s)). "
+                "Statut : proposée, non approuvée."
+            ),
+            request=request,
+        )
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Conflit d'intégrité : proposition remplacée, action liée ou relation invalide.",
+        ) from exc
+    except Exception:
+        await db.rollback()
+        raise
+    await db.refresh(item)
+    return RiskTreatmentDecisionResponse(
+        id=item.id, risk_id=item.risk_id, strategy_code=item.strategy_code,
+        strategy_label=item.strategy_label, scope=item.scope,
+        rationale=item.rationale, decision_status=item.decision_status,
+        proposed_by_id=item.proposed_by_id, proposed_at=item.proposed_at.isoformat(),
+        supersedes_decision_id=item.supersedes_decision_id,
+        source_reference=item.source_reference, action_ids=payload.action_ids,
     )

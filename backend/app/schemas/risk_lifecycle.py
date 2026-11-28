@@ -76,3 +76,37 @@ class RiskAssessmentResponse(BaseModel):
     source_reference: str | None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+
+class RiskTreatmentDecisionCreate(BaseModel):
+    strategy_code: str = Field(min_length=2, max_length=50, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+    strategy_label: str = Field(min_length=3, max_length=255)
+    scope: str | None = Field(default=None, max_length=5000)
+    rationale: str = Field(min_length=3, max_length=5000)
+    action_ids: list[UUID] = Field(default_factory=list, max_length=100)
+    supersedes_decision_id: UUID | None = None
+    source_reference: str | None = Field(default=None, max_length=255)
+
+    @model_validator(mode="after")
+    def validate_unique_actions(self):
+        if len(self.action_ids) != len(set(self.action_ids)):
+            raise ValueError("Une action ne peut être associée qu'une seule fois à la proposition.")
+        return self
+
+
+class RiskTreatmentDecisionResponse(BaseModel):
+    id: UUID
+    risk_id: UUID
+    strategy_code: str
+    strategy_label: str
+    scope: str | None
+    rationale: str
+    decision_status: str
+    proposed_by_id: UUID
+    proposed_at: str
+    supersedes_decision_id: UUID | None
+    source_reference: str | None
+    action_ids: list[UUID]
+
+    model_config = ConfigDict(from_attributes=True)

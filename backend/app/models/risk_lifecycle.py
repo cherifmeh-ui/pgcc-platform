@@ -94,3 +94,78 @@ class RiskAssessment(Base):
     source_kind = Column(String(30), nullable=False, default="direct", server_default="direct")
     source_reference = Column(String(255), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+
+class RiskTreatmentDecision(Base):
+    """Immutable proposal record; approval semantics remain a separate governance step."""
+    __tablename__ = "risk_treatment_decisions"
+    __table_args__ = (
+        CheckConstraint(
+            "decision_status = 'proposed'",
+            name="ck_risk_treatment_decisions_proposed_only",
+        ),
+        CheckConstraint(
+            "btrim(strategy_code) <> ''",
+            name="ck_risk_treatment_decisions_strategy_code_nonblank",
+        ),
+        CheckConstraint(
+            "btrim(strategy_label) <> ''",
+            name="ck_risk_treatment_decisions_strategy_label_nonblank",
+        ),
+        CheckConstraint(
+            "btrim(rationale) <> ''",
+            name="ck_risk_treatment_decisions_rationale_nonblank",
+        ),
+        Index("ix_risk_treatment_decisions_risk_proposed_at", "risk_id", "proposed_at"),
+        Index(
+            "uq_risk_treatment_decision_supersedes_once",
+            "supersedes_decision_id",
+            unique=True,
+            postgresql_where=text("supersedes_decision_id IS NOT NULL"),
+        ),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    risk_id = Column(
+        UUID(as_uuid=True), ForeignKey("risks.id", ondelete="RESTRICT"), nullable=False
+    )
+    strategy_code = Column(String(50), nullable=False)
+    strategy_label = Column(String(255), nullable=False)
+    scope = Column(Text, nullable=True)
+    rationale = Column(Text, nullable=False)
+    decision_status = Column(
+        String(20), nullable=False, default="proposed", server_default="proposed"
+    )
+    proposed_by_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    proposed_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+    supersedes_decision_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("risk_treatment_decisions.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    source_reference = Column(String(255), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class RiskTreatmentActionLink(Base):
+    __tablename__ = "risk_treatment_action_links"
+    __table_args__ = (
+        UniqueConstraint(
+            "decision_id", "action_item_id",
+            name="uq_risk_treatment_action_links_decision_action",
+        ),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    decision_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("risk_treatment_decisions.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    action_item_id = Column(
+        UUID(as_uuid=True), ForeignKey("action_items.id", ondelete="RESTRICT"), nullable=False
+    )
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)

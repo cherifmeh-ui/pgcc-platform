@@ -11,7 +11,9 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.models.action_item import ActionItem  # register Risk.actions mapper target
 from app.models.risk import Risk
-from app.models.risk_lifecycle import RiskAssessment, RiskMethodology
+from app.models.risk_lifecycle import (
+    RiskAssessment, RiskMethodology, RiskTreatmentDecision, RiskTreatmentActionLink,
+)
 from app.models.user import User
 
 DATABASE_URL = os.getenv("PGCC_INTEGRATION_DATABASE_URL")
@@ -94,6 +96,65 @@ async def test_postgres_enforces_assessment_immutability_and_single_supersession
         with pytest.raises(IntegrityError):
             async with db.begin_nested():
                 db.add(duplicate_replacement)
+                await db.flush()
+
+        action = ActionItem(
+            risk_id=risk.id,
+            title="Treatment action integration fixture",
+        )
+        db.add(action)
+        await db.flush()
+        proposal = RiskTreatmentDecision(
+            risk_id=risk.id,
+            strategy_code="MITIGATE",
+            strategy_label="Mitigation",
+            rationale="Integration proposal",
+            decision_status="proposed",
+            proposed_by_id=user.id,
+        )
+        db.add(proposal)
+        await db.flush()
+        link = RiskTreatmentActionLink(
+            decision_id=proposal.id,
+            action_item_id=action.id,
+        )
+        db.add(link)
+        await db.flush()
+
+        with pytest.raises(DBAPIError):
+            async with db.begin_nested():
+                proposal.rationale = "Tampered proposal"
+                await db.flush()
+
+        with pytest.raises(DBAPIError):
+            async with db.begin_nested():
+                await db.delete(link)
+                await db.flush()
+
+        replacement_proposal = RiskTreatmentDecision(
+            risk_id=risk.id,
+            strategy_code="MITIGATE",
+            strategy_label="Mitigation revised",
+            rationale="Revised integration proposal",
+            decision_status="proposed",
+            proposed_by_id=user.id,
+            supersedes_decision_id=proposal.id,
+        )
+        db.add(replacement_proposal)
+        await db.flush()
+
+        duplicate_proposal = RiskTreatmentDecision(
+            risk_id=risk.id,
+            strategy_code="MITIGATE",
+            strategy_label="Duplicate replacement",
+            rationale="Duplicate integration proposal",
+            decision_status="proposed",
+            proposed_by_id=user.id,
+            supersedes_decision_id=proposal.id,
+        )
+        with pytest.raises(IntegrityError):
+            async with db.begin_nested():
+                db.add(duplicate_proposal)
                 await db.flush()
 
         await transaction.rollback()
