@@ -73,12 +73,12 @@ def upgrade() -> None:
 
     op.execute("""
         CREATE OR REPLACE FUNCTION pgcc_prevent_risk_assessment_mutation()
-        RETURNS trigger AS $pgcc$$
+        RETURNS trigger AS $assessment$
         BEGIN
             RAISE EXCEPTION 'Risk assessments are immutable; create a superseding assessment'
                 USING ERRCODE = '55000';
         END;
-        $$ LANGUAGE plpgsql;
+        $assessment$ LANGUAGE plpgsql;
     """)
     op.execute("DROP TRIGGER IF EXISTS trg_risk_assessments_append_only ON risk_assessments")
     op.execute("""
