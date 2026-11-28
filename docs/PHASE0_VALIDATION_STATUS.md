@@ -1725,3 +1725,16 @@ La Phase 0 conserve donc deux états distincts :
   tests reproductibles ;
 - **acceptation de déploiement** : recette humaine et contrôles CTF réels,
   regroupés à la fin du projet avant mise en service.
+
+
+### Nouvelle tranche du cycle GRC des risques — commit 13a4012 (28 novembre 2026)
+
+- API de création de méthodologie en brouillon et de consultation des méthodologies.
+- API de création/consultation d'évaluations inhérentes et résiduelles.
+- Calcul du score côté serveur uniquement ; seules les règles explicitement prises en charge sont acceptées.
+- RBAC dédié : évaluation et gestion des méthodologies réservées à l'admin selon la matrice actuelle ; lecture selon `risks:read`.
+- Audit outbox dans la transaction métier ; rollback en cas d'échec.
+- Migration 0032 renforcée par un index unique partiel empêchant les chaînes de réévaluation ramifiées.
+- Tests unitaires/API et test PostgreSQL append-only, méthode publiée immuable et unicité du successeur.
+
+Le job Backend du workflow `46181835895` a réussi : **613 passed / 66 skipped / 1 warning**. Le job PostgreSQL Integration a réussi : **64 passed / 1 warning** sur la liste actuelle. Le test spécifique `test_risk_lifecycle_postgres.py` est ajouté au prochain cycle CI afin d'exécuter explicitement les nouveaux contrôles PostgreSQL ; il n'est pas compté dans les 64 tests observés ici.

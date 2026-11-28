@@ -951,3 +951,17 @@ par défaut. Voir issue #8.
 
 Cette revue est une inspection de code et de migrations, pas une validation
 métier de la méthodologie de risque CTF.
+
+
+## Revue ciblée du cycle de vie des risques — 28 novembre 2026
+
+Le modèle risques dispose désormais d'une première tranche GRC vérifiable sur la branche de stabilisation :
+- méthodologies versionnées et évaluations ponctuelles inhérentes/résiduelles ;
+- API de création de méthodologie en brouillon, consultation des méthodes et consultation/création d'évaluations ;
+- score calculé exclusivement côté serveur à partir de la règle déclarée et supportée ;
+- évaluations append-only, méthodologies publiées immuables et chaîne de remplacement à successeur unique ;
+- RBAC séparé pour l'évaluation et la gestion des méthodologies ;
+- audit outbox atomique avec la mutation métier ;
+- migration additive sans conversion automatique des données historiques.
+
+**Maturité : Partiel.** Les endpoints et la persistance de la première tranche sont présents, mais l'intégration PostgreSQL dédiée doit être incluse et validée dans la CI du HEAD courant. Les décisions de traitement, acceptations formelles, historique de statuts, intégration UI et reporting ne sont pas encore développés. Aucune méthodologie n'est activée par défaut : le processus d'approbation CTF reste à définir.

@@ -1,6 +1,6 @@
 # PGCC — Conception cible du cycle de vie GRC des risques
 
-**Statut :** conception technique proposée, non encore implémentée  
+**Statut :** conception et première tranche technique/API implémentées ; décisions métier CTF encore non activées  
 **Date :** 28 novembre 2026  
 **Branche :** `chore/phase0-stabilization`  
 **Périmètre :** Phase 2 — évaluations, traitement, acceptation et historique des risques
@@ -168,4 +168,14 @@ La première tranche technique est livrée sur `chore/phase0-stabilization` :
 - migration additive `0032_risk_assessment_foundation`, sans conversion ni fabrication de données historiques ;
 - modèles enregistrés pour Alembic et le schéma de développement.
 
-Cette tranche ne fournit pas encore les services/API d'évaluation, décisions de traitement, acceptations formelles ou historique de statuts. Ces éléments restent dans le backlog d'implémentation. Les règles métier CTF non approuvées restent inactives.
+La première tranche applicative est maintenant ajoutée :
+- création de méthodologies via API, exclusivement en statut `draft` ; lecture de la liste selon RBAC ;
+- contrat de calcul validé côté serveur pour la seule règle actuellement supportée (`impact_x_likelihood`, échelles 1–5) ; le score n'est jamais accepté depuis le client ;
+- création et consultation d'évaluations inhérentes/résiduelles, avec auteur, méthode, justification, source et chaîne de remplacement ;
+- évaluation refusée si la méthode n'est pas `active` ; aucun endpoint ne publie une méthode, car l'autorité et le processus d'approbation CTF ne sont pas définis ;
+- permission `risks:assess` réservée au rôle admin et `risks:manage_methodologies` réservée au rôle admin ; lecture héritée de `risks:read` ;
+- audit outbox écrit dans la même transaction que la mutation métier ; rollback si l'audit ne peut pas être persisté ;
+- index unique partiel empêchant deux évaluations de remplacer la même évaluation, y compris en concurrence ;
+- tests API, contrat de schéma et intégration PostgreSQL prévus dans les workflows.
+
+**Toujours non implémentés :** décisions de traitement, acceptations formelles, événements de statut, UI/historique visuel et rapports. Les décisions d'autorité d'approbation, seuils et stratégies CTF restent des prérequis de gouvernance ; aucun contournement technique n'est ajouté.
