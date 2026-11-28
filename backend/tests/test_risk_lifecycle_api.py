@@ -294,3 +294,69 @@ async def test_legacy_status_update_records_provenance_without_breaking_contract
     assert event.source_kind == "legacy_api"
     db.commit.assert_awaited_once()
     audit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_acceptance_proposal_requires_same_risk_residual_assessment_and_audit(monkeypatch):
+    from app.api.v1.endpoints import risks
+    from app.api.v1.endpoints.risks import propose_risk_acceptance
+    from app.schemas.risk_lifecycle import RiskAcceptanceCreate
+
+    db = AsyncMock()
+    db.add = MagicMock()
+    risk = MagicMock(ref="RISK-ACCEPT-1")
+    risk_result = MagicMock()
+    risk_result.scalar_one_or_none.return_value = risk
+    residual = MagicMock(id=uuid4())
+    residual_result = MagicMock()
+    residual_result.scalar_one_or_none.return_value = residual
+    db.execute.side_effect = [risk_result, residual_result]
+    audit = AsyncMock()
+    monkeypatch.setattr(risks, "enqueue_audit_event", audit)
+    actor = MagicMock(id=uuid4(), email="rssi@example.invalid")
+
+    response = await propose_risk_acceptance(
+        uuid4(),
+        RiskAcceptanceCreate(
+            residual_assessment_id=residual.id,
+            justification="Risque résiduel soumis à décision de l'autorité",
+        ),
+        MagicMock(), db, actor,
+    )
+
+    item = db.add.call_args.args[0]
+    assert response.acceptance_status == "proposed"
+    assert item.residual_assessment_id == residual.id
+    assert item.acceptance_status == "proposed"
+    assert item.proposed_by_id == actor.id
+    db.flush.assert_awaited_once()
+    db.commit.assert_awaited_once()
+    audit.assert_awaited_once()
+    assert audit.await_args.kwargs["action"] == "PROPOSE_ACCEPTANCE"
+
+
+@pytest.mark.asyncio
+async def test_acceptance_proposal_rejects_non_residual_or_foreign_assessment():
+    from app.api.v1.endpoints.risks import propose_risk_acceptance
+    from app.schemas.risk_lifecycle import RiskAcceptanceCreate
+
+    db = AsyncMock()
+    db.add = MagicMock()
+    risk_result = MagicMock()
+    risk_result.scalar_one_or_none.return_value = MagicMock(ref="RISK-ACCEPT-2")
+    invalid_assessment = MagicMock()
+    invalid_assessment.scalar_one_or_none.return_value = None
+    db.execute.side_effect = [risk_result, invalid_assessment]
+
+    with pytest.raises(HTTPException) as exc:
+        await propose_risk_acceptance(
+            uuid4(),
+            RiskAcceptanceCreate(
+                residual_assessment_id=uuid4(),
+                justification="Demande motivée d'acceptation",
+            ),
+            MagicMock(), db, MagicMock(id=uuid4(), email="rssi@example.invalid"),
+        )
+    assert exc.value.status_code == 422
+    db.add.assert_not_called()
+    db.commit.assert_not_awaited()

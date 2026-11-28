@@ -30,6 +30,7 @@ PERMISSIONS: dict[str, dict[str, list[str]]] = {
         "assess": [Role.ADMIN.value],
         "manage_methodologies": [Role.ADMIN.value],
         "propose_treatment": [Role.ADMIN.value],
+        "propose_acceptance": [Role.ADMIN.value],
     },
     
     # --- Plan d'Actions Correctives (PAC) ---

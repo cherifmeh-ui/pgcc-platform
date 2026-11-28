@@ -193,3 +193,26 @@ class RiskStatusEvent(Base):
     source_kind = Column(String(30), nullable=False)
     occurred_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class RiskAcceptance(Base):
+    """Append-only proposal to accept a residual risk; never an approval."""
+    __tablename__ = "risk_acceptances"
+    __table_args__ = (
+        CheckConstraint("acceptance_status = 'proposed'", name="ck_risk_acceptances_proposed_only"),
+        CheckConstraint("btrim(justification) <> ''", name="ck_risk_acceptances_justification_nonblank"),
+        Index("ix_risk_acceptances_risk_proposed_at", "risk_id", "proposed_at"),
+        Index("ix_risk_acceptances_residual_assessment", "residual_assessment_id"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    risk_id = Column(UUID(as_uuid=True), ForeignKey("risks.id", ondelete="RESTRICT"), nullable=False)
+    residual_assessment_id = Column(
+        UUID(as_uuid=True), ForeignKey("risk_assessments.id", ondelete="RESTRICT"), nullable=False
+    )
+    justification = Column(Text, nullable=False)
+    acceptance_status = Column(String(20), nullable=False, default="proposed", server_default="proposed")
+    proposed_by_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    proposed_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+    source_reference = Column(String(255), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)

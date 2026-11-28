@@ -128,3 +128,22 @@ class RiskStatusEventResponse(BaseModel):
     occurred_at: str
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class RiskAcceptanceCreate(BaseModel):
+    residual_assessment_id: UUID
+    justification: str = Field(min_length=3, max_length=5000)
+    source_reference: str | None = Field(default=None, max_length=255)
+
+
+class RiskAcceptanceResponse(BaseModel):
+    id: UUID
+    risk_id: UUID
+    residual_assessment_id: UUID
+    justification: str
+    acceptance_status: str
+    proposed_by_id: UUID
+    proposed_at: str
+    source_reference: str | None
+
+    model_config = ConfigDict(from_attributes=True)

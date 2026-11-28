@@ -17,6 +17,7 @@ from app.models.risk_lifecycle import (
     RiskTreatmentActionLink,
     RiskTreatmentDecision,
     RiskStatusEvent,
+    RiskAcceptance,
 )
 from app.models.user import User
 
@@ -92,6 +93,38 @@ async def test_postgres_enforces_immutable_risk_assessments_and_treatment_propos
         db.add(methodology)
         await db.flush()
         methodology_id = methodology.id
+
+        residual = RiskAssessment(
+            risk_id=risk_id, methodology_id=methodology_id,
+            assessment_kind="residual", impact=1, likelihood=2, score=2,
+            rationale="Residual test assessment", assessed_by_id=user_id,
+        )
+        db.add(residual)
+        await db.flush()
+        acceptance = RiskAcceptance(
+            risk_id=risk_id,
+            residual_assessment_id=residual.id,
+            justification="Demande de proposition motivée",
+            acceptance_status="proposed",
+            proposed_by_id=user_id,
+        )
+        db.add(acceptance)
+        await db.flush()
+        acceptance_id = acceptance.id
+
+        with pytest.raises(DBAPIError):
+            async with db.begin_nested():
+                await db.execute(
+                    update(RiskAcceptance)
+                    .where(RiskAcceptance.id == acceptance_id)
+                    .values(acceptance_status="approved")
+                )
+
+        with pytest.raises(DBAPIError):
+            async with db.begin_nested():
+                await db.execute(
+                    delete(RiskAcceptance).where(RiskAcceptance.id == acceptance_id)
+                )
 
         first = RiskAssessment(
             risk_id=risk_id, methodology_id=methodology_id,

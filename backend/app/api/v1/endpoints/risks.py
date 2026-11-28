@@ -13,7 +13,7 @@ from app.core.database import get_db
 from app.models.risk import Risk
 from app.models.risk_lifecycle import (
     RiskAssessment, RiskMethodology, RiskTreatmentDecision, RiskTreatmentActionLink,
-    RiskStatusEvent,
+    RiskStatusEvent, RiskAcceptance,
 )
 from app.models.asset import Asset, AssetRiskLink
 from app.models.supplier import SupplierRiskLink
@@ -25,6 +25,7 @@ from app.schemas.risk_lifecycle import (
     RiskMethodologyCreate, RiskMethodologyResponse,
     RiskTreatmentDecisionCreate, RiskTreatmentDecisionResponse,
     RiskStatusTransitionCreate, RiskStatusEventResponse,
+    RiskAcceptanceCreate, RiskAcceptanceResponse,
 )
 from app.services.risk_lifecycle import calculate_methodology_score
 from app.services.security_logger import enqueue_audit_event, log_action  # log_action retained for test/integration patch compatibility
@@ -224,6 +225,118 @@ async def update_risk(
         treatment_plan=risk.treatment_plan,
         created_at=risk.created_at.isoformat() if risk.created_at else None,
         updated_at=risk.updated_at.isoformat() if risk.updated_at else None,
+    )
+
+
+@router.get(
+    "/{risk_id}/acceptances",
+    response_model=List[RiskAcceptanceResponse],
+)
+async def list_risk_acceptance_proposals(
+    risk_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("risks", "read"),
+):
+    exists = await db.execute(select(Risk.id).where(Risk.id == risk_id))
+    if exists.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="Risque introuvable.")
+    result = await db.execute(
+        select(RiskAcceptance)
+        .where(RiskAcceptance.risk_id == risk_id)
+        .order_by(RiskAcceptance.proposed_at.desc(), RiskAcceptance.id.desc())
+    )
+    return [
+        RiskAcceptanceResponse(
+            id=item.id, risk_id=item.risk_id,
+            residual_assessment_id=item.residual_assessment_id,
+            justification=item.justification,
+            acceptance_status=item.acceptance_status,
+            proposed_by_id=item.proposed_by_id,
+            proposed_at=item.proposed_at.isoformat(),
+            source_reference=item.source_reference,
+        )
+        for item in result.scalars().all()
+    ]
+
+
+@router.post(
+    "/{risk_id}/acceptances",
+    response_model=RiskAcceptanceResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def propose_risk_acceptance(
+    risk_id: UUID,
+    payload: RiskAcceptanceCreate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("risks", "propose_acceptance"),
+):
+    """Create a request only. Approval/authority semantics are deliberately absent."""
+    risk_result = await db.execute(
+        select(Risk).where(Risk.id == risk_id).with_for_update()
+    )
+    risk = risk_result.scalar_one_or_none()
+    if risk is None:
+        raise HTTPException(status_code=404, detail="Risque introuvable.")
+
+    assessment_result = await db.execute(
+        select(RiskAssessment)
+        .where(
+            RiskAssessment.id == payload.residual_assessment_id,
+            RiskAssessment.risk_id == risk_id,
+            RiskAssessment.assessment_kind == "residual",
+        )
+        .with_for_update()
+    )
+    residual_assessment = assessment_result.scalar_one_or_none()
+    if residual_assessment is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Une évaluation résiduelle appartenant à ce risque est obligatoire.",
+        )
+
+    item = RiskAcceptance(
+        risk_id=risk_id,
+        residual_assessment_id=residual_assessment.id,
+        justification=payload.justification.strip(),
+        acceptance_status="proposed",
+        proposed_by_id=current_user.id,
+        source_reference=payload.source_reference.strip() if payload.source_reference else None,
+    )
+    db.add(item)
+    try:
+        await db.flush()
+        await enqueue_audit_event(
+            db,
+            user_email=current_user.email,
+            action="PROPOSE_ACCEPTANCE",
+            resource="risks",
+            resource_id=risk.ref,
+            details=(
+                "Demande d'acceptation du risque résiduel enregistrée en proposition ; "
+                "aucune approbation ni acceptation formelle n'est créée."
+            ),
+            request=request,
+        )
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Conflit d'intégrité lors de l'enregistrement de la demande d'acceptation.",
+        ) from exc
+    except Exception:
+        await db.rollback()
+        raise
+    await db.refresh(item)
+    return RiskAcceptanceResponse(
+        id=item.id, risk_id=item.risk_id,
+        residual_assessment_id=item.residual_assessment_id,
+        justification=item.justification,
+        acceptance_status=item.acceptance_status,
+        proposed_by_id=item.proposed_by_id,
+        proposed_at=item.proposed_at.isoformat(),
+        source_reference=item.source_reference,
     )
 
 
