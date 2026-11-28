@@ -220,4 +220,9 @@ CI HEAD `2772405e5956b3cdc20fe65a322172e31104874b` : Push `46193445354` et PR `4
 
 La migration `0039_supplier_contract_versions` est additive et réversible. Le trigger append-only est également installé dans le schéma de développement `create_all`.
 
-**Limites :** l'interface web doit encore exposer la consultation des versions ; les avenants signés et leur workflow d'approbation restent une décision de gouvernance distincte. La version historique n'est pas une preuve de signature ni une validation juridique.
+**Limites :** l'interface web expose désormais la consultation des versions et snapshots. Les avenants signés et leur workflow d'approbation restent une décision de gouvernance distincte. La version historique n'est pas une preuve de signature ni une validation juridique.
+
+
+### Interface de l'historique contractuel
+
+La fiche Contrats du frontend propose maintenant un bouton **Versions** pour chaque contrat. Il interroge l'endpoint de consultation, affiche la chronologie (type, date, origine, motif) et permet d'ouvrir le snapshot JSON correspondant. Les entrées historiques sans motif sont identifiées comme telles ; aucune identité d'auteur n'est inventée.
