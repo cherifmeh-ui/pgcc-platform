@@ -1,0 +1,115 @@
+"""Core entities for the business audit domain."""
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import (
+    CheckConstraint, Column, Date, DateTime, ForeignKey, Index, String, Text,
+    UniqueConstraint, text,
+)
+from sqlalchemy.dialects.postgresql import UUID
+
+from app.core.database import Base
+
+
+def utcnow():
+    return datetime.now(timezone.utc)
+
+
+class AuditProgram(Base):
+    __tablename__ = "audit_programs"
+    __table_args__ = (
+        CheckConstraint("btrim(code) <> ''", name="ck_audit_programs_code_nonblank"),
+        CheckConstraint("btrim(title) <> ''", name="ck_audit_programs_title_nonblank"),
+        CheckConstraint(
+            "period_end IS NULL OR period_start IS NULL OR period_end >= period_start",
+            name="ck_audit_programs_period_order",
+        ),
+        CheckConstraint(
+            "status IN ('draft', 'active', 'closed')",
+            name="ck_audit_programs_status",
+        ),
+        Index("uq_audit_programs_code_ci", text("lower(btrim(code))"), unique=True),
+        Index("ix_audit_programs_status_period", "status", "period_start"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    code = Column(String(50), nullable=False)
+    title = Column(String(255), nullable=False)
+    description = Column(Text, nullable=True)
+    period_start = Column(Date, nullable=True)
+    period_end = Column(Date, nullable=True)
+    status = Column(String(20), nullable=False, default="draft", server_default="draft")
+    created_by_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, server_default=text("now()"))
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow, server_default=text("now()"))
+
+
+class AuditEngagement(Base):
+    __tablename__ = "audit_engagements"
+    __table_args__ = (
+        CheckConstraint("btrim(reference) <> ''", name="ck_audit_engagements_reference_nonblank"),
+        CheckConstraint("btrim(title) <> ''", name="ck_audit_engagements_title_nonblank"),
+        CheckConstraint(
+            "planned_end IS NULL OR planned_start IS NULL OR planned_end >= planned_start",
+            name="ck_audit_engagements_planned_period_order",
+        ),
+        CheckConstraint(
+            "status IN ('draft', 'planned', 'in_progress', 'suspended', 'closed', 'cancelled')",
+            name="ck_audit_engagements_status",
+        ),
+        Index("uq_audit_engagements_reference_ci", text("lower(btrim(reference))"), unique=True),
+        Index("ix_audit_engagements_program_status", "program_id", "status"),
+        Index("ix_audit_engagements_lead_auditor", "lead_auditor_id"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    program_id = Column(
+        UUID(as_uuid=True), ForeignKey("audit_programs.id", ondelete="RESTRICT"), nullable=True
+    )
+    reference = Column(String(50), nullable=False)
+    title = Column(String(255), nullable=False)
+    audit_type = Column(String(80), nullable=True)
+    objectives = Column(Text, nullable=True)
+    criteria = Column(Text, nullable=True)
+    methodology = Column(Text, nullable=True)
+    planned_start = Column(Date, nullable=True)
+    planned_end = Column(Date, nullable=True)
+    lead_auditor_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+    )
+    created_by_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    status = Column(String(20), nullable=False, default="draft", server_default="draft")
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, server_default=text("now()"))
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow, server_default=text("now()"))
+
+
+class AuditScopeItem(Base):
+    """A descriptive scope entry; typed business links are added with validated domain FKs."""
+    __tablename__ = "audit_scope_items"
+    __table_args__ = (
+        CheckConstraint("btrim(item_type) <> ''", name="ck_audit_scope_items_type_nonblank"),
+        CheckConstraint("btrim(description) <> ''", name="ck_audit_scope_items_description_nonblank"),
+        UniqueConstraint(
+            "engagement_id", "item_type", "target_reference",
+            name="uq_audit_scope_items_engagement_target",
+        ),
+        Index("ix_audit_scope_items_engagement", "engagement_id"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    engagement_id = Column(
+        UUID(as_uuid=True), ForeignKey("audit_engagements.id", ondelete="RESTRICT"), nullable=False
+    )
+    item_type = Column(String(80), nullable=False)
+    target_reference = Column(String(255), nullable=True)
+    description = Column(Text, nullable=False)
+    justification = Column(Text, nullable=True)
+    is_included = Column(String(5), nullable=False, default="true", server_default="true")
+    created_by_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, server_default=text("now()"))
