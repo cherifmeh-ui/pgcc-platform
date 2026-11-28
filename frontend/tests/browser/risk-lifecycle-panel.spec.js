@@ -19,6 +19,7 @@ test('risk lifecycle panel records draft methodologies without inventing approva
     updated_at: '2026-11-28T10:00:00Z',
   };
   let methodologies = [];
+  let treatmentDecisions = [];
   let createdPayload = null;
 
   await page.route('**/api/v1/**', async (route) => {
@@ -40,7 +41,7 @@ test('risk lifecycle panel records draft methodologies without inventing approva
     } else if (url.pathname === '/api/v1/me/permissions' && method === 'GET') {
       body = {
         permissions: {
-          risks: ['read', 'create', 'update', 'delete', 'assess', 'manage_methodologies'],
+          risks: ['read', 'create', 'update', 'delete', 'assess', 'manage_methodologies', 'propose_treatment'],
           assets: ['read'],
           actions: ['read'],
           dashboard: ['read'],
@@ -55,12 +56,12 @@ test('risk lifecycle panel records draft methodologies without inventing approva
     } else if (url.pathname === `/api/v1/risks/${riskId}/assessments` && method === 'GET') {
       body = [];
     } else if (url.pathname === `/api/v1/risks/${riskId}/treatment-decisions` && method === 'GET') {
-      body = [];
+      body = treatmentDecisions;
     } else if (url.pathname === '/api/v1/actions/' && method === 'GET') {
       body = [{ id: 'e2e-action-id', risk_id: riskId, title: 'Action corrective E2E', status: 'À faire', priority: 'Moyenne' }];
     } else if (url.pathname === `/api/v1/risks/${riskId}/treatment-decisions` && method === 'POST') {
       createdPayload = request.postDataJSON();
-      body = {
+      const createdTreatment = {
         id: 'e2e-treatment-id',
         risk_id: riskId,
         ...createdPayload,
@@ -68,6 +69,8 @@ test('risk lifecycle panel records draft methodologies without inventing approva
         proposed_by_id: 'e2e-admin',
         proposed_at: '2026-11-28T10:10:00Z',
       };
+      treatmentDecisions = [createdTreatment];
+      body = createdTreatment;
       await route.fulfill({
         status: 201,
         contentType: 'application/json',
