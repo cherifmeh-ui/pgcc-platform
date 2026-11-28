@@ -203,3 +203,10 @@ Chaque étape doit inclure migrations Alembic réversibles lorsque possible, tes
 ## 10. Décision
 
 Le modèle cible est un ensemble de tables relationnelles intégrées au monolithe modulaire. Les fournisseurs ne sont pas modélisés comme des actifs et les contrats ne sont pas des documents autonomes : les entités métier restent distinctes et sont reliées par des clés étrangères explicites. Le graphe de dépendances peut présenter ces relations sans remplacer le modèle transactionnel.
+
+
+## Historique contractuel versionné
+
+Chaque contrat conserve un état initial et un snapshot complet à chaque modification API. Les versions sont append-only, numérotées et attribuées à l'acteur authentifié lorsque disponible. Les contrats préexistants reçoivent une baseline technique en migration ; l'auteur et le motif historiques restent explicitement inconnus. Les fichiers signés restent dans Documents et sont référencés par identifiant.
+
+Toute modification sérialisée doit produire simultanément la version et l'événement d'audit dans la même transaction. Le motif est conservé lorsqu'il est fourni ; les appels de compatibilité historiques sans motif sont marqués `legacy_patch`. Cette traçabilité ne vaut pas validation juridique d'un avenant.
