@@ -16,7 +16,7 @@
 | Domaine | Éléments repérés | Statut initial | Revue nécessaire |
 |---|---|---|---|
 | Authentification / RBAC | endpoints auth/me, core security, RBAC, store auth, tests CI | Présent, à sécuriser | sessions, rotation/revocation, MFA, permissions par endpoint, scénarios négatifs |
-| Risques | Risk, méthodologies/évaluations versionnées, propositions de traitement, événements de statut append-only, API/UI partielle, PostgreSQL et Playwright | Partiel, fondation lifecycle et API de transition validées CI | UI de l'historique de statut, acceptation formelle, activation méthodologie selon gouvernance, workflow complet, rapports/KPI, matrice RBAC exhaustive |
+| Risques | Risk, méthodologies/évaluations versionnées, propositions de traitement, événements de statut append-only, API et UI d'historique/transitions, PostgreSQL et Playwright | Partiel, tranches 0032–0034 validées CI | Acceptation formelle, activation méthodologie selon gouvernance, tests de concurrence/rollback et matrice RBAC exhaustive, workflow complet, rapports/KPI |
 | Actions | endpoint actions, ActionItem, verification, workflow/lifecycle services, panel UI | Présent, maturité inconnue | états, transitions, ownership, échéances, preuves, vérification, tests |
 | Cartographie / actifs | endpoint assets, Asset, Applications, AssetsView, docs d'implémentation/revue | MVP, à valider | import, pagination, filtres, export, graph, dépendances, impact, intégrité et RBAC |
 | Applications | endpoint apps, modèle Application, AppsView | Présent | relation avec Asset, source de vérité, lifecycle, imports |
@@ -987,3 +987,14 @@ La tranche technique du cycle de vie des risques couvre désormais :
 **Validation CI sur HEAD `716b083e581b1473970860e162b0fec702f8d1fb` :** push et PR **5/5 jobs verts chacun** ; backend 617 passed / 66 skipped ; PostgreSQL 65 passed ; Playwright 27/27 sur Chromium, Firefox et WebKit ; Compose Smoke et Production Runtime Smoke réussis.
 
 **Maturité : Partiel, pas complet.** Le panneau UI ne présente pas encore l'historique des statuts ni le formulaire de transition. L'acceptation formelle, l'autorité de validation, la publication de méthodologie et les paramètres CTF restent hors activation faute de règles organisationnelles approuvées. Les KPI/rapports doivent encore être raccordés aux évaluations versionnées.
+
+
+### Mise à jour UI — historique et transitions de statut (commit 44849d42)
+
+- `RiskLifecyclePanel.vue` lit l'historique des statuts et affiche le statut précédent, le nouveau statut, le motif, l'origine et l'identifiant de l'acteur.
+- Formulaire de transition affiché uniquement avec `risks:update`, motif obligatoire et choix limité à `Ouvert`, `En traitement`, `Traité` ; aucune option « Accepté ».
+- Le registre est rafraîchi après transition.
+- Tests unitaires frontend : 8/8 ; Playwright : 27/27 sur Chromium, Firefox et WebKit.
+- CI push `46185375709` et PR `46185382621` : **5/5 jobs réussis chacun** ; Backend 617 passed / 66 skipped ; PostgreSQL 65 passed ; Compose et Production Runtime Smoke réussis.
+
+Le module Risques reste **Partiel** : les acceptations formelles et règles d'approbation CTF ne sont pas définies, et les tests de concurrence/rollback et la matrice RBAC complète restent à terminer. L'UI n'expose aucun mécanisme d'acceptation.

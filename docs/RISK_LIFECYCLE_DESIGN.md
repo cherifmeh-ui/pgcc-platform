@@ -226,3 +226,28 @@ La tranche API de statut est maintenant implémentée de manière additive :
 ### Limites restantes
 
 La transition est maintenant disponible dans l'API mais le panneau Vue ne présente pas encore l'historique des statuts ni le formulaire de transition. Les règles métier CTF (matrice de transitions, rôle approbateur, acceptation formelle, seuils et fréquence de revue) restent non définies et ne sont pas simulées par cette tranche.
+
+
+## 12. Interface de l'historique des statuts — commit 44849d42 (28 novembre 2026)
+
+Le panneau `RiskLifecyclePanel.vue` intègre maintenant :
+
+- lecture de `GET /risks/{id}/status-history` ;
+- affichage chronologique des changements, motif, origine et identifiant de l'acteur ;
+- formulaire de transition réservé aux utilisateurs disposant de `risks:update` ;
+- motif obligatoire, borné à 2 000 caractères ;
+- choix limité à `Ouvert`, `En traitement` et `Traité` ; « Accepté » n'est jamais proposé ;
+- actualisation du registre des risques après transition.
+
+Le test Playwright du panneau vérifie maintenant la création d'une proposition de traitement et l'exécution d'une transition `Ouvert → En traitement`, avec le motif envoyé et sans possibilité d'envoyer le statut « Accepté ». Les tests unitaires vérifient le nettoyage du motif et le contenu exact du payload.
+
+**Validation CI du commit `44849d42e08d3fe3c025d1d2b55499f57e3f6347` :**
+- Push workflow `46185375709` : **5/5 jobs réussis**.
+- Pull Request workflow `46185382621` : **5/5 jobs réussis**.
+- Backend : **617 passed / 66 skipped**.
+- PostgreSQL Integration : **65 passed**.
+- Tests frontend Node : **8/8 réussis**.
+- Playwright : **27/27 réussis** sur Chromium, Firefox et WebKit.
+- Build Vite, Compose Smoke et Production Runtime Smoke réussis.
+
+**Limites :** l'interface expose les statuts et leur historique, mais ne crée pas d'acceptation formelle. Les règles CTF de délégation, approbation, séparation des tâches et revue restent à définir. La matrice RBAC exhaustive et les tests de concurrence/rollback spécifiques à la route de transition restent à compléter.
