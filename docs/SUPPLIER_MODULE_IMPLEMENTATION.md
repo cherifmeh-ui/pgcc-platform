@@ -145,3 +145,21 @@ Une relation fournisseur–actif ne constitue pas une autorisation. Le modèle `
 - Association non destructive : aucune suppression de risque ni de fournisseur via ce lien.
 - Migration additive `0018_supplier_risk_links`.
 - Le score du risque existant n'est pas recalculé automatiquement à partir du score fournisseur : toute réévaluation demeure une décision d'analyse de risque documentée.
+
+
+## Tranche 10 — Immutabilité des preuves TPRM (migrations 0036–0037)
+
+- Migration `0036_supplier_snapshots_lock` ajoute un trigger PostgreSQL qui interdit UPDATE et DELETE sur `supplier_risk_snapshots`, conformément au caractère immuable des instantanés mensuels.
+- Migration `0037_supplier_review_lock` ajoute un trigger PostgreSQL append-only sur `supplier_access_reviews`, qui sont des enregistrements d'audit de revue périodique.
+- Les deux protections sont également créées dans le chemin de démarrage local `create_all` de `main.py`, de façon idempotente.
+- Le test d'intégration PostgreSQL tente UPDATE et DELETE sur les deux tables, vérifie le rejet par les triggers et confirme que les données restent intactes.
+- La route de capture d'instantané conserve la contrainte d'unicité mensuelle et convertit un conflit concurrent en HTTP 409 ; l'audit outbox est dans la même transaction.
+
+### Preuves CI sur HEAD `41fa5c33fdfe27fd95fb843731735fb7d411e4a6`
+
+- Push `46192229187` et Pull Request `46192233675` : **5/5 jobs réussis chacun**.
+- Backend : **634 passed / 68 skipped / 1 warning**.
+- PostgreSQL Integration : **67 passed / 1 warning**.
+- Playwright : **27/27 réussis** ; build frontend, Compose Smoke et Production Runtime Smoke réussis.
+
+**Limite :** les évaluations fournisseurs sont protégées par les contrôles de cycle de vie API, mais les champs de contenu des évaluations soumises ne disposent pas encore d'un trigger DB dédié. Cette invariance reste une tranche de durcissement distincte.

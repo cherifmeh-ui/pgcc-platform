@@ -23,7 +23,7 @@
 | Conformité ISO | endpoint compliance, ISOControl, assessment/evidence models, ISO view | Partiel | dataset 93 contrôles, source/licence, applicability, assessment workflow, preuves, SoA |
 | Documents / preuves | endpoint documents, Document/Chunk, extractor, RAG, DocumentsView | Partiel | ACL au retrieval, versioning, stockage, malware scanning, sandbox parsing, retention |
 | IA / RAG | endpoints ai/ai_advanced, AI services, RAG, assistant UI | Présent, à valider | grounding, citations, permission filtering, prompt injection, modèles/config, tests |
-| Fournisseurs / TPRM | endpoint suppliers, supplier models/services, view, docs, ADR | Développé en grande partie, à valider | workflows, validations, permissions, migrations, access expiry, snapshots/trends |
+| Fournisseurs / TPRM | référentiel, contrats/clauses SSI, évaluations versionnées, accès tiers/revues, liens actifs/risques, overview/concentration/trends, snapshots mensuels, RBAC, PostgreSQL | Développé en grande partie, immutabilité DB des snapshots/revues validée en CI ; maturité métier partielle | trigger DB de gel des évaluations après soumission, matrice RBAC HTTP exhaustive, échéances/alertes, référentiel organisationnel, intégration KPI/PDG, validation des seuils/questionnaire par la CTF |
 | Reporting | endpoint reports, dashboard, TPRM printable report | Partiel | KPI definitions, authorization, report scope, PDF/CSV/XLSX, audit exports |
 | Journaux sécurité | endpoint security_logs, SecurityLog model/service | Présent | tamper resistance, retention, alerting, privileged access, export |
 | Audits | aucun endpoint/model/view Audit dédié identifié dans l'inventaire | Non identifié | concevoir programme, missions, constats, recommandations, preuves, actions |
@@ -1055,3 +1055,12 @@ La maturité Documents/RAG reste **Partielle** : pas de recherche vectorielle to
 La transition de statut et son audit outbox partagent désormais une frontière transactionnelle explicite : échec du flush, de l'enqueue d'audit ou du commit déclenche un rollback puis une propagation. Le test simule un audit outbox indisponible après le flush et vérifie l'absence de commit.
 
 CI Push `46191216024` et PR `46191219881` : **5/5 jobs réussis chacun** ; Backend **634 passed / 66 skipped** ; PostgreSQL **65 passed** ; Playwright **27/27** ; Compose Smoke et Production Runtime Smoke réussis.
+
+
+### TPRM — immutabilité des preuves (28 novembre 2026)
+
+Les instantanés mensuels fournisseurs (`supplier_risk_snapshots`) et les revues périodiques d'accès (`supplier_access_reviews`) sont maintenant append-only en PostgreSQL via les migrations `0036_supplier_snapshots_lock` et `0037_supplier_review_lock`. Le test d'intégration couvre UPDATE et DELETE interdits sur les deux tables.
+
+CI HEAD `41fa5c33fdfe27fd95fb843731735fb7d411e4a6` : Push `46192229187` et PR `46192233675`, **5/5 jobs réussis chacun** ; Backend **634 passed / 68 skipped** ; PostgreSQL **67 passed** ; Playwright **27/27** ; Compose et Production Runtime Smoke réussis.
+
+Le TPRM reste **Partiel** : la protection DB des contenus d'évaluations après soumission, les alertes d'échéance, les KPI/rapports consolidés et la validation des seuils/questionnaire par la CTF restent à terminer.

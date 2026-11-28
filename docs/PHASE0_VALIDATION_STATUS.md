@@ -1806,3 +1806,14 @@ Les développements continuent sans attendre de validation humaine intermédiair
 - Test de régression : échec simulé de `enqueue_audit_event` après flush, rollback attendu et commit interdit.
 - Push `46191216024` et PR `46191219881` : **5/5 jobs réussis chacun** ; Backend **634 passed / 66 skipped / 1 warning** ; PostgreSQL **65 passed** ; Playwright **27/27** ; Compose et Production Runtime Smoke réussis.
 - Phase 0 reste ouverte ; cette correction valide une frontière transactionnelle technique et ne remplace pas les gates d'exploitation CTF.
+
+
+## TPRM — immutabilité des instantanés et revues d'accès (28 novembre 2026)
+
+- HEAD : `41fa5c33fdfe27fd95fb843731735fb7d411e4a6`.
+- Migration `0036_supplier_snapshots_lock` : UPDATE/DELETE interdits sur les instantanés mensuels fournisseurs.
+- Migration `0037_supplier_review_lock` : UPDATE/DELETE interdits sur les comptes rendus de revue périodique d'accès tiers.
+- Tests PostgreSQL : les deux tables rejettent les tentatives de mutation et conservent les valeurs initiales.
+- CI Push `46192229187` et PR `46192233675` : **5/5 jobs réussis chacun** ; Backend **634 passed / 68 skipped** ; PostgreSQL **67 passed** ; Playwright **27/27** ; Compose Smoke et Production Runtime Smoke réussis.
+
+Phase 0 reste ouverte. La protection des évaluations soumises au niveau DB, la recette des seuils TPRM, les alertes et l'intégration reporting restent dans le backlog de développement/validation.

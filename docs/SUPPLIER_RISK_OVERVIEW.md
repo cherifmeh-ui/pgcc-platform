@@ -76,3 +76,16 @@ La migration `0019_supplier_risk_snapshots` crée une table d'instantanés immua
 - Les rôles RSSI/administrateur et Direction Générale accèdent à cette vue selon les permissions serveur `suppliers:read` et `risks:read`.
 - Le bouton **Exporter le rapport PDF** ouvre la fonction d'impression du navigateur, avec une feuille de style dédiée qui isole la synthèse TPRM. L'utilisateur peut choisir « Enregistrer au format PDF » dans la boîte de dialogue d'impression.
 - Il s'agit d'une génération côté navigateur via impression, et non d'un fichier PDF produit par le serveur. Aucun service ou paquet PDF supplémentaire n'est requis.
+
+
+## Garanties d'immutabilité PostgreSQL — 28 novembre 2026
+
+Les instantanés mensuels `supplier_risk_snapshots` et les comptes rendus `supplier_access_reviews` sont maintenant protégés en base contre UPDATE et DELETE :
+
+- `0036_supplier_snapshots_lock` : instantanés mensuels append-only, en plus de l'unicité de `snapshot_month` ;
+- `0037_supplier_review_lock` : revues périodiques d'accès append-only ;
+- les tests PostgreSQL valident les deux opérations interdites et l'intégrité persistante après tentative de modification.
+
+CI HEAD `41fa5c33fdfe27fd95fb843731735fb7d411e4a6` : Push `46192229187` et PR `46192233675`, **5/5 jobs réussis chacun** ; Backend 634 passed / 68 skipped ; PostgreSQL 67 passed ; Playwright 27/27 ; Compose Smoke et Production Runtime Smoke réussis.
+
+Ces instantanés ne recalculent ni ne modifient les scores du registre central des risques. Les tendances comparent des indicateurs et ne produisent pas une cotation globale fournisseur.
