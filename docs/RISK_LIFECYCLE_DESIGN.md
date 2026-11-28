@@ -329,3 +329,14 @@ La revue complémentaire a fermé plusieurs ambiguïtés techniques autour des t
 Les tests vérifient le verrouillage et les contrats API/UI ; ils ne constituent pas un benchmark de contention multi-utilisateur sur une base CTF de production.
 
 **Maturité : Partiel.** La gestion technique des demandes et de l'historique est présente, mais l'acceptation formelle, les autorités, les délégations, les délais de revue et les règles de transition CTF ne sont pas définis. Aucune approbation n'est simulée.
+
+
+## 17. Atomicité de la transition et de l'audit — HEAD 37ce9e6 (28 novembre 2026)
+
+La route de transition encapsule désormais le flush de l'événement de statut, l'ajout à l'audit outbox et le commit dans un bloc transactionnel. Toute erreur de persistance ou d'enqueue d'audit provoque un rollback explicite puis la propagation de l'erreur ; la transition ne peut donc pas être considérée comme réussie si sa trace d'audit ne peut pas être enregistrée.
+
+Un test de régression simule l'indisponibilité de l'audit outbox après le flush et vérifie : flush exécuté, audit appelé, rollback exécuté et absence de commit.
+
+**CI du HEAD `37ce9e6f66b59af52e5e1b304e825952f8b46986` :** Push `46191216024` et PR `46191219881`, **5/5 jobs réussis chacun** ; Backend **634 passed / 66 skipped / 1 warning** ; PostgreSQL **65 passed / 1 warning** ; Playwright **27/27** ; build, Compose Smoke et Production Runtime Smoke réussis.
+
+Les tests vérifient l'atomicité du chemin d'erreur avec session mockée ; les tests PostgreSQL séparés valident la durabilité de l'outbox et sa frontière transactionnelle. La maturité du cycle de vie des risques reste **Partielle** jusqu'à définition de la gouvernance CTF et intégration KPI/reporting.

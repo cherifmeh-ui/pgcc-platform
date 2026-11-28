@@ -1797,3 +1797,12 @@ Les développements continuent sans attendre de validation humaine intermédiair
 - Le job Compose valide le parser isolé réel (extraction, authentification, outage fail-closed, réseau) et ClamAV réel (fichier propre/EICAR). Le job production répète les contrôles dans la stack durcie.
 
 **Phase 0 reste ouverte** : exploitation réelle, gestion des secrets, egress, DNS/proxy, supervision/alertes, sauvegardes/restauration et revue indépendante finale restent à valider.
+
+
+## Risque — rollback explicite si l'audit de transition échoue (28 novembre 2026)
+
+- HEAD : `37ce9e6f66b59af52e5e1b304e825952f8b46986`.
+- La route `POST /risks/{id}/transitions` encadre maintenant le flush, l'audit outbox et le commit dans un même bloc `try/except`. Tout échec entraîne `rollback()` puis propagation ; aucune transition ne doit être considérée comme validée sans son audit.
+- Test de régression : échec simulé de `enqueue_audit_event` après flush, rollback attendu et commit interdit.
+- Push `46191216024` et PR `46191219881` : **5/5 jobs réussis chacun** ; Backend **634 passed / 66 skipped / 1 warning** ; PostgreSQL **65 passed** ; Playwright **27/27** ; Compose et Production Runtime Smoke réussis.
+- Phase 0 reste ouverte ; cette correction valide une frontière transactionnelle technique et ne remplace pas les gates d'exploitation CTF.
