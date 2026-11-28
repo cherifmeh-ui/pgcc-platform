@@ -2,8 +2,13 @@ from unittest.mock import MagicMock
 import hashlib
 
 import pytest
+from fastapi import HTTPException
+from sqlalchemy.dialects import postgresql
 
-from app.api.v1.endpoints.ai_advanced import readable_context_documents, readable_context_scope
+from app.api.v1.endpoints.ai_advanced import (
+    readable_context_documents, readable_context_scope,
+    query_with_context, ContextQueryRequest,
+)
 
 
 def _document(doc_id, doc_type, payload=None, digest=None):
@@ -90,3 +95,95 @@ def test_privileged_document_scope_does_not_add_restrictive_filter():
 def test_unprivileged_non_viewer_document_scope_fails_closed():
     compiled = str(readable_context_scope(MagicMock(role="editor")).compile())
     assert "false" in compiled.lower()
+
+
+
+@pytest.mark.asyncio
+async def test_context_query_applies_acl_and_integrity_before_prompt(monkeypatch):
+    from app.api.v1.endpoints import ai_advanced
+
+    viewer_id = __import__("uuid").uuid4()
+    clean_bytes = b"clean policy source"
+    allowed = MagicMock(
+        id=__import__("uuid").uuid4(), title="PSSI IT",
+        doc_type="PSSI", owner_id=__import__("uuid").uuid4(),
+        department="IT", content_text="Contenu interne autorisé",
+        file_data=clean_bytes, file_sha256=hashlib.sha256(clean_bytes).hexdigest(),
+    )
+    restricted_bytes = b"restricted contract"
+    restricted = MagicMock(
+        id=__import__("uuid").uuid4(), title="Contrat Finance",
+        doc_type="CONTRAT", owner_id=__import__("uuid").uuid4(),
+        department="IT", content_text="SECRET CONTRAT A NE PAS INCLURE",
+        file_data=restricted_bytes,
+        file_sha256=hashlib.sha256(restricted_bytes).hexdigest(),
+    )
+    tampered_original = b"original policy"
+    tampered = MagicMock(
+        id=__import__("uuid").uuid4(), title="PSSI altérée",
+        doc_type="PSSI", owner_id=__import__("uuid").uuid4(),
+        department="IT", content_text="SECRET BINAIRE ALTERE",
+        file_data=b"tampered policy",
+        file_sha256=hashlib.sha256(tampered_original).hexdigest(),
+    )
+    rows = MagicMock()
+    rows.scalars.return_value.all.return_value = [allowed, restricted, tampered]
+    db = AsyncMock()
+    db.execute.return_value = rows
+    generate = AsyncMock(return_value="Réponse contrôlée")
+    audit = AsyncMock()
+    monkeypatch.setattr(ai_advanced.ai_service, "generate_text", generate)
+    monkeypatch.setattr(ai_advanced, "log_action", audit)
+
+    viewer = MagicMock(
+        id=viewer_id, role="viewer", department="IT",
+        email="viewer@example.invalid",
+    )
+    response = await query_with_context(
+        ContextQueryRequest(
+            question="Quelle règle s'applique ?",
+            control_ref="A.5.1",
+            include_docs=True,
+        ),
+        MagicMock(), db, viewer,
+    )
+
+    statement = db.execute.await_args.args[0]
+    compiled = statement.compile(dialect=postgresql.dialect())
+    sql = str(compiled)
+    assert "documents.doc_type" in sql
+    assert "documents.department" in sql
+    assert "documents.owner_id" in sql
+    assert "LIMIT" in sql.upper()
+    assert response["sources"] == [{"id": str(allowed.id), "title": "PSSI IT"}]
+    assert response["sources_used"] == 1
+    prompt = generate.await_args.args[0]
+    assert "Contenu interne autorisé" in prompt
+    assert "SECRET CONTRAT A NE PAS INCLURE" not in prompt
+    assert "SECRET BINAIRE ALTERE" not in prompt
+    audit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_context_query_denies_roles_without_document_read_before_database_or_ai(monkeypatch):
+    from app.api.v1.endpoints import ai_advanced
+
+    db = AsyncMock()
+    generate = AsyncMock(return_value="Ne doit pas être appelé")
+    monkeypatch.setattr(ai_advanced.ai_service, "generate_text", generate)
+    user = MagicMock(
+        id=__import__("uuid").uuid4(), role="employee",
+        email="employee@example.invalid",
+    )
+
+    with pytest.raises(HTTPException) as denied:
+        await query_with_context(
+            ContextQueryRequest(
+                question="Question", control_ref="A.5.1", include_docs=True,
+            ),
+            MagicMock(), db, user,
+        )
+
+    assert denied.value.status_code == 403
+    db.execute.assert_not_awaited()
+    generate.assert_not_awaited()
