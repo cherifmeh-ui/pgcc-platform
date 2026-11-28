@@ -226,3 +226,8 @@ La migration `0039_supplier_contract_versions` est additive et réversible. Le t
 ### Interface de l'historique contractuel
 
 La fiche Contrats du frontend propose maintenant un bouton **Versions** pour chaque contrat. Il interroge l'endpoint de consultation, affiche la chronologie (type, date, origine, motif) et permet d'ouvrir le snapshot JSON correspondant. Les entrées historiques sans motif sont identifiées comme telles ; aucune identité d'auteur n'est inventée.
+
+
+### Couverture navigateur de l'historique contractuel
+
+Un scénario Playwright dédié `frontend/tests/browser/supplier-contract-versions.spec.js` couvre l'accès à la fiche fournisseur, l'ouverture du contrat, l'appel au endpoint des versions, l'affichage des deux versions et l'ouverture du snapshot. La validation effective reste conditionnée au workflow frontend du HEAD courant.
