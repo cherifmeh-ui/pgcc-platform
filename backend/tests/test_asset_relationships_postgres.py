@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import os
 from time import perf_counter
+import tracemalloc
 from uuid import uuid4
 
 import pytest
@@ -14,7 +15,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 from app.api.v1.endpoints.assets import (
     AssetRiskLinkCreate, AssetUpdate, RelationshipCreate, create_asset_relationship,
-    get_asset_dependency_graph, get_asset_impact, link_asset_to_risk, retire_asset, update_asset,
+    get_asset_dependency_graph, get_asset_impact, get_asset_inventory_quality,
+    link_asset_to_risk, retire_asset, update_asset,
 )
 from app.models.action_item import ActionItem  # register Risk.actions mapper target before ORM use
 from app.api.v1.endpoints.risks import delete_risk
@@ -572,6 +574,24 @@ async def test_asset_graph_query_count_is_constant_for_large_inventory():
         if statement.lstrip().upper().startswith("SELECT"):
             select_statements.append(statement.lower())
 
+    async def measure_query(call):
+        statements = []
+
+        def capture(connection, cursor, statement, parameters, context, executemany):
+            if statement.lstrip().upper().startswith("SELECT"):
+                statements.append(statement.lower())
+
+        event.listen(engine.sync_engine, "before_cursor_execute", capture)
+        tracemalloc.start()
+        started = perf_counter()
+        async with sessions() as db:
+            measured_result = await call(db)
+        elapsed = perf_counter() - started
+        _, peak_bytes = tracemalloc.get_traced_memory()
+        tracemalloc.stop()
+        event.remove(engine.sync_engine, "before_cursor_execute", capture)
+        return measured_result, len(statements), elapsed, peak_bytes, statements
+
     try:
         async with sessions() as setup:
             setup.add_all(assets)
@@ -586,24 +606,48 @@ async def test_asset_graph_query_count_is_constant_for_large_inventory():
             ])
             await setup.commit()
 
-        event.listen(engine.sync_engine, "before_cursor_execute", count_selects)
-        started = perf_counter()
-        async with sessions() as db:
-            result = await get_asset_dependency_graph(
-                db=db,
-                current_user=MagicMock(role="admin"),
+        graph, graph_selects, graph_seconds, graph_peak, graph_sql = await measure_query(
+            lambda db: get_asset_dependency_graph(
+                db=db, current_user=MagicMock(role="admin"),
             )
-        elapsed_seconds = perf_counter() - started
-        event.remove(engine.sync_engine, "before_cursor_execute", count_selects)
-
-        assert result["node_count"] == 600
-        assert result["edge_count"] == 599
-        assert len(select_statements) == 2, (
-            f"expected two set-based SELECTs, got {len(select_statements)} "
-            f"in {elapsed_seconds:.3f}s"
         )
-        assert all("assets.description" not in statement for statement in select_statements)
-        assert all("assets.serial_number" not in statement for statement in select_statements)
+        impact, impact_selects, impact_seconds, impact_peak, _ = await measure_query(
+            lambda db: get_asset_impact(
+                asset_id=assets[0].id, db=db, current_user=MagicMock(role="admin"),
+            )
+        )
+        quality, quality_selects, quality_seconds, quality_peak, _ = await measure_query(
+            lambda db: get_asset_inventory_quality(
+                db=db, current_user=MagicMock(role="admin"),
+            )
+        )
+
+        assert graph["node_count"] == 600
+        assert graph["edge_count"] == 599
+        assert graph_selects == 2, (
+            f"expected two set-based graph SELECTs, got {graph_selects} "
+            f"in {graph_seconds:.3f}s"
+        )
+        assert all("assets.description" not in statement for statement in graph_sql)
+        assert all("assets.serial_number" not in statement for statement in graph_sql)
+
+        assert impact["total_impacted"] == 599
+        assert impact_selects == 6, (
+            f"expected six set-based impact SELECTs, got {impact_selects} "
+            f"in {impact_seconds:.3f}s"
+        )
+        assert quality["total_active"] == 600
+        assert quality_selects == 1, (
+            f"expected one aggregate quality SELECT, got {quality_selects} "
+            f"in {quality_seconds:.3f}s"
+        )
+
+        record_property("cartography_graph_elapsed_ms", round(graph_seconds * 1000, 2))
+        record_property("cartography_graph_peak_python_bytes", graph_peak)
+        record_property("cartography_impact_elapsed_ms", round(impact_seconds * 1000, 2))
+        record_property("cartography_impact_peak_python_bytes", impact_peak)
+        record_property("cartography_quality_elapsed_ms", round(quality_seconds * 1000, 2))
+        record_property("cartography_quality_peak_python_bytes", quality_peak)
     finally:
         try:
             event.remove(engine.sync_engine, "before_cursor_execute", count_selects)
