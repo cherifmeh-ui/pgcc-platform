@@ -1,0 +1,101 @@
+"""Regression guards for the initial business audit domain."""
+from pathlib import Path
+import ast
+
+import pytest
+from pydantic import ValidationError
+
+from app.schemas.audit import (
+    AuditEngagementCreate,
+    AuditProgramCreate,
+    AuditScopeItemCreate,
+)
+from app.utils.rbac import role_has_permission
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_audit_program_rejects_invalid_period():
+    with pytest.raises(ValidationError):
+        AuditProgramCreate(
+            code="AUD-2026",
+            title="Programme annuel",
+            period_start="2026-12-01",
+            period_end="2026-01-01",
+        )
+
+
+def test_audit_engagement_rejects_invalid_period():
+    with pytest.raises(ValidationError):
+        AuditEngagementCreate(
+            reference="AUD-M-001",
+            title="Mission de revue",
+            planned_start="2026-12-01",
+            planned_end="2026-11-30",
+        )
+
+
+def test_audit_scope_rejects_blank_description_and_type():
+    with pytest.raises(ValidationError):
+        AuditScopeItemCreate(item_type=" ", description="Périmètre")
+    with pytest.raises(ValidationError):
+        AuditScopeItemCreate(item_type="application", description="  ")
+
+
+def test_audit_scope_accepts_explicit_exclusion_and_supersession():
+    from uuid import uuid4
+
+    previous_id = uuid4()
+    item = AuditScopeItemCreate(
+        item_type="application",
+        target_reference="APP-ERP",
+        description="Application ERP",
+        justification="Hors périmètre de cette mission",
+        is_included=False,
+        supersedes_scope_item_id=previous_id,
+    )
+    assert item.is_included is False
+    assert item.supersedes_scope_item_id == previous_id
+
+
+def test_audit_permissions_are_fail_closed_and_mutations_restrictive():
+    assert role_has_permission("admin", "audits", "read")
+    assert role_has_permission("auditor", "audits", "read")
+    assert role_has_permission("admin", "audits", "create")
+    assert role_has_permission("admin", "audits", "manage_scope")
+    assert not role_has_permission("auditor", "audits", "create")
+    assert not role_has_permission("viewer", "audits", "read")
+    assert not role_has_permission("executive", "audits", "read")
+    assert not role_has_permission("admin", "audits", "approve")
+
+
+def test_audit_models_are_registered_for_alembic_and_development():
+    env = (ROOT / "migrations" / "env.py").read_text(encoding="utf-8")
+    main = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
+    assert "audit" in env
+    assert "audit" in main
+
+
+def test_audit_migration_is_additive_linked_and_scope_append_only():
+    path = ROOT / "migrations" / "versions" / "0040_audit_core.py"
+    source = path.read_text(encoding="utf-8")
+    ast.parse(source)
+    assert 'revision = "0040_audit_core"' in source
+    assert 'down_revision = "0039_supplier_contract_versions"' in source
+    assert "ON DELETE RESTRICT" not in source  # FKs are expressed with Alembic ondelete declarations.
+    assert 'ondelete="RESTRICT"' in source
+    assert "trg_audit_scope_items_append_only" in source
+    assert "uq_audit_scope_items_supersedes_once" in source
+    upgrade = source.split("def upgrade() -> None:", 1)[1].split("def downgrade() -> None:", 1)[0]
+    assert "op.drop_table" not in upgrade
+    assert "INSERT INTO" not in upgrade
+
+
+def test_audit_api_is_registered_and_uses_transactional_outbox():
+    router = (ROOT / "app" / "api" / "v1" / "router.py").read_text(encoding="utf-8")
+    endpoint = (ROOT / "app" / "api" / "v1" / "endpoints" / "audits.py").read_text(encoding="utf-8")
+    assert "audits_router" in router
+    assert "enqueue_audit_event" in endpoint
+    assert "await db.commit()" in endpoint
+    assert "await db.rollback()" in endpoint
+    assert "require_permission(\"audits\", \"manage_scope\")" in endpoint
