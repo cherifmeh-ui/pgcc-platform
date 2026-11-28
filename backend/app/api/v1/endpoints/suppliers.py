@@ -1742,6 +1742,12 @@ async def update_supplier_contract(
     change_reason = changes.pop("change_reason", None)
     if not changes:
         raise HTTPException(status_code=422, detail="Aucune modification contractuelle à enregistrer")
+    changes = {
+        field: value for field, value in changes.items()
+        if getattr(contract, field) != value
+    }
+    if not changes:
+        raise HTTPException(status_code=422, detail="Les valeurs fournies sont identiques au contrat actuel")
     proposed_start = changes.get("start_date", contract.start_date)
     proposed_end = changes.get("end_date", contract.end_date)
     if proposed_end is not None and proposed_end < proposed_start:
