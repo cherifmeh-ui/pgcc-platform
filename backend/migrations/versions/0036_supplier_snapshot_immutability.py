@@ -1,11 +1,11 @@
 """Enforce immutability of monthly supplier risk snapshots.
 
-Revision ID: 0036_supplier_snapshot_immutability
+Revision ID: 0036_supplier_snapshots_lock
 Revises: 0035_risk_acceptance_proposals
 """
 from alembic import op
 
-revision = "0036_supplier_snapshot_immutability"
+revision = "0036_supplier_snapshots_lock"
 down_revision = "0035_risk_acceptance_proposals"
 branch_labels = None
 depends_on = None
