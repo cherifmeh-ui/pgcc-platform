@@ -1,0 +1,103 @@
+"""Pydantic contracts for the initial audit domain."""
+from datetime import date, datetime
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class AuditProgramCreate(BaseModel):
+    code: str = Field(min_length=2, max_length=50, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+    title: str = Field(min_length=3, max_length=255)
+    description: str | None = Field(default=None, max_length=10000)
+    period_start: date | None = None
+    period_end: date | None = None
+
+    @model_validator(mode="after")
+    def validate_period(self):
+        if self.period_start and self.period_end and self.period_end < self.period_start:
+            raise ValueError("La date de fin du programme doit être postérieure ou égale à la date de début.")
+        return self
+
+
+class AuditProgramResponse(BaseModel):
+    id: UUID
+    code: str
+    title: str
+    description: str | None
+    period_start: date | None
+    period_end: date | None
+    status: str
+    created_by_id: UUID
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class AuditEngagementCreate(BaseModel):
+    program_id: UUID | None = None
+    reference: str = Field(min_length=2, max_length=50, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+    title: str = Field(min_length=3, max_length=255)
+    audit_type: str | None = Field(default=None, min_length=2, max_length=80)
+    objectives: str | None = Field(default=None, max_length=10000)
+    criteria: str | None = Field(default=None, max_length=10000)
+    methodology: str | None = Field(default=None, max_length=10000)
+    planned_start: date | None = None
+    planned_end: date | None = None
+    lead_auditor_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def validate_dates(self):
+        if self.planned_start and self.planned_end and self.planned_end < self.planned_start:
+            raise ValueError("La date de fin prévisionnelle doit être postérieure ou égale à la date de début.")
+        return self
+
+
+class AuditEngagementResponse(BaseModel):
+    id: UUID
+    program_id: UUID | None
+    reference: str
+    title: str
+    audit_type: str | None
+    objectives: str | None
+    criteria: str | None
+    methodology: str | None
+    planned_start: date | None
+    planned_end: date | None
+    lead_auditor_id: UUID | None
+    created_by_id: UUID
+    status: str
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class AuditScopeItemCreate(BaseModel):
+    item_type: str = Field(min_length=2, max_length=80)
+    target_reference: str | None = Field(default=None, max_length=255)
+    description: str = Field(min_length=3, max_length=10000)
+    justification: str | None = Field(default=None, max_length=5000)
+    is_included: bool = True
+
+    @model_validator(mode="after")
+    def validate_text(self):
+        if not self.item_type.strip() or not self.description.strip():
+            raise ValueError("Le type et la description du périmètre sont obligatoires.")
+        if self.target_reference is not None and not self.target_reference.strip():
+            raise ValueError("La référence cible ne peut pas être vide.")
+        return self
+
+
+class AuditScopeItemResponse(BaseModel):
+    id: UUID
+    engagement_id: UUID
+    item_type: str
+    target_reference: str | None
+    description: str
+    justification: str | None
+    is_included: bool
+    created_by_id: UUID
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
