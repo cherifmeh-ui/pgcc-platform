@@ -77,7 +77,12 @@ async def create_program(
 @router.get("/engagements", response_model=list[AuditEngagementResponse])
 async def list_engagements(
     program_id: UUID | None = None,
-    status_filter: str | None = Query(default=None, alias="status", max_length=20),
+    status_filter: str | None = Query(
+        default=None,
+        alias="status",
+        max_length=20,
+        pattern=r"^(draft|planned|in_progress|suspended|closed|cancelled)$",
+    ),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
