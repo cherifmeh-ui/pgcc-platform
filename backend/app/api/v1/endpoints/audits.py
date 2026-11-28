@@ -196,6 +196,18 @@ async def add_scope_item(
     )
     if exists is None:
         raise HTTPException(status_code=404, detail="Mission d'audit introuvable.")
+    if payload.supersedes_scope_item_id is not None:
+        previous = await db.scalar(
+            select(AuditScopeItem.id).where(
+                AuditScopeItem.id == payload.supersedes_scope_item_id,
+                AuditScopeItem.engagement_id == engagement_id,
+            )
+        )
+        if previous is None:
+            raise HTTPException(
+                status_code=400,
+                detail="L'élément remplacé doit appartenir à la même mission d'audit.",
+            )
     item = AuditScopeItem(
         engagement_id=engagement_id,
         **payload.model_dump(),
