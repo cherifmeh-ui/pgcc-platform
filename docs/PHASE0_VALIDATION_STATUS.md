@@ -1828,3 +1828,13 @@ Phase 0 reste ouverte. La protection des évaluations soumises au niveau DB, la 
 - CI Push `46192571420` et PR `46192576141` : **5/5 jobs réussis chacun** ; Backend **634 passed / 69 skipped** ; PostgreSQL **68 passed** ; Playwright **27/27** ; Compose Smoke et Production Runtime Smoke réussis.
 
 La Phase 0 reste ouverte. La CTF doit encore valider les paramètres et autorités TPRM, les échéances/alertes et l'intégration reporting ; les tests CI ne remplacent pas cette gouvernance.
+
+
+## TPRM — contrôles de décision au niveau PostgreSQL (28 novembre 2026)
+
+- HEAD : `acc79a407cc4404a67878336bd69be4d4763b037`.
+- Le trigger `0038_supplier_assessment_lock` n'autorise que les décisions TPRM définies, interdit l'auto-validation et refuse l'approbation inconditionnelle d'un niveau Élevé/Critique.
+- Tests PostgreSQL : refus de ces tentatives et validation du chemin autorisé.
+- CI Push `46192990922` et PR `46192994766` : **5/5 jobs réussis chacun** ; Backend **634 passed / 69 skipped** ; PostgreSQL **68 passed** ; Playwright **27/27** ; Compose et Production Runtime Smoke réussis.
+
+La Phase 0 demeure ouverte pour les validations d'exploitation CTF et la revue indépendante ; le TPRM demeure partiel tant que les seuils, le questionnaire et les autorités ne sont pas approuvés.

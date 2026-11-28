@@ -1073,3 +1073,10 @@ La migration `0038_supplier_assessment_lock` protège désormais le cycle de vie
 CI HEAD `1d5d5866f88eab932c33908a1d380c781d9fef3e` : Push `46192571420` et PR `46192576141`, **5/5 jobs réussis chacun** ; Backend **634 passed / 69 skipped** ; PostgreSQL **68 passed** ; Playwright **27/27** ; Compose et Production Runtime Smoke réussis.
 
 Le TPRM reste **Partiel** : validation organisationnelle du questionnaire et des décisions, alertes d'échéance, KPI/rapports consolidés et recette sur données réelles CTF restent à terminer.
+
+
+### TPRM — contrôle DB des décisions et de la séparation des tâches (28 novembre 2026)
+
+Le trigger `0038_supplier_assessment_lock` vérifie désormais les valeurs de décision autorisées, interdit l'auto-validation par l'évaluateur et bloque l'approbation inconditionnelle d'une évaluation Élevée/Critique. Les tests PostgreSQL couvrent ces cas ainsi que le gel du contenu après soumission.
+
+CI HEAD `acc79a407cc4404a67878336bd69be4d4763b037` : Push `46192990922` et PR `46192994766`, **5/5 jobs réussis chacun** ; Backend **634 passed / 69 skipped** ; PostgreSQL **68 passed** ; Playwright **27/27** ; Compose et Production Runtime Smoke réussis.

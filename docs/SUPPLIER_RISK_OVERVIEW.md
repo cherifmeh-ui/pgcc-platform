@@ -98,3 +98,16 @@ La migration `0038_supplier_assessment_lock` complète les protections TPRM : le
 Le trigger applique également la séparation évaluateur/validateur et interdit l'approbation inconditionnelle des évaluations de niveau Élevé/Critique. Ces contrôles complètent les validations HTTP existantes.
 
 CI HEAD `1d5d5866f88eab932c33908a1d380c781d9fef3e` : Push `46192571420` et PR `46192576141`, **5/5 jobs réussis chacun** ; Backend 634 passed / 69 skipped ; PostgreSQL 68 passed ; Playwright 27/27 ; Compose et Production Runtime Smoke réussis.
+
+
+### Complément DB — séparation des tâches et décisions TPRM (HEAD acc79a4)
+
+Le trigger `0038_supplier_assessment_lock` contrôle aussi au niveau PostgreSQL :
+
+- l'ensemble des valeurs de décision autorisées (`Approuvé`, `Approuvé sous conditions`, `Refusé`) ;
+- l'interdiction pour l'évaluateur de valider sa propre évaluation ;
+- l'interdiction d'approuver sans condition un niveau `Élevé` ou `Critique`.
+
+Les tests PostgreSQL couvrent maintenant ces deux refus, en plus du gel des réponses et de la transition légitime vers `Validée`.
+
+CI Push `46192990922` et PR `46192994766` : **5/5 jobs réussis chacun** ; Backend **634 passed / 69 skipped / 1 warning** ; PostgreSQL **68 passed / 1 warning** ; Playwright **27/27** ; Compose Smoke et Production Runtime Smoke réussis.

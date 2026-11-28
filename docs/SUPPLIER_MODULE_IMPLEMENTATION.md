@@ -183,3 +183,16 @@ Une relation fournisseur–actif ne constitue pas une autorisation. Le modèle `
 - Playwright : **27/27 réussis** ; build frontend, Compose Smoke et Production Runtime Smoke réussis.
 
 La validation CTF du questionnaire, des décisions et des règles de traitement reste distincte de ces invariants techniques.
+
+
+### Complément DB — séparation des tâches et décisions TPRM (HEAD acc79a4)
+
+Le trigger `0038_supplier_assessment_lock` contrôle aussi au niveau PostgreSQL :
+
+- l'ensemble des valeurs de décision autorisées (`Approuvé`, `Approuvé sous conditions`, `Refusé`) ;
+- l'interdiction pour l'évaluateur de valider sa propre évaluation ;
+- l'interdiction d'approuver sans condition un niveau `Élevé` ou `Critique`.
+
+Les tests PostgreSQL couvrent maintenant ces deux refus, en plus du gel des réponses et de la transition légitime vers `Validée`.
+
+CI Push `46192990922` et PR `46192994766` : **5/5 jobs réussis chacun** ; Backend **634 passed / 69 skipped / 1 warning** ; PostgreSQL **68 passed / 1 warning** ; Playwright **27/27** ; Compose Smoke et Production Runtime Smoke réussis.
