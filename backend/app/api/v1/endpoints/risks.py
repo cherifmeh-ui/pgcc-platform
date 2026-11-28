@@ -387,6 +387,11 @@ async def transition_risk_status(
     risk = result.scalar_one_or_none()
     if risk is None:
         raise HTTPException(status_code=404, detail="Risque introuvable.")
+    if risk.status == "Accepté":
+        raise HTTPException(
+            status_code=409,
+            detail="Le statut historique « Accepté » ne peut pas être modifié par une transition générique. Une procédure de réexamen dédiée est nécessaire.",
+        )
     if payload.target_status == risk.status:
         raise HTTPException(status_code=409, detail="Le risque possède déjà ce statut.")
     if payload.target_status in {"En traitement", "Traité"} and not (risk.treatment_plan or "").strip():

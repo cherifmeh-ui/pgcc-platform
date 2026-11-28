@@ -116,6 +116,12 @@ class RiskStatusTransitionCreate(BaseModel):
     target_status: Literal["Ouvert", "En traitement", "Traité"]
     reason: str = Field(min_length=3, max_length=2000)
 
+    @model_validator(mode="after")
+    def validate_nonblank_reason(self):
+        if not self.reason.strip():
+            raise ValueError("Le motif de transition ne peut pas être vide.")
+        return self
+
 
 class RiskStatusEventResponse(BaseModel):
     id: UUID

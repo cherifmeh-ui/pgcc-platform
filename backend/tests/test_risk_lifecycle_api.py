@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api.v1.endpoints.risks import (
     create_risk_assessment, create_risk_methodology,
-    transition_risk_status, update_risk,
+    transition_risk_status, list_risk_status_history, update_risk,
 )
 from app.schemas.risk_lifecycle import (
     RiskAssessmentCreate, RiskMethodologyCreate, RiskStatusTransitionCreate,
@@ -380,3 +380,73 @@ def test_propose_acceptance_permission_is_admin_only():
     assert not role_has_permission("executive", "risks", "propose_acceptance")
     assert not role_has_permission("auditor", "risks", "propose_acceptance")
     assert not role_has_permission("viewer", "risks", "propose_acceptance")
+
+
+
+@pytest.mark.asyncio
+async def test_status_transition_uses_row_lock_and_rejects_legacy_accepted_status():
+    from sqlalchemy.dialects import postgresql
+
+    db = AsyncMock()
+    db.add = MagicMock()
+    accepted_risk = risk_fixture(status="Accepté", treatment_plan="Plan historique")
+    result = MagicMock()
+    result.scalar_one_or_none.return_value = accepted_risk
+    db.execute.return_value = result
+
+    with pytest.raises(HTTPException) as exc:
+        await transition_risk_status(
+            accepted_risk.id,
+            RiskStatusTransitionCreate(
+                target_status="Ouvert", reason="Réexamen demandé",
+            ),
+            MagicMock(), db, MagicMock(id=uuid4(), email="rssi@example.invalid"),
+        )
+    assert exc.value.status_code == 409
+    statement = db.execute.call_args.args[0]
+    assert statement._for_update_arg is not None
+    assert "FOR UPDATE" in str(statement.compile(dialect=postgresql.dialect()))
+    db.add.assert_not_called()
+    db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_status_history_returns_events_in_database_order():
+    from datetime import datetime, timezone
+    risk_id, actor_id = uuid4(), uuid4()
+    event = MagicMock(
+        id=uuid4(), risk_id=risk_id, from_status="Ouvert",
+        to_status="En traitement", reason="Plan documenté",
+        actor_id=actor_id, source_kind="transition_api",
+        occurred_at=datetime(2026, 11, 28, tzinfo=timezone.utc),
+    )
+    exists = MagicMock()
+    exists.scalar_one_or_none.return_value = risk_id
+    rows = MagicMock()
+    rows.scalars.return_value.all.return_value = [event]
+    db = AsyncMock()
+    db.execute.side_effect = [exists, rows]
+
+    response = await list_risk_status_history(
+        risk_id, db, MagicMock(id=actor_id),
+    )
+    assert len(response) == 1
+    assert response[0].from_status == "Ouvert"
+    assert response[0].to_status == "En traitement"
+    assert response[0].source_kind == "transition_api"
+
+
+def test_risk_status_transition_permission_is_admin_only():
+    from app.utils.rbac import role_has_permission
+
+    assert role_has_permission("admin", "risks", "update")
+    for role in ("executive", "auditor", "viewer"):
+        assert not role_has_permission(role, "risks", "update")
+
+
+def test_transition_schema_rejects_whitespace_only_reason():
+    from pydantic import ValidationError
+    from app.schemas.risk_lifecycle import RiskStatusTransitionCreate
+
+    with pytest.raises(ValidationError):
+        RiskStatusTransitionCreate(target_status="Ouvert", reason="   ")
