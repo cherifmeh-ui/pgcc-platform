@@ -1,0 +1,256 @@
+# PGCC — Roadmap de finalisation complète
+
+**Version :** 1.0  
+**Date de référence :** 29 novembre 2026  
+**Branche de travail :** `chore/phase0-stabilization`  
+**PR de référence :** #1 (Draft, non fusionnée)  
+**Règle de protection :** ne jamais modifier `main` directement ; ne pas fusionner la PR #1 avant revue et critères d'acceptation.
+
+Ce document constitue le plan directeur de fin de développement. Il distingue les fonctionnalités présentes, les travaux techniques restant à livrer et les validations qui ne peuvent être obtenues qu'avec les décisions ou l'environnement réel de la CTF. Les statuts sont fondés sur le code et les preuves consignées dans le dépôt ; ils ne constituent pas une recette métier ou une autorisation de mise en production.
+
+## 1. Définition de « PGCC terminé »
+
+PGCC sera considéré comme **terminé côté développement** lorsque :
+
+1. tous les domaines fonctionnels prévus disposent d'un parcours complet UI/API/DB, avec RBAC et audit ;
+2. les données, relations, historiques et migrations sont cohérents et préservent les données existantes ;
+3. les parcours critiques disposent de tests unitaires, HTTP/JWT, PostgreSQL, concurrence, migrations et E2E navigateur ;
+4. les KPI et rapports sont calculés à partir de définitions versionnées, sourcées et autorisées ;
+5. les fonctions IA restent assistives, traçables et soumises aux ACL, sans fabriquer de décision ou de preuve ;
+6. les tests de non-régression intermodules sont verts sur le SHA candidat final ;
+7. les procédures d'installation, configuration, exploitation, sauvegarde, restauration, supervision et reprise sont documentées.
+
+La **mise en service CTF** est une acceptation distincte : recette utilisateur, topologie réseau, DNS/TLS/proxy, secrets réels, sauvegardes hors site, RPO/RTO, supervision, formation et acceptation des risques résiduels. Aucun test CI ne sera présenté comme une preuve de ces opérations réelles.
+
+## 2. État exécutif
+
+| Domaine | État de développement | Reste principal |
+|---|---|---|
+| Phase 0 — socle technique et sécurité | Avancé ; CI large, gates ouverts | corriger et revalider le dernier E2E, finaliser la revue indépendante, compléter les contrôles techniques et documenter les gates d'exploitation |
+| Cartographie des actifs et dépendances | Avancé | règles métier CTF, référentiel des responsables, benchmark représentatif, parcours et reporting final |
+| Risques GRC | Partiel, fondations versionnées livrées | décisions de traitement, workflow d'approbation configurable, concurrence/rollback, matrice RBAC, KPI |
+| Fournisseurs / TPRM | Partiel avancé | alertes, échéances, RBAC exhaustif, KPI/rapports DG, performance, validation questionnaire et règles métier CTF |
+| Actions et plans de traitement | Présent, maturité à confirmer | cycle de vie complet, liens preuves/risques/audits, échéances, vérification indépendante, relances |
+| Conformité ISO | Partiel | catalogue et provenance des 93 contrôles, applicabilité, évaluations, preuves, SoA, workflow et exports |
+| Documents / GED / RAG | Partiel | recherche vectorielle exploitable, rétention, chiffrement au repos, cycle de vie, tests ACL de bout en bout et gouvernance des modèles |
+| Audits | Domaine dédié non identifié comme complet | programme, missions, constats, recommandations, preuves, liens risques/actions et rapports |
+| Gouvernance | Partiel / domaine dédié à construire | directions/entités, propriétaires, politiques, objectifs, décisions, délégations et approbations |
+| Notifications et workflows transverses | Partiel | moteur d'échéances, notifications in-app/email, retries, préférences, anti-doublon et audit |
+| Pilotage et reporting DG/PDG | Partiel | dictionnaire KPI, tableaux consolidés, filtres/périodes, exports PDF/CSV/XLSX, traçabilité et contrôle d'accès |
+| Administration | Partiel | gestion des périmètres organisationnels, paramètres, rétention, clés, modèles IA et journalisation |
+| IA et automatisation | Présent, à encadrer | citations/provenance, évaluation qualité, tests d'injection, configuration locale et séparation faits/suggestions |
+| Intégration et mise en service | À finaliser | tests système, performance, sécurité indépendante, installation, sauvegarde/restauration et recette CTF |
+
+## 3. Lots de livraison et critères de sortie
+
+### Lot 0 — Socle, sécurité et stabilité
+
+**Déjà en place (preuves à rattacher au SHA exact) :**
+- authentification MFA, refresh cookie HttpOnly, rotation persistée, détection de rejeu et révocation ;
+- gestion administrative des comptes et invalidation des sessions ;
+- RBAC centralisé et audit outbox transactionnel ;
+- rate limiting partagé PostgreSQL avec contrôle du proxy de confiance et comportement fail-closed ;
+- migrations Alembic, tests PostgreSQL, dump/restore CI ;
+- profil Compose durci, parser isolé et ClamAV testés en CI ;
+- ACL documentaire/RAG et tests de fuite de contexte.
+
+**Reste à faire :**
+- corriger l'assertion E2E de l'historique contractuel qui sélectionnait deux éléments `pre`, puis obtenir une CI entièrement verte sur le nouveau HEAD ;
+- vérifier les chemins de révocation pour chaque mutation administrative et les scénarios de concurrence restants ;
+- compléter la matrice RBAC route × rôle × opération, avec tests négatifs et absence de mutation ;
+- terminer la revue indépendante du diff PR #1 et corriger tout constat bloquant/majeur ;
+- finaliser les runbooks techniques et séparer les critères de clôture technique des critères de mise en service.
+
+**Critère de sortie :** tous les jobs CI verts sur le HEAD exact, migrations et restauration CI démontrées, tests de sécurité et non-régression réussis, revue indépendante consignée. Les gates réseau/secrets/backup réels restent explicitement « à valider en recette CTF ».
+
+### Lot 1 — Cartographie des actifs et dépendances
+
+**Déjà en place :** inventaire, pagination, filtres, import/export CSV, relations actifs-applications-actifs, liens risques et fournisseurs, analyse d'impact, protections d'intégrité et tests HTTP/PostgreSQL/E2E.
+
+**Reste à faire :**
+- figer une matrice de cycle de vie des actifs et relations (création, validation, modification, retrait, réactivation) ;
+- définir les référentiels structurés owner, custodian, direction, localisation et criticité, sans convertir arbitrairement les champs historiques ;
+- confirmer les règles d'unicité (référence, hostname, numéro de série) avec les règles métier ;
+- compléter les états vides/erreurs/conflits dans l'interface et les parcours de masse ;
+- exécuter un benchmark reproductible sur un volume représentatif et documenter latence, mémoire, pagination et export ;
+- vérifier la cohérence de l'analyse d'impact et des agrégats lorsque les actifs ou relations sont retirés.
+
+**Critère de sortie :** matrice métier approuvée ou configurable, tests d'intégrité/concurrence, benchmark et non-régression risques/fournisseurs/applications.
+
+### Lot 2 — Registre et cycle de vie des risques
+
+**Déjà en place :** scoring serveur legacy, méthodologies brouillon, évaluations inhérentes/résiduelles versionnées, historique append-only des statuts, transitions motivées, demandes d'acceptation proposées, audit atomique et panneau UI.
+
+**Reste à faire :**
+- livrer les décisions de traitement structurées (éviter, réduire, transférer, accepter, selon vocabulaire validé) et leur lien avec les plans d'action ;
+- compléter les règles de réévaluation et le cycle de vie de bout en bout ;
+- définir le workflow d'approbation de méthodologie et d'acceptation, mais ne l'activer qu'après validation des autorités, seuils, délégations et échéances CTF ;
+- compléter les tests de concurrence, rollback, idempotence et RBAC HTTP ;
+- intégrer les évaluations et décisions dans les KPI sans mélanger score legacy, inhérent et résiduel ;
+- préserver l'historique et rendre explicite la provenance des données historiques.
+
+**Critère de sortie :** cycle risque complet, auditable, non destructif, avec approbations configurées à partir de règles formellement approuvées et tests de bout en bout.
+
+### Lot 3 — Fournisseurs et TPRM
+
+**Déjà en place :** référentiel, contacts, contrats/clauses SSI, évaluations versionnées et gelées à soumission, séparation évaluateur/validateur, accès tiers, revues, expiration/révocation, liens actifs/risques, concentration, tendances, snapshots append-only et historique contractuel versionné.
+
+**Reste à faire :**
+- corriger et valider les tests E2E de consultation des versions contractuelles ;
+- construire les alertes et échéances : fin de contrat, préavis, réévaluation fournisseur, revue d'accès, accès expirant et clauses manquantes ;
+- mettre en place les notifications avec retry, anti-doublon, journal et preuve de remise ;
+- terminer la matrice RBAC HTTP et les tests de refus sans mutation ;
+- ajouter les KPI TPRM au reporting consolidé sans créer de score fournisseur arbitraire ;
+- benchmarker les listes et agrégations ;
+- faire confirmer par la CTF le questionnaire, les pondérations, les niveaux de criticité, les décisions et les autorités ;
+- prévoir un workflow d'avenant juridique si requis ; l'historique de snapshots ne vaut pas signature.
+
+**Critère de sortie :** cycle fournisseur/contrat/accès complet, alertes fiables, reporting traçable et règles métier approuvées.
+
+### Lot 4 — Conformité ISO et référentiels
+
+**Reste à faire :**
+- vérifier le catalogue de 93 contrôles, sa source, sa licence, sa version et sa provenance ;
+- structurer l'applicabilité par périmètre, exclusions et justification ;
+- implémenter l'évaluation des contrôles, responsables, échéances, maturité et historique ;
+- gérer les preuves : lien documentaire, classification, version, validité, propriétaire et revue ;
+- construire la Statement of Applicability (SoA) et les plans de traitement des écarts ;
+- relier contrôles, risques, actifs, fournisseurs, audits et actions ;
+- distinguer clairement « déclaré », « évalué », « vérifié » et « prouvé » ;
+- produire les exports et rapports de conformité avec traçabilité.
+
+**Critère de sortie :** référentiel sourcé et versionné, SoA explicable, évaluations et preuves auditées, tests RBAC et exports cohérents.
+
+### Lot 5 — Documents, GED, preuves et RAG
+
+**Déjà en place :** upload borné PDF/DOCX, validation de format, extraction isolée, ClamAV, classification, ACL owner/département/rôle, intégrité SHA-256, chunks et protections de contexte IA.
+
+**Reste à faire :**
+- implémenter une recherche vectorielle top-k réellement exposée, avec filtres ACL appliqués avant sélection et revalidation avant restitution ;
+- assurer l'isolation tenant/périmètre et tester les tentatives de récupération indirecte ;
+- définir le versioning documentaire, le remplacement, l'archivage, la rétention et la suppression contrôlée ;
+- formaliser le chiffrement au repos, la gestion/rotation des clés et les sauvegardes ;
+- gérer l'état d'indexation, les reprises, les suppressions de chunks et les réindexations ;
+- contrôler les citations et la provenance ; l'IA ne doit jamais transformer une suggestion en preuve ou décision ;
+- tester prompt injection, documents malveillants, fuite inter-rôles et indisponibilité des modèles.
+
+**Critère de sortie :** cycle documentaire complet et RAG autorisé par ACL à chaque étape, test de fuite négatif, provenance vérifiable et politique de conservation approuvée.
+
+### Lot 6 — Actions, audits et gouvernance
+
+**Actions :**
+- confirmer les états, transitions, responsables, contributeurs, dates, dépendances et preuves ;
+- relier les actions aux risques, contrôles ISO, constats d'audit, fournisseurs et actifs ;
+- gérer retards, reports motivés, vérification indépendante et clôture ;
+- conserver l'historique append-only des décisions et changements.
+
+**Audits :**
+- créer le domaine dédié : programme annuel, périmètre, mission, équipe, critères, constats, niveau de gravité, preuves, recommandations, réponses, actions et clôture ;
+- relier les constats aux risques, contrôles, documents, fournisseurs et actifs ;
+- gérer le contradictoire, les validations et le suivi des recommandations ;
+- produire un rapport d'audit exportable avec traçabilité.
+
+**Gouvernance :**
+- structurer directions, services, propriétaires d'actifs/processus et délégations ;
+- gérer politiques, objectifs, décisions, comités, approbations et dérogations ;
+- versionner les règles et conserver l'auteur, la date, le motif et la preuve d'approbation ;
+- ne pas inventer l'organigramme ou les autorités CTF : fournir un paramétrage initial à compléter/valider.
+
+**Critère de sortie :** actions et audits exploitables de bout en bout, gouvernance traçable et workflow sans privilèges implicites.
+
+### Lot 7 — Notifications et orchestration transverse
+
+- moteur d'événements et règles de déclenchement versionnées ;
+- notifications in-app et email configurables ;
+- rappels avant échéance, relances, escalades et résumés périodiques ;
+- retries avec backoff, idempotence, déduplication et file d'échec ;
+- préférences utilisateur, modèles de notification et désabonnement conforme aux règles ;
+- audit des événements, envois et erreurs ;
+- tests de panne, concurrence, retard et reprise.
+
+**Critère de sortie :** aucun workflow critique ne dépend d'une relance manuelle non tracée ; les notifications sont idempotentes et supervisées.
+
+### Lot 8 — Pilotage, KPI et rapports DG/PDG
+
+- dictionnaire KPI centralisé : définition, formule, périmètre, source, fréquence, propriétaire et date de calcul ;
+- tableaux de bord par rôle et périmètre, sans fuite d'information ;
+- synthèse consolidée actifs, risques, actions, fournisseurs, conformité, audits et incidents ;
+- tendances temporelles et comparaison des périodes, avec distinction données courantes/instantanés ;
+- rapports périodiques DG/PDG avec synthèse exécutive, risques majeurs, décisions attendues, retards et recommandations ;
+- exports PDF/CSV/XLSX et génération imprimable ;
+- séparation stricte entre faits calculés et commentaire IA ; toute narration IA doit citer ses données sources ;
+- tests de calcul, droits, filtres, période, pagination et export.
+
+**Critère de sortie :** KPI reproductibles et expliqués, rapports traçables et cohérents avec les données métier.
+
+### Lot 9 — IA, administration et industrialisation
+
+- catalogue des modèles IA locaux, versions, paramètres, disponibilité et coûts de ressources ;
+- contrôles de sécurité des prompts, sorties JSON, citations, refus et journaux ;
+- séparation entre suggestion IA et décision humaine ;
+- administration des utilisateurs, rôles, périmètres, paramètres, référentiels et rétention ;
+- supervision applicative, métriques, traces, alertes et corrélation ;
+- configuration des secrets et certificats, rotation et procédure de secours ;
+- images conteneurs immuables, versions/digests épinglés, moindre privilège et réseau segmenté ;
+- runbooks d'exploitation et procédures de mise à jour/rollback.
+
+**Critère de sortie :** système administrable et observable, IA gouvernée, déploiement reproductible et retour arrière documenté.
+
+### Lot 10 — Intégration globale, recette et mise en service CTF
+
+- tests de parcours intermodules complets et tests de non-régression sur un dataset cohérent ;
+- tests de charge/volume, résilience, concurrence et restauration ;
+- revue de sécurité indépendante et test d'intrusion adapté au périmètre ;
+- installation sur environnement cible, configuration DNS/TLS/proxy/CORS/SameSite et vérification des flux ;
+- migration des données réelles avec sauvegarde préalable, plan de rollback et contrôles post-migration ;
+- sauvegarde chiffrée hors hôte, récupération des clés, restauration réelle et exercice WAL/PITR si nécessaire ;
+- mesure et approbation RPO/RTO, supervision, alertes et astreinte ;
+- recette fonctionnelle par les propriétaires métier, formation, documentation utilisateur et transfert à l'exploitation ;
+- registre des risques résiduels et acceptations par les autorités habilitées ;
+- décision formelle de mise en service.
+
+**Critère de sortie :** procès-verbal de recette, preuves d'exploitation, restauration testée, risques résiduels acceptés et autorisation de mise en service.
+
+## 4. Ordre d'exécution retenu
+
+Les travaux doivent avancer sans attendre les validations métier ou infrastructure qui ne conditionnent pas le code réversible. Ordre de priorité :
+
+1. corriger l'échec Playwright actuel et obtenir une CI verte sur le nouveau HEAD ;
+2. poursuivre la revue et les contrôles techniques du socle sans fusionner prématurément ;
+3. terminer les tranches Cartographie et TPRM qui sont proches d'une maturité fonctionnelle supérieure ;
+4. compléter le cycle GRC des risques et les plans d'action ;
+5. terminer ISO/SoA et GED/RAG ;
+6. construire le domaine Audit et les fondations Gouvernance ;
+7. industrialiser les notifications et workflows transverses ;
+8. consolider KPI et rapports DG/PDG ;
+9. achever administration, IA gouvernée, observabilité et runbooks ;
+10. conduire l'intégration, la recette et le déploiement final CTF.
+
+Les travaux transverses (RBAC, audit, migrations, tests, performance et documentation) accompagnent chaque lot ; ils ne sont pas repoussés à la fin.
+
+## 5. Règles de qualité et de non-régression
+
+- Une fonctionnalité n'est « terminée » que si son API, ses règles serveur, ses permissions, son audit, son interface et ses tests sont cohérents.
+- Toute migration doit être additive lorsque possible, testée en base neuve et en upgrade depuis une révision représentative ; downgrade/rollback documenté.
+- Aucun score, seuil, approbation, propriétaire ou événement historique ne doit être inventé.
+- Les contrôles d'accès doivent être appliqués côté serveur, avant lecture, agrégation, export ou appel IA.
+- Les opérations métier et leurs événements d'audit doivent partager une transaction lorsque leur atomicité est requise.
+- Les historiques réglementaires et preuves doivent être immuables ou corrigés par événement compensatoire, jamais réécrits silencieusement.
+- Tout correctif doit être testé sur le SHA exact et ne doit pas modifier `main`.
+- Une CI verte n'est pas une preuve de recette métier, de sécurité indépendante ou d'exploitation réelle.
+
+## 6. Registre de suivi
+
+Les issues de travail existantes restent les registres de détail :
+- #2 — clôture Phase 0 et gates finaux ;
+- #3, #4, #5, #7 — sécurité, documents, sessions, administration, rate limiting et récupération ;
+- #8 — cycle de vie GRC des risques ;
+- #9 — TPRM, alertes, reporting et recette des tiers.
+
+Les issues complémentaires seront créées par lot lorsque le périmètre technique est suffisamment découpé. Ce document est le plan directeur ; les issues restent les unités de livraison et de preuve.
+
+## 7. Statut actuel et prochaine action
+
+Au 29 novembre 2026, le HEAD de branche avant correction E2E était `aaa9fb1b4319abf3594df41456f22f9b7ed1bece`. L'échec observé concernait l'assertion Playwright sur plusieurs snapshots contractuels. Un correctif a été poussé sur la branche `chore/phase0-stabilization` au commit `cc152e68a0a48d97120fb2d5db994a0482063aac`, ciblant le snapshot sélectionné par son contenu distinctif. La CI de ce nouveau HEAD doit être consultée avant de déclarer le correctif validé.
+
+**État global : développement en cours ; PGCC n'est pas terminé et n'est pas déclaré prêt pour production.**
