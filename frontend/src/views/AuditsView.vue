@@ -60,6 +60,7 @@
           </div>
           <label>Objectifs <textarea v-model.trim="engagementForm.objectives" rows="2" maxlength="10000"></textarea></label>
           <label>Critères / référentiels <textarea v-model.trim="engagementForm.criteria" rows="2" maxlength="10000"></textarea></label>
+          <label>Méthodologie <textarea v-model.trim="engagementForm.methodology" rows="2" maxlength="10000"></textarea></label>
           <button class="primary-button" type="submit" :disabled="saving || !engagementForm.reference || !engagementForm.title">
             {{ saving ? 'Enregistrement…' : 'Créer la mission' }}
           </button>
@@ -127,7 +128,7 @@ const error = ref('');
 const success = ref('');
 
 const programForm = reactive({ code: '', title: '', period_start: '', period_end: '' });
-const engagementForm = reactive({ program_id: '', reference: '', title: '', audit_type: '', objectives: '', criteria: '', planned_start: '', planned_end: '' });
+const engagementForm = reactive({ program_id: '', reference: '', title: '', audit_type: '', objectives: '', criteria: '', methodology: '', planned_start: '', planned_end: '' });
 const scopeForm = reactive({ item_type: '', target_reference: '', description: '', justification: '', is_included: true });
 
 function cleanOptional(value) { return value?.trim() ? value.trim() : null; }
@@ -198,11 +199,11 @@ async function createEngagement() {
       audit_type: cleanOptional(engagementForm.audit_type),
       objectives: cleanOptional(engagementForm.objectives),
       criteria: cleanOptional(engagementForm.criteria),
+      methodology: cleanOptional(engagementForm.methodology),
       planned_start: cleanOptional(engagementForm.planned_start),
       planned_end: cleanOptional(engagementForm.planned_end),
-      methodology: null,
     });
-    Object.assign(engagementForm, { program_id: '', reference: '', title: '', audit_type: '', objectives: '', criteria: '', planned_start: '', planned_end: '' });
+    Object.assign(engagementForm, { program_id: '', reference: '', title: '', audit_type: '', objectives: '', criteria: '', methodology: '', planned_start: '', planned_end: '' });
     success.value = 'Mission créée.';
     await loadEngagements();
   } catch (err) {
