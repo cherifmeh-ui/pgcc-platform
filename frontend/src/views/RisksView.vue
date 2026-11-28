@@ -188,6 +188,8 @@
       :can-assess="canAssessRisks"
       :can-manage-methodologies="canManageRiskMethodologies"
       :can-propose-treatment="canProposeRiskTreatment"
+      :can-transition-status="canUpdate"
+      @status-updated="loadRisks"
       @close="showRiskLifecyclePanel = false"
     />
   </div>

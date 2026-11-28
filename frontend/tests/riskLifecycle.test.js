@@ -5,6 +5,7 @@ import {
   buildAssessmentPayload,
   buildMethodologyPayload,
   buildTreatmentProposalPayload,
+  buildStatusTransitionPayload,
 } from '../src/services/riskLifecycle.js';
 
 test('methodology payload is draft-only and fixes the validated scoring contract', async () => {
@@ -86,4 +87,8 @@ test('treatment proposal payload keeps the status server-controlled and de-dupli
     source_reference: 'DOC-CTF-01',
   });
   assert.equal('decision_status' in payload, false);
+});
+
+test('status transition payload trims the required reason and sends only the target status', () => {
+  assert.deepEqual(buildStatusTransitionPayload({ target_status: 'En traitement', reason: '  Plan documenté  ' }), { target_status: 'En traitement', reason: 'Plan documenté' });
 });

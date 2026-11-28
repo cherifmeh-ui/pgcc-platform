@@ -15,6 +15,36 @@
           <p v-if="loading" class="lifecycle-muted" aria-live="polite">Chargement du cycle de vie…</p>
 
           <section class="lifecycle-section">
+            <h3>Historique des statuts</h3>
+            <div v-if="statusEvents.length" class="lifecycle-assessment-list">
+              <article v-for="event in statusEvents" :key="event.id" class="lifecycle-assessment">
+                <div class="assessment-topline">
+                  <strong>{{ event.from_status }} → {{ event.to_status }}</strong>
+                  <small>{{ formatDate(event.occurred_at) }}</small>
+                </div>
+                <p v-if="event.reason">{{ event.reason }}</p>
+                <small>Origine : {{ event.source_kind }} · Acteur : {{ event.actor_id }}</small>
+              </article>
+            </div>
+            <p v-else-if="!loading" class="lifecycle-muted">Aucun changement de statut historisé.</p>
+            <form v-if="canTransitionStatus" class="lifecycle-form" @submit.prevent="createStatusTransition">
+              <h4>Enregistrer une transition motivée</h4>
+              <label>Nouveau statut
+                <select v-model="statusForm.target_status" required>
+                  <option v-for="target in statusTargets" :key="target" :value="target">{{ target }}</option>
+                </select>
+              </label>
+              <label>Motif obligatoire
+                <textarea v-model="statusForm.reason" required minlength="3" maxlength="2000" rows="2"></textarea>
+              </label>
+              <p class="lifecycle-note">« Accepté » n'est pas proposé ici : l'acceptation formelle exige une décision de gouvernance distincte. « En traitement » et « Traité » exigent un plan documenté.</p>
+              <button type="submit" class="lifecycle-primary" :disabled="savingStatus || !statusForm.reason.trim()">
+                {{ savingStatus ? 'Enregistrement…' : 'Enregistrer la transition' }}
+              </button>
+            </form>
+          </section>
+
+          <section class="lifecycle-section">
             <h3>Méthodologies de cotation</h3>
             <p class="lifecycle-note">
               Les méthodes créées ici restent en brouillon. Leur activation nécessite une décision de gouvernance documentée.
@@ -190,6 +220,7 @@ import { computed, reactive, ref, watch } from 'vue';
 import apiClient from '@/services/api';
 import {
   buildAssessmentPayload, buildMethodologyPayload, buildTreatmentProposalPayload,
+  buildStatusTransitionPayload,
 } from '@/services/riskLifecycle';
 
 const props = defineProps({
@@ -198,19 +229,24 @@ const props = defineProps({
   canAssess: { type: Boolean, default: false },
   canManageMethodologies: { type: Boolean, default: false },
   canProposeTreatment: { type: Boolean, default: false },
+  canTransitionStatus: { type: Boolean, default: false },
 });
-defineEmits(['close']);
+const emit = defineEmits(['close', 'status-updated']);
 
 const loading = ref(false);
 const savingMethodology = ref(false);
 const savingAssessment = ref(false);
 const savingTreatment = ref(false);
+const savingStatus = ref(false);
 const error = ref('');
 const methodologies = ref([]);
+const statusEvents = ref([]);
 const assessments = ref([]);
 const treatmentDecisions = ref([]);
 const availableActions = ref([]);
 const methodForm = reactive({ code: '', version: '1.0', name: '', description: '' });
+const statusForm = reactive({ target_status: 'En traitement', reason: '' });
+const statusTargets = computed(() => ['Ouvert', 'En traitement', 'Traité'].filter(value => value !== props.risk?.status));
 const treatmentForm = reactive({
   strategy_code: '',
   strategy_label: '',
@@ -235,7 +271,11 @@ const replaceableAssessments = computed(() =>
 );
 
 watch(() => [props.isOpen, props.risk?.id], ([open, riskId]) => {
-  if (open && riskId) loadData();
+  if (open && riskId) {
+    statusForm.target_status = ['Ouvert', 'En traitement', 'Traité'].find(value => value !== props.risk?.status) || 'Ouvert';
+    statusForm.reason = '';
+    loadData();
+  }
 }, { immediate: true });
 
 async function loadData() {
@@ -246,14 +286,16 @@ async function loadData() {
       apiClient.get('/risks/methodologies'),
       apiClient.get(`/risks/${props.risk.id}/assessments`),
       apiClient.get(`/risks/${props.risk.id}/treatment-decisions`),
+      apiClient.get('/risks/' + props.risk.id + '/status-history'),
     ];
     if (props.canProposeTreatment) {
       requests.push(apiClient.get('/actions/', { params: { risk_id: props.risk.id } }));
     }
-    const [methodResponse, assessmentResponse, treatmentResponse, actionResponse] = await Promise.all(requests);
+    const [methodResponse, assessmentResponse, treatmentResponse, statusResponse, actionResponse] = await Promise.all(requests);
     methodologies.value = Array.isArray(methodResponse.data) ? methodResponse.data : [];
     assessments.value = Array.isArray(assessmentResponse.data) ? assessmentResponse.data : [];
     treatmentDecisions.value = Array.isArray(treatmentResponse.data) ? treatmentResponse.data : [];
+    statusEvents.value = Array.isArray(statusResponse.data) ? statusResponse.data : [];
     availableActions.value = Array.isArray(actionResponse?.data) ? actionResponse.data : [];
   } catch (err) {
     error.value = err.response?.data?.detail || 'Impossible de charger le cycle de vie du risque.';
@@ -271,6 +313,26 @@ function formatDate(value) {
   if (!value) return '—';
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('fr-FR');
+}
+
+async function createStatusTransition() {
+  savingStatus.value = true;
+  error.value = '';
+  try {
+    const { data } = await apiClient.post(
+      '/risks/' + props.risk.id + '/transitions',
+      buildStatusTransitionPayload(statusForm),
+    );
+    if (props.risk) props.risk.status = data.status;
+    statusForm.reason = '';
+    emit('status-updated', data);
+    await loadData();
+    statusForm.target_status = statusTargets.value[0] || 'Ouvert';
+  } catch (err) {
+    error.value = err.response?.data?.detail || 'Impossible d’enregistrer la transition.';
+  } finally {
+    savingStatus.value = false;
+  }
 }
 
 async function createMethodology() {

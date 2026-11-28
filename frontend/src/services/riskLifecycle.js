@@ -40,3 +40,8 @@ export function buildTreatmentProposalPayload(form) {
     source_reference: String(form.source_reference || '').trim() || null,
   };
 }
+
+
+export function buildStatusTransitionPayload({ target_status, reason }) {
+  return { target_status, reason: String(reason || '').trim() };
+}

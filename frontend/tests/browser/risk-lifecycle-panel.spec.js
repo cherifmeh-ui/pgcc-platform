@@ -14,12 +14,14 @@ test('risk lifecycle panel records draft methodologies without inventing approva
     site: 'Tunis',
     owner_id: null,
     status: 'Ouvert',
-    treatment_plan: null,
+    treatment_plan: 'Plan de traitement E2E documenté',
     created_at: '2026-11-28T10:00:00Z',
     updated_at: '2026-11-28T10:00:00Z',
   };
   let methodologies = [];
   let treatmentDecisions = [];
+  let statusEvents = [];
+  let transitionPayload = null;
   let createdPayload = null;
 
   await page.route('**/api/v1/**', async (route) => {
@@ -57,6 +59,22 @@ test('risk lifecycle panel records draft methodologies without inventing approva
       body = [];
     } else if (url.pathname === `/api/v1/risks/${riskId}/treatment-decisions` && method === 'GET') {
       body = treatmentDecisions;
+    } else if (url.pathname === `/api/v1/risks/${riskId}/status-history` && method === 'GET') {
+      body = statusEvents;
+    } else if (url.pathname === `/api/v1/risks/${riskId}/transitions` && method === 'POST') {
+      transitionPayload = request.postDataJSON();
+      const previous = risk.status;
+      risk.status = transitionPayload.target_status;
+      const event = {
+        id: 'e2e-status-event', risk_id: riskId, from_status: previous,
+        to_status: risk.status, reason: transitionPayload.reason,
+        actor_id: 'e2e-admin', source_kind: 'transition_api',
+        occurred_at: '2026-11-28T10:20:00Z',
+      };
+      statusEvents = [event, ...statusEvents];
+      body = risk;
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+      return;
     } else if (url.pathname === '/api/v1/actions/' && method === 'GET') {
       body = [{ id: 'e2e-action-id', risk_id: riskId, title: 'Action corrective E2E', status: 'À faire', priority: 'Moyenne' }];
     } else if (url.pathname === `/api/v1/risks/${riskId}/treatment-decisions` && method === 'POST') {
@@ -152,4 +170,11 @@ test('risk lifecycle panel records draft methodologies without inventing approva
     supersedes_decision_id: null,
   });
   expect(createdPayload).not.toHaveProperty('decision_status');
+
+  await panel.getByLabel('Nouveau statut').selectOption('En traitement');
+  await panel.getByLabel('Motif obligatoire').fill('Plan documenté mis en œuvre');
+  await panel.getByRole('button', { name: 'Enregistrer la transition' }).click();
+  await expect(panel.getByText('Ouvert → En traitement')).toBeVisible();
+  expect(transitionPayload).toEqual({ target_status: 'En traitement', reason: 'Plan documenté mis en œuvre' });
+  expect(transitionPayload.target_status).not.toBe('Accepté');
 });
