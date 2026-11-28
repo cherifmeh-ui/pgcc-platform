@@ -1817,3 +1817,14 @@ Les développements continuent sans attendre de validation humaine intermédiair
 - CI Push `46192229187` et PR `46192233675` : **5/5 jobs réussis chacun** ; Backend **634 passed / 68 skipped** ; PostgreSQL **67 passed** ; Playwright **27/27** ; Compose Smoke et Production Runtime Smoke réussis.
 
 Phase 0 reste ouverte. La protection des évaluations soumises au niveau DB, la recette des seuils TPRM, les alertes et l'intégration reporting restent dans le backlog de développement/validation.
+
+
+## TPRM — immutabilité des évaluations après soumission (28 novembre 2026)
+
+- HEAD : `1d5d5866f88eab932c33908a1d380c781d9fef3e`.
+- Migration `0038_supplier_assessment_lock` : le contenu des évaluations fournisseurs est gelé à la soumission ; la validation vers `Validée` demeure possible avec un validateur distinct ; les évaluations validées/clôturées sont immuables.
+- Le trigger PostgreSQL applique la séparation évaluateur/validateur et interdit l'approbation inconditionnelle d'un risque fournisseur Élevé/Critique.
+- Test PostgreSQL : réponses non modifiables et évaluation non supprimable après soumission ; transition légitime vers Validée autorisée ; modification/suppression post-validation refusée.
+- CI Push `46192571420` et PR `46192576141` : **5/5 jobs réussis chacun** ; Backend **634 passed / 69 skipped** ; PostgreSQL **68 passed** ; Playwright **27/27** ; Compose Smoke et Production Runtime Smoke réussis.
+
+La Phase 0 reste ouverte. La CTF doit encore valider les paramètres et autorités TPRM, les échéances/alertes et l'intégration reporting ; les tests CI ne remplacent pas cette gouvernance.

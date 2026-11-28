@@ -163,3 +163,23 @@ Une relation fournisseur–actif ne constitue pas une autorisation. Le modèle `
 - Playwright : **27/27 réussis** ; build frontend, Compose Smoke et Production Runtime Smoke réussis.
 
 **Limite :** les évaluations fournisseurs sont protégées par les contrôles de cycle de vie API, mais les champs de contenu des évaluations soumises ne disposent pas encore d'un trigger DB dédié. Cette invariance reste une tranche de durcissement distincte.
+
+
+## Tranche 11 — Gel des évaluations fournisseurs après soumission (migration 0038)
+
+- Migration `0038_supplier_assessment_lock` ajoute un trigger PostgreSQL sur `supplier_assessments`.
+- Tant que l'évaluation est en `Brouillon`, les réponses restent modifiables et le brouillon peut être supprimé.
+- Le passage `Brouillon → À valider` constitue le gel : questionnaire, version, périmètre, réponses, évaluateur, date de soumission, score et niveau de risque deviennent immuables.
+- Le seul changement autorisé depuis `À valider` est la validation formelle vers `Validée`, avec décision, validateur distinct, date de validation et éventuelle prochaine revue.
+- Les évaluations validées/clôturées ne peuvent plus être modifiées ni supprimées.
+- Le trigger reprend les contrôles de séparation des tâches et interdit l'approbation inconditionnelle d'un risque fournisseur `Élevé` ou `Critique`.
+- Le test PostgreSQL vérifie le refus d'altération des réponses, le refus de suppression après soumission, l'autorisation du chemin légitime de validation et l'immutabilité après validation.
+
+### Preuves CI sur HEAD `1d5d5866f88eab932c33908a1d380c781d9fef3e`
+
+- Push `46192571420` et Pull Request `46192576141` : **5/5 jobs réussis chacun**.
+- Backend : **634 passed / 69 skipped / 1 warning**.
+- PostgreSQL Integration : **68 passed / 1 warning**.
+- Playwright : **27/27 réussis** ; build frontend, Compose Smoke et Production Runtime Smoke réussis.
+
+La validation CTF du questionnaire, des décisions et des règles de traitement reste distincte de ces invariants techniques.

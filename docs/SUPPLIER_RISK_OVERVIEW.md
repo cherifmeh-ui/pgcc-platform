@@ -89,3 +89,12 @@ Les instantanés mensuels `supplier_risk_snapshots` et les comptes rendus `suppl
 CI HEAD `41fa5c33fdfe27fd95fb843731735fb7d411e4a6` : Push `46192229187` et PR `46192233675`, **5/5 jobs réussis chacun** ; Backend 634 passed / 68 skipped ; PostgreSQL 67 passed ; Playwright 27/27 ; Compose Smoke et Production Runtime Smoke réussis.
 
 Ces instantanés ne recalculent ni ne modifient les scores du registre central des risques. Les tendances comparent des indicateurs et ne produisent pas une cotation globale fournisseur.
+
+
+## Gel des évaluations fournisseurs après soumission — 28 novembre 2026
+
+La migration `0038_supplier_assessment_lock` complète les protections TPRM : les brouillons restent modifiables ; dès la soumission, les réponses, le questionnaire, le périmètre, le score, le niveau de risque et l'identité de l'évaluateur sont figés en base. Le passage `À valider → Validée` reste possible uniquement avec une décision, un validateur distinct et un horodatage. Les évaluations validées/clôturées sont immuables.
+
+Le trigger applique également la séparation évaluateur/validateur et interdit l'approbation inconditionnelle des évaluations de niveau Élevé/Critique. Ces contrôles complètent les validations HTTP existantes.
+
+CI HEAD `1d5d5866f88eab932c33908a1d380c781d9fef3e` : Push `46192571420` et PR `46192576141`, **5/5 jobs réussis chacun** ; Backend 634 passed / 69 skipped ; PostgreSQL 68 passed ; Playwright 27/27 ; Compose et Production Runtime Smoke réussis.

@@ -1064,3 +1064,12 @@ Les instantanés mensuels fournisseurs (`supplier_risk_snapshots`) et les revues
 CI HEAD `41fa5c33fdfe27fd95fb843731735fb7d411e4a6` : Push `46192229187` et PR `46192233675`, **5/5 jobs réussis chacun** ; Backend **634 passed / 68 skipped** ; PostgreSQL **67 passed** ; Playwright **27/27** ; Compose et Production Runtime Smoke réussis.
 
 Le TPRM reste **Partiel** : la protection DB des contenus d'évaluations après soumission, les alertes d'échéance, les KPI/rapports consolidés et la validation des seuils/questionnaire par la CTF restent à terminer.
+
+
+### TPRM — gel des évaluations soumises (28 novembre 2026)
+
+La migration `0038_supplier_assessment_lock` protège désormais le cycle de vie des évaluations en base : modification/suppression permise uniquement en brouillon ; gel des réponses, du questionnaire, du périmètre, du score et de l'évaluateur à la soumission ; validation distincte autorisée depuis `À valider` ; immutabilité après validation/clôture. Le trigger applique aussi la séparation évaluateur/validateur et la règle d'absence d'approbation inconditionnelle pour un niveau Élevé/Critique.
+
+CI HEAD `1d5d5866f88eab932c33908a1d380c781d9fef3e` : Push `46192571420` et PR `46192576141`, **5/5 jobs réussis chacun** ; Backend **634 passed / 69 skipped** ; PostgreSQL **68 passed** ; Playwright **27/27** ; Compose et Production Runtime Smoke réussis.
+
+Le TPRM reste **Partiel** : validation organisationnelle du questionnaire et des décisions, alertes d'échéance, KPI/rapports consolidés et recette sur données réelles CTF restent à terminer.
