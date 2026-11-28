@@ -111,13 +111,17 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     bind = op.get_bind()
-    if sa.inspect(bind).has_table("risk_assessments"):
+    inspector = sa.inspect(bind)
+    if inspector.has_table("risk_assessments"):
         op.execute("DROP TRIGGER IF EXISTS trg_risk_assessments_append_only ON risk_assessments")
-        op.drop_index("ix_risk_assessments_methodology_id", table_name="risk_assessments")
-        op.drop_index("ix_risk_assessments_risk_assessed_at", table_name="risk_assessments")
+        indexes = {item["name"] for item in sa.inspect(bind).get_indexes("risk_assessments")}
+        if "ix_risk_assessments_methodology_id" in indexes:
+            op.drop_index("ix_risk_assessments_methodology_id", table_name="risk_assessments")
+        if "ix_risk_assessments_risk_assessed_at" in indexes:
+            op.drop_index("ix_risk_assessments_risk_assessed_at", table_name="risk_assessments")
         op.drop_table("risk_assessments")
+    if inspector.has_table("risk_methodologies"):
+        op.execute("DROP TRIGGER IF EXISTS trg_risk_methodologies_immutable ON risk_methodologies")
         op.drop_table("risk_methodologies")
     op.execute("DROP FUNCTION IF EXISTS pgcc_prevent_risk_assessment_mutation()")
     op.execute("DROP FUNCTION IF EXISTS pgcc_prevent_published_risk_methodology_mutation()")
-    if sa.inspect(bind).has_table("risk_methodologies"):
-        op.execute("DROP TRIGGER IF EXISTS trg_risk_methodologies_immutable ON risk_methodologies")
