@@ -205,3 +205,19 @@ La route `PATCH /suppliers/{supplier_id}/contracts/{contract_id}` verrouille mai
 La sérialisation ne remplace pas l'historique des avenants : la conservation append-only des versions contractuelles (état avant/après, auteur, date, motif, document signé) reste à développer et est suivie dans l'issue #9.
 
 CI HEAD `2772405e5956b3cdc20fe65a322172e31104874b` : Push `46193445354` et PR `46193449117`, **5/5 jobs réussis chacun** ; Backend **635 passed / 69 skipped / 1 warning** ; PostgreSQL **68 passed / 1 warning** ; Playwright **27/27** ; build, Compose Smoke et Production Runtime Smoke réussis.
+
+
+## Tranche 13 — Historique immuable des contrats (migration 0039)
+
+- Nouvelle table `supplier_contract_versions` avec un snapshot JSONB complet des champs contractuels (référence, dates, statut, clauses SSI, propriétaire interne et référence au document), le numéro de version, l'auteur disponible, l'horodatage, l'origine et le motif éventuel.
+- Toute création via l'API produit la version 1 dans la même transaction que le contrat et l'événement d'audit.
+- Toute modification via PATCH verrouille le contrat, puis ajoute un snapshot suivant dans la même transaction que la modification et l'audit. Le verrou de ligne sérialise le calcul du numéro de version.
+- Nouveau GET `/{supplier_id}/contracts/{contract_id}/versions`, protégé par `suppliers:read_contracts`, limité aux 100 dernières versions.
+- Trigger PostgreSQL interdit UPDATE et DELETE des versions.
+- Les contrats déjà présents sont repris en version 1 par la migration. L'auteur historique et le motif d'origine sont explicitement laissés inconnus ; aucune identité n'est inventée.
+- Le motif de modification peut être fourni via `change_reason` (5 à 2000 caractères). Les appels API historiques sans motif sont conservés et identifiés comme `legacy_patch` ; leur historique n'est pas supprimé.
+- Le document signé reste stocké dans le référentiel Documents ; le snapshot conserve son identifiant et les métadonnées contractuelles, jamais le binaire.
+
+La migration `0039_supplier_contract_versions` est additive et réversible. Le trigger append-only est également installé dans le schéma de développement `create_all`.
+
+**Limites :** l'interface web doit encore exposer la consultation des versions ; les avenants signés et leur workflow d'approbation restent une décision de gouvernance distincte. La version historique n'est pas une preuve de signature ni une validation juridique.
