@@ -137,11 +137,12 @@ async def test_postgres_enforces_assessment_immutability_and_single_supersession
         )
         db.add(foreign_action)
         await db.flush()
+        foreign_action_id = foreign_action.id
         with pytest.raises(DBAPIError):
             async with db.begin_nested():
                 db.add(RiskTreatmentActionLink(
                     decision_id=proposal_id,
-                    action_item_id=foreign_action.id,
+                    action_item_id=foreign_action_id,
                 ))
                 await db.flush()
 
