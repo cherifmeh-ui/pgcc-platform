@@ -1,0 +1,288 @@
+<template>
+  <section class="audits-page">
+    <header class="page-heading">
+      <div>
+        <p class="eyebrow">GOUVERNANCE · ASSURANCE</p>
+        <h1>Audit & missions</h1>
+        <p class="subtitle">Programmes, missions et périmètres d'audit — registre métier.</p>
+      </div>
+      <button class="secondary-button" type="button" :disabled="loading" @click="reload">Actualiser</button>
+    </header>
+
+    <p v-if="error" class="alert error" role="alert">{{ error }}</p>
+    <p v-if="success" class="alert success" role="status">{{ success }}</p>
+
+    <div class="audit-grid">
+      <section class="panel">
+        <div class="panel-heading">
+          <div><h2>Programmes</h2><p>Cadre de planification des missions</p></div>
+          <span class="count">{{ programs.length }}</span>
+        </div>
+        <form v-if="canCreate" class="entry-form" @submit.prevent="createProgram">
+          <div class="form-grid">
+            <label>Code <input v-model.trim="programForm.code" required minlength="2" maxlength="50" pattern="[A-Za-z0-9][A-Za-z0-9._-]*" /></label>
+            <label>Intitulé <input v-model.trim="programForm.title" required minlength="3" maxlength="255" /></label>
+            <label>Période du <input v-model="programForm.period_start" type="date" /></label>
+            <label>Au <input v-model="programForm.period_end" type="date" /></label>
+          </div>
+          <button class="primary-button" type="submit" :disabled="saving || !programForm.code || !programForm.title">
+            {{ saving ? 'Enregistrement…' : 'Créer le programme' }}
+          </button>
+        </form>
+        <div v-if="loading && !programs.length" class="empty-state">Chargement des programmes…</div>
+        <div v-else-if="!programs.length" class="empty-state">Aucun programme enregistré.</div>
+        <ul v-else class="record-list">
+          <li v-for="program in programs" :key="program.id">
+            <div><strong>{{ program.title }}</strong><small>{{ program.code }} · {{ formatPeriod(program.period_start, program.period_end) }}</small></div>
+            <span class="status">{{ statusLabel(program.status) }}</span>
+          </li>
+        </ul>
+      </section>
+
+      <section class="panel">
+        <div class="panel-heading">
+          <div><h2>Missions d'audit</h2><p>Objectifs, critères et responsable</p></div>
+          <span class="count">{{ engagements.length }}</span>
+        </div>
+        <form v-if="canCreate" class="entry-form" @submit.prevent="createEngagement">
+          <label>Programme (facultatif)
+            <select v-model="engagementForm.program_id">
+              <option value="">Sans programme associé</option>
+              <option v-for="program in programs" :key="program.id" :value="program.id">{{ program.code }} — {{ program.title }}</option>
+            </select>
+          </label>
+          <div class="form-grid">
+            <label>Référence <input v-model.trim="engagementForm.reference" required minlength="2" maxlength="50" /></label>
+            <label>Intitulé <input v-model.trim="engagementForm.title" required minlength="3" maxlength="255" /></label>
+            <label>Type d'audit <input v-model.trim="engagementForm.audit_type" maxlength="80" placeholder="À définir" /></label>
+            <label>Début prévisionnel <input v-model="engagementForm.planned_start" type="date" /></label>
+            <label>Fin prévisionnelle <input v-model="engagementForm.planned_end" type="date" /></label>
+          </div>
+          <label>Objectifs <textarea v-model.trim="engagementForm.objectives" rows="2" maxlength="10000"></textarea></label>
+          <label>Critères / référentiels <textarea v-model.trim="engagementForm.criteria" rows="2" maxlength="10000"></textarea></label>
+          <button class="primary-button" type="submit" :disabled="saving || !engagementForm.reference || !engagementForm.title">
+            {{ saving ? 'Enregistrement…' : 'Créer la mission' }}
+          </button>
+        </form>
+        <div v-if="loading && !engagements.length" class="empty-state">Chargement des missions…</div>
+        <div v-else-if="!engagements.length" class="empty-state">Aucune mission enregistrée.</div>
+        <ul v-else class="record-list">
+          <li v-for="engagement in engagements" :key="engagement.id" :class="{ selected: selectedEngagementId === engagement.id }">
+            <button class="record-select" type="button" @click="selectEngagement(engagement)">
+              <span><strong>{{ engagement.title }}</strong><small>{{ engagement.reference }} · {{ engagement.audit_type || 'Type non défini' }}</small></span>
+              <span class="status">{{ statusLabel(engagement.status) }}</span>
+            </button>
+          </li>
+        </ul>
+      </section>
+    </div>
+
+    <section v-if="selectedEngagement" class="panel scope-panel">
+      <div class="panel-heading">
+        <div><h2>Périmètre — {{ selectedEngagement.reference }}</h2><p>{{ selectedEngagement.title }}</p></div>
+        <span class="count">{{ scopeItems.length }}</span>
+      </div>
+      <form v-if="canManageScope" class="entry-form" @submit.prevent="addScopeItem">
+        <div class="form-grid">
+          <label>Type d'objet <input v-model.trim="scopeForm.item_type" required minlength="2" maxlength="80" placeholder="Ex. application, processus, site…" /></label>
+          <label>Référence (facultative) <input v-model.trim="scopeForm.target_reference" maxlength="255" /></label>
+        </div>
+        <label>Description <textarea v-model.trim="scopeForm.description" required minlength="3" maxlength="10000" rows="2"></textarea></label>
+        <label>Justification <textarea v-model.trim="scopeForm.justification" maxlength="5000" rows="2"></textarea></label>
+        <label class="checkbox-label"><input v-model="scopeForm.is_included" type="checkbox" /> Élément inclus dans le périmètre</label>
+        <button class="primary-button" type="submit" :disabled="saving || !scopeForm.item_type || !scopeForm.description">
+          {{ saving ? 'Enregistrement…' : 'Ajouter au périmètre' }}
+        </button>
+      </form>
+      <div v-if="scopeLoading" class="empty-state">Chargement du périmètre…</div>
+      <div v-else-if="!scopeItems.length" class="empty-state">Aucun élément de périmètre enregistré.</div>
+      <ul v-else class="record-list">
+        <li v-for="item in scopeItems" :key="item.id">
+          <div><strong>{{ item.description }}</strong><small>{{ item.item_type }}{{ item.target_reference ? ' · ' + item.target_reference : '' }}</small><small v-if="item.justification">{{ item.justification }}</small></div>
+          <span class="status" :class="item.is_included ? 'included' : 'excluded'">{{ item.is_included ? 'Inclus' : 'Exclu' }}</span>
+        </li>
+      </ul>
+      <p class="immutability-note">Les éléments de périmètre sont historisés et non modifiables directement. Une correction sera enregistrée comme une nouvelle version liée à l'élément remplacé.</p>
+    </section>
+  </section>
+</template>
+
+<script setup>
+import { computed, onMounted, reactive, ref } from 'vue';
+import apiClient from '@/services/api';
+import { useAuthStore } from '@/stores/auth';
+
+const auth = useAuthStore();
+const canCreate = computed(() => auth.canAccessModule('audits', 'create'));
+const canManageScope = computed(() => auth.canAccessModule('audits', 'manage_scope'));
+const programs = ref([]);
+const engagements = ref([]);
+const scopeItems = ref([]);
+const selectedEngagement = ref(null);
+const selectedEngagementId = computed(() => selectedEngagement.value?.id || null);
+const loading = ref(false);
+const scopeLoading = ref(false);
+const saving = ref(false);
+const error = ref('');
+const success = ref('');
+
+const programForm = reactive({ code: '', title: '', period_start: '', period_end: '' });
+const engagementForm = reactive({ program_id: '', reference: '', title: '', audit_type: '', objectives: '', criteria: '', planned_start: '', planned_end: '' });
+const scopeForm = reactive({ item_type: '', target_reference: '', description: '', justification: '', is_included: true });
+
+function cleanOptional(value) { return value?.trim() ? value.trim() : null; }
+function formatPeriod(start, end) {
+  if (!start && !end) return 'Période non définie';
+  return [start || 'Début non défini', end || 'Fin non définie'].join(' → ');
+}
+function statusLabel(value) {
+  return ({ draft: 'Brouillon', active: 'Actif', closed: 'Clôturé', planned: 'Planifiée', in_progress: 'En cours', suspended: 'Suspendue', cancelled: 'Annulée' })[value] || value;
+}
+function clearMessages() { error.value = ''; success.value = ''; }
+
+async function loadPrograms() {
+  const { data } = await apiClient.get('/audits/programs');
+  programs.value = data;
+}
+async function loadEngagements() {
+  const { data } = await apiClient.get('/audits/engagements');
+  engagements.value = data;
+}
+async function loadScope(id) {
+  scopeLoading.value = true;
+  try {
+    const { data } = await apiClient.get(`/audits/engagements/${id}/scope`);
+    scopeItems.value = data;
+  } finally {
+    scopeLoading.value = false;
+  }
+}
+async function reload() {
+  clearMessages();
+  loading.value = true;
+  try {
+    await Promise.all([loadPrograms(), loadEngagements()]);
+    if (selectedEngagement.value) await loadScope(selectedEngagement.value.id);
+  } catch (err) {
+    error.value = err.response?.data?.detail || 'Impossible de charger les données du domaine Audit.';
+  } finally {
+    loading.value = false;
+  }
+}
+async function createProgram() {
+  clearMessages();
+  saving.value = true;
+  try {
+    await apiClient.post('/audits/programs', {
+      ...programForm,
+      description: null,
+      period_start: cleanOptional(programForm.period_start),
+      period_end: cleanOptional(programForm.period_end),
+    });
+    Object.assign(programForm, { code: '', title: '', period_start: '', period_end: '' });
+    success.value = 'Programme créé.';
+    await loadPrograms();
+  } catch (err) {
+    error.value = err.response?.data?.detail || 'La création du programme a échoué.';
+  } finally {
+    saving.value = false;
+  }
+}
+async function createEngagement() {
+  clearMessages();
+  saving.value = true;
+  try {
+    await apiClient.post('/audits/engagements', {
+      ...engagementForm,
+      program_id: cleanOptional(engagementForm.program_id),
+      audit_type: cleanOptional(engagementForm.audit_type),
+      objectives: cleanOptional(engagementForm.objectives),
+      criteria: cleanOptional(engagementForm.criteria),
+      planned_start: cleanOptional(engagementForm.planned_start),
+      planned_end: cleanOptional(engagementForm.planned_end),
+      methodology: null,
+    });
+    Object.assign(engagementForm, { program_id: '', reference: '', title: '', audit_type: '', objectives: '', criteria: '', planned_start: '', planned_end: '' });
+    success.value = 'Mission créée.';
+    await loadEngagements();
+  } catch (err) {
+    error.value = err.response?.data?.detail || 'La création de la mission a échoué.';
+  } finally {
+    saving.value = false;
+  }
+}
+async function selectEngagement(engagement) {
+  selectedEngagement.value = engagement;
+  scopeItems.value = [];
+  clearMessages();
+  try {
+    await loadScope(engagement.id);
+  } catch (err) {
+    error.value = err.response?.data?.detail || 'Impossible de charger le périmètre de cette mission.';
+  }
+}
+async function addScopeItem() {
+  if (!selectedEngagement.value) return;
+  clearMessages();
+  saving.value = true;
+  try {
+    await apiClient.post(`/audits/engagements/${selectedEngagement.value.id}/scope`, {
+      ...scopeForm,
+      target_reference: cleanOptional(scopeForm.target_reference),
+      justification: cleanOptional(scopeForm.justification),
+    });
+    Object.assign(scopeForm, { item_type: '', target_reference: '', description: '', justification: '', is_included: true });
+    success.value = 'Élément ajouté au périmètre.';
+    await loadScope(selectedEngagement.value.id);
+  } catch (err) {
+    error.value = err.response?.data?.detail || 'L’ajout au périmètre a échoué.';
+  } finally {
+    saving.value = false;
+  }
+}
+onMounted(reload);
+</script>
+
+<style scoped>
+.audits-page { max-width: 1440px; margin: 0 auto; color: #172033; }
+.page-heading, .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.page-heading { margin-bottom: 1.5rem; }
+.eyebrow { color: #64748b; font-size: .72rem; font-weight: 700; letter-spacing: .12em; margin-bottom: .35rem; }
+h1 { font-size: 1.8rem; margin-bottom: .35rem; }
+.subtitle, .panel-heading p { color: #64748b; font-size: .9rem; }
+.audit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+.panel { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.2rem; box-shadow: 0 1px 2px rgba(15,23,42,.04); }
+.panel-heading { margin-bottom: 1rem; }
+.panel-heading h2 { font-size: 1.1rem; margin-bottom: .2rem; }
+.count { background: #f1f5f9; border-radius: 999px; color: #334155; font-size: .8rem; font-weight: 700; padding: .25rem .6rem; }
+.entry-form { border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; display: grid; gap: .8rem; padding: 1rem 0; margin-bottom: .8rem; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+label { display: grid; gap: .35rem; color: #475569; font-size: .82rem; font-weight: 600; }
+input, select, textarea { width: 100%; border: 1px solid #cbd5e1; border-radius: 7px; padding: .6rem .65rem; color: #172033; background: #fff; font: inherit; font-weight: 400; min-width: 0; }
+textarea { resize: vertical; }
+input:focus, select:focus, textarea:focus { outline: 2px solid #c4b5fd; border-color: #8b5cf6; }
+.primary-button, .secondary-button { border: 0; border-radius: 7px; padding: .65rem .9rem; font-weight: 700; cursor: pointer; }
+.primary-button { justify-self: start; background: #6d4acb; color: #fff; }
+.secondary-button { background: #eef2ff; color: #4338ca; }
+button:disabled { opacity: .55; cursor: not-allowed; }
+.record-list { list-style: none; display: grid; }
+.record-list li { display: flex; align-items: center; justify-content: space-between; gap: .8rem; border-bottom: 1px solid #edf1f5; padding: .8rem .25rem; }
+.record-list li:last-child { border-bottom: 0; }
+.record-list strong { display: block; font-size: .9rem; }
+.record-list small { display: block; color: #64748b; font-size: .75rem; margin-top: .2rem; overflow-wrap: anywhere; }
+.status { white-space: nowrap; border-radius: 999px; background: #f1f5f9; color: #475569; padding: .25rem .55rem; font-size: .7rem; font-weight: 700; }
+.status.included { background: #dcfce7; color: #166534; }
+.status.excluded { background: #fee2e2; color: #991b1b; }
+.record-select { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: .7rem; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; padding: 0; }
+.record-list li.selected { background: #f5f3ff; border-radius: 7px; padding-inline: .6rem; }
+.scope-panel { margin-top: 1rem; }
+.checkbox-label { display: flex; align-items: center; gap: .55rem; }
+.checkbox-label input { width: auto; }
+.empty-state { color: #64748b; padding: 1rem .3rem; font-size: .88rem; }
+.immutability-note { color: #64748b; font-size: .76rem; margin-top: 1rem; }
+.alert { border-radius: 8px; padding: .75rem 1rem; margin-bottom: 1rem; font-size: .88rem; }
+.alert.error { background: #fee2e2; color: #991b1b; }
+.alert.success { background: #dcfce7; color: #166534; }
+@media (max-width: 900px) { .audit-grid { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .page-heading { align-items: flex-start; } .form-grid { grid-template-columns: 1fr; } .panel { padding: .9rem; } }
+</style>
