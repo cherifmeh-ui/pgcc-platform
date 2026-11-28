@@ -1,7 +1,7 @@
 # backend/app/api/v1/endpoints/risks.py
 from datetime import datetime, timezone
 from typing import List
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict
@@ -297,6 +297,7 @@ async def propose_risk_acceptance(
         )
 
     item = RiskAcceptance(
+        id=uuid4(),
         risk_id=risk_id,
         residual_assessment_id=residual_assessment.id,
         justification=payload.justification.strip(),
