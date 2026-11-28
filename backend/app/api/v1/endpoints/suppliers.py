@@ -1645,7 +1645,14 @@ async def update_supplier_contract(
     db: AsyncSession = Depends(get_db),
     current_user: User = require_permission("suppliers", "manage_contracts"),
 ):
-    result = await db.execute(select(SupplierContract).where(SupplierContract.id == contract_id, SupplierContract.supplier_id == supplier_id))
+    result = await db.execute(
+        select(SupplierContract)
+        .where(
+            SupplierContract.id == contract_id,
+            SupplierContract.supplier_id == supplier_id,
+        )
+        .with_for_update()
+    )
     contract = result.scalar_one_or_none()
     if contract is None:
         raise HTTPException(status_code=404, detail="Contrat fournisseur introuvable")
