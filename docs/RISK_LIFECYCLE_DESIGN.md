@@ -304,3 +304,28 @@ Une vérification HTTP confirme que seuls les administrateurs peuvent créer une
 **CI du HEAD `95158d2da25d3da1ddace8346f40fe71533447b2` :** push `46186935681` et PR `46186939051`, **5/5 jobs réussis chacun** ; Backend **627 passed / 66 skipped** ; PostgreSQL **65 passed** ; Node **9/9** ; Playwright **27/27** sur Chromium, Firefox et WebKit ; build, Compose Smoke et Production Runtime Smoke réussis.
 
 La permission `risks:propose_acceptance` est ainsi couverte à la fois au niveau de la matrice unitaire et de la route HTTP. La décision finale d'acceptation reste hors périmètre tant que les délégations CTF ne sont pas définies.
+
+
+## 16. Renforcement des transitions de statut — HEAD 82116e4 (28 novembre 2026)
+
+La revue complémentaire a fermé plusieurs ambiguïtés techniques autour des transitions :
+
+- le motif est validé côté schéma et une valeur composée uniquement d'espaces est rejetée avant d'atteindre le service ;
+- la route prend un verrou de ligne PostgreSQL `SELECT FOR UPDATE`, vérifié par un test ciblé sur le SQL compilé ;
+- un risque portant le statut historique `Accepté` ne peut pas être modifié par la transition générique. Un réexamen ou une révocation devra relever d'une procédure dédiée, définie par la gouvernance CTF ;
+- l'API d'historique a un test de restitution, et les permissions de mise à jour/transition sont vérifiées : seul le rôle admin dispose actuellement de `risks:update` ;
+- l'interface maintient son état de statut localement sans muter l'objet `risk` reçu en propriété ; l'origine `transition_api` / `legacy_api` est rendue en libellé français.
+
+### Preuves CI exactes
+
+- HEAD : `82116e484a620b6155253e9dd2fc325f541f7757`.
+- Push workflow `46190137636` : **5/5 jobs réussis**.
+- Pull Request workflow `46190142056` : **5/5 jobs réussis**.
+- Backend : **631 passed / 66 skipped / 1 warning**.
+- PostgreSQL Integration : **65 passed / 1 warning**.
+- Playwright : **27/27 réussis** sur Chromium, Firefox et WebKit, dont le test du panneau cycle de vie des risques et les parcours Cartographie.
+- Build frontend, Compose Smoke et Production Runtime Smoke réussis.
+
+Les tests vérifient le verrouillage et les contrats API/UI ; ils ne constituent pas un benchmark de contention multi-utilisateur sur une base CTF de production.
+
+**Maturité : Partiel.** La gestion technique des demandes et de l'historique est présente, mais l'acceptation formelle, les autorités, les délégations, les délais de revue et les règles de transition CTF ne sont pas définis. Aucune approbation n'est simulée.

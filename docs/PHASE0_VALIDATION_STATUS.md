@@ -1766,3 +1766,22 @@ Les avertissements observés sont des avertissements de dépréciation (Starlett
 - Build frontend, Compose Smoke et Production Runtime Smoke réussis.
 
 Le nouveau test navigateur vérifie qu'une méthodologie est créée en brouillon, que le client ne peut pas imposer son statut et qu'aucune évaluation ne peut être créée tant qu'aucune méthodologie n'est active.
+
+
+## Validation courante — cycle de vie des risques et stabilité (28 novembre 2026)
+
+- Branche : `chore/phase0-stabilization`.
+- HEAD : `82116e484a620b6155253e9dd2fc325f541f7757`.
+- PR #1 : ouverte, Draft, non fusionnée ; base `main` inchangée.
+- Push workflow `46190137636` et Pull Request workflow `46190142056` : **5/5 jobs réussis chacun**.
+- Backend : **631 passed / 66 skipped / 1 warning**.
+- PostgreSQL Integration : **65 passed / 1 warning** ; inclut l'immutabilité des événements de statut et demandes d'acceptation.
+- Frontend Playwright : **27/27 réussis** sur Chromium, Firefox et WebKit ; build réussi.
+- Compose Smoke et Production Runtime Smoke : réussis.
+- Migration courante du cycle de vie des risques : `0035` (demande d'acceptation) au-dessus de `0034` (historique de statut). Les chemins fresh/upgrade/downgrade et le contrôle Alembic sont exécutés dans le pipeline PostgreSQL.
+
+### État Phase 0
+
+**Phase 0 n'est pas clôturée.** Les preuves CI automatisées sont maintenant nettement plus larges, mais les gates qui exigent le contexte réel CTF restent ouverts : validation réseau/proxy/DNS/TLS/CORS/SameSite, validation des seuils de rate-limit et de la collecte/alerte, sauvegarde chiffrée hors hôte et restauration avec clés, politique de reprise après perte de réponse refresh, revue indépendante complète de la PR et recette sur l'environnement cible. Les tests CI ne remplacent pas ces validations.
+
+Les développements continuent sans attendre de validation humaine intermédiaire. L'installation locale et la recette humaine sont regroupées après la clôture de l'ensemble du développement PGCC.

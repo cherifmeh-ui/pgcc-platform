@@ -1267,3 +1267,10 @@ Le code Cartographie conserve les contrats existants et les preuves suivantes so
 Workflows Push `46186935681` et Pull Request `46186939051` : **5/5 jobs réussis chacun**. Backend **627 passed / 66 skipped** ; PostgreSQL Integration **65 passed** ; tests Node **9/9** ; Playwright **27/27** sur Chromium, Firefox et WebKit ; build, Compose Smoke et Production Runtime Smoke réussis.
 
 La Phase 1 reste ouverte jusqu'à traitement des points restants et CI verte sur le HEAD documentaire final.
+
+
+## Suite E2E Cartographie — validation croisée sur HEAD 82116e4 (28 novembre 2026)
+
+Le pipeline complet sur le HEAD `82116e484a620b6155253e9dd2fc325f541f7757` a exécuté la suite Playwright complète : **27/27 tests réussis** sur Chromium, Firefox et WebKit. Cette suite couvre les parcours inventaire, filtres, graphe, CRUD, import/export, relations, analyse d'impact et les interactions de cycle de vie des risques/fournisseurs présentes dans le test navigateur. Push `46190137636` et PR `46190142056` sont terminés avec **5/5 jobs réussis chacun** ; backend 631 passed / 66 skipped ; PostgreSQL Integration 65 passed ; Compose Smoke et Production Runtime Smoke réussis.
+
+Cette preuve confirme la non-régression automatisée des parcours couverts. Elle ne clôt pas Phase 1 : le benchmark latence/mémoire représentatif, la sémantique des relations métier, le référentiel organisationnel des responsables et la matrice formelle des transitions restent ouverts.

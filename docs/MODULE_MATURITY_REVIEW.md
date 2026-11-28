@@ -986,7 +986,7 @@ La tranche technique du cycle de vie des risques couvre désormais :
 
 **Validation CI sur HEAD `716b083e581b1473970860e162b0fec702f8d1fb` :** push et PR **5/5 jobs verts chacun** ; backend 617 passed / 66 skipped ; PostgreSQL 65 passed ; Playwright 27/27 sur Chromium, Firefox et WebKit ; Compose Smoke et Production Runtime Smoke réussis.
 
-**Maturité : Partiel, pas complet.** Le panneau UI ne présente pas encore l'historique des statuts ni le formulaire de transition. L'acceptation formelle, l'autorité de validation, la publication de méthodologie et les paramètres CTF restent hors activation faute de règles organisationnelles approuvées. Les KPI/rapports doivent encore être raccordés aux évaluations versionnées.
+**Maturité : Partiel, pas complet.** Le panneau UI présente désormais l'historique des statuts et le formulaire de transition motivée. Les demandes d'acceptation résiduelle sont également consultables et soumissibles au statut `proposed` uniquement. L'acceptation formelle, l'autorité de validation, la publication de méthodologie et les paramètres CTF restent hors activation faute de règles organisationnelles approuvées. Les KPI/rapports doivent encore être raccordés aux évaluations versionnées.
 
 
 ### Mise à jour UI — historique et transitions de statut (commit 44849d42)
@@ -997,7 +997,7 @@ La tranche technique du cycle de vie des risques couvre désormais :
 - Tests unitaires frontend : 8/8 ; Playwright : 27/27 sur Chromium, Firefox et WebKit.
 - CI push `46185375709` et PR `46185382621` : **5/5 jobs réussis chacun** ; Backend 617 passed / 66 skipped ; PostgreSQL 65 passed ; Compose et Production Runtime Smoke réussis.
 
-Le module Risques reste **Partiel** : les acceptations formelles et règles d'approbation CTF ne sont pas définies, et les tests de concurrence/rollback et la matrice RBAC complète restent à terminer. L'UI n'expose aucun mécanisme d'acceptation.
+Le module Risques reste **Partiel** : l'UI expose uniquement la soumission et la consultation de demandes d'acceptation en attente, jamais une approbation. Les règles d'approbation CTF ne sont pas définies. Les tests de concurrence/rollback sur les routes de transition et d'acceptation, la matrice RBAC HTTP exhaustive et le raccordement KPI restent à terminer.
 
 
 ### Renforcement des tests API du cycle de vie — commit 0e6eb32c
@@ -1028,3 +1028,14 @@ Les tests couvrent désormais la matrice de permissions assets (lecture/créatio
 CI sur le HEAD de code `95158d2d` : push `46186935681` et PR `46186939051`, 5/5 jobs verts chacun ; Backend 627 passed / 66 skipped ; PostgreSQL 65 passed ; Node 9/9 ; Playwright 27/27 sur trois moteurs.
 
 Le module reste partiel sur les règles de transitions métier non définies, le benchmark de latence/mémoire sur volume représentatif, la sémantique des relations et le référentiel organisationnel des propriétaires/responsables. Aucun SLA ni référentiel CTF n'est inventé.
+
+
+### Renforcement des transitions et preuve CI — HEAD 82116e4 (28 novembre 2026)
+
+- Motif de transition non blanc obligatoire, y compris au niveau du schéma API.
+- Verrou de ligne `SELECT FOR UPDATE` vérifié par test ; le statut legacy `Accepté` est exclu des transitions génériques.
+- Test de restitution de l'historique et contrôle de la permission admin-only pour la transition.
+- UI : état local sans mutation de la prop `risk`, libellés français pour les origines d'événement et assertion E2E sur les choix de statut après transition.
+- CI Push `46190137636` et PR `46190142056` : **5/5 jobs réussis chacun** ; Backend **631 passed / 66 skipped** ; PostgreSQL **65 passed** ; Playwright **27/27** sur Chromium, Firefox et WebKit ; build, Compose Smoke et Production Runtime Smoke réussis.
+
+**Limites :** pas de procédure d'approbation formelle, pas de réexamen du statut legacy Accepté par l'API générique, pas de matrice de transitions CTF ni de benchmark de contention. La maturité reste **Partielle**.
