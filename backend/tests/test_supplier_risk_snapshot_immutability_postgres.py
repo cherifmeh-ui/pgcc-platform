@@ -1,4 +1,4 @@
-"""PostgreSQL enforcement for immutable TPRM snapshots and access-review records."""
+"""PostgreSQL enforcement for immutable TPRM snapshots, access reviews and submitted assessments."""
 from __future__ import annotations
 
 import os
@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.models.asset import Asset
 from app.models.supplier import (
     Supplier, SupplierAccessRequest, SupplierAccessReview, SupplierAssetLink,
-    SupplierRiskSnapshot,
+    SupplierRiskSnapshot, SupplierAssessment,
 )
 from app.models.user import User
 
@@ -194,6 +194,133 @@ async def test_supplier_access_reviews_reject_update_and_delete():
                     )
                     assert persisted is not None
                     assert persisted.comment == "Revue périodique conforme"
+            finally:
+                await outer.rollback()
+    finally:
+        await engine.dispose()
+
+
+
+@pytest.mark.asyncio
+async def test_supplier_assessment_content_freezes_after_submission_but_allows_validation():
+    engine = create_async_engine(DATABASE_URL, pool_size=2, max_overflow=0)
+    try:
+        async with engine.connect() as connection:
+            outer = await connection.begin()
+            sessions = async_sessionmaker(
+                bind=connection,
+                expire_on_commit=False,
+                join_transaction_mode="create_savepoint",
+            )
+            marker = uuid4()
+            evaluator_id, validator_id = uuid4(), uuid4()
+            evaluator = User(
+                id=evaluator_id,
+                email=f"supplier-assessment-evaluator-{marker.hex}@example.invalid",
+                full_name="Supplier assessment evaluator",
+                role="admin",
+                password_hash="not-used",
+                is_active=True,
+            )
+            validator = User(
+                id=validator_id,
+                email=f"supplier-assessment-validator-{marker.hex}@example.invalid",
+                full_name="Supplier assessment validator",
+                role="admin",
+                password_hash="not-used",
+                is_active=True,
+            )
+            supplier = Supplier(
+                code=f"SA-{marker.hex[:12]}",
+                legal_name=f"Supplier assessment test {marker.hex[:8]}",
+                status="Approuvé",
+                criticality="Moyenne",
+                dependency_level="Moyenne",
+            )
+            today = date.today()
+            now = datetime.now(timezone.utc)
+            try:
+                async with sessions() as session:
+                    session.add_all([evaluator, validator, supplier])
+                    await session.flush()
+                    assessment = SupplierAssessment(
+                        supplier_id=supplier.id,
+                        assessment_type="Initiale",
+                        scope="Périmètre de test",
+                        questionnaire_version="CTF-TPRM-1.0",
+                        questionnaire_snapshot=[{
+                            "id": "access", "label": "Gestion des accès",
+                            "weight": 1, "max_score": 5, "required": True,
+                        }],
+                        answers=[{"question_id": "access", "score": 3}],
+                        status="À valider",
+                        score=60,
+                        risk_level="Moyen",
+                        assessed_by_id=evaluator_id,
+                        submitted_at=now,
+                        next_review_at=today + timedelta(days=30),
+                    )
+                    session.add(assessment)
+                    await session.flush()
+                    assessment_id = assessment.id
+
+                    with pytest.raises(DBAPIError):
+                        async with session.begin_nested():
+                            await session.execute(
+                                update(SupplierAssessment)
+                                .where(SupplierAssessment.id == assessment_id)
+                                .values(answers=[{"question_id": "access", "score": 5}])
+                            )
+
+                    with pytest.raises(DBAPIError):
+                        async with session.begin_nested():
+                            await session.execute(
+                                delete(SupplierAssessment).where(
+                                    SupplierAssessment.id == assessment_id
+                                )
+                            )
+
+                    # The legitimate maker-checker validation transition remains allowed.
+                    await session.execute(
+                        update(SupplierAssessment)
+                        .where(SupplierAssessment.id == assessment_id)
+                        .values(
+                            status="Validée",
+                            decision="Approuvé",
+                            validated_by_id=validator_id,
+                            validated_at=now,
+                            next_review_at=today + timedelta(days=60),
+                        )
+                    )
+
+                    with pytest.raises(DBAPIError):
+                        async with session.begin_nested():
+                            await session.execute(
+                                update(SupplierAssessment)
+                                .where(SupplierAssessment.id == assessment_id)
+                                .values(decision="Refusé")
+                            )
+
+                    with pytest.raises(DBAPIError):
+                        async with session.begin_nested():
+                            await session.execute(
+                                delete(SupplierAssessment).where(
+                                    SupplierAssessment.id == assessment_id
+                                )
+                            )
+
+                    persisted = (
+                        await session.execute(
+                            select(
+                                SupplierAssessment.status,
+                                SupplierAssessment.answers,
+                                SupplierAssessment.decision,
+                            ).where(SupplierAssessment.id == assessment_id)
+                        )
+                    ).one()
+                    assert persisted.status == "Validée"
+                    assert persisted.answers == [{"question_id": "access", "score": 3}]
+                    assert persisted.decision == "Approuvé"
             finally:
                 await outer.rollback()
     finally:
