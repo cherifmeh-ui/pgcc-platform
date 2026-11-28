@@ -410,17 +410,21 @@ async def transition_risk_status(
         actor_id=current_user.id,
         source_kind="transition_api",
     ))
-    await db.flush()
-    await enqueue_audit_event(
-        db,
-        user_email=current_user.email,
-        action="TRANSITION",
-        resource="risks",
-        resource_id=risk.ref,
-        details=f"Transition du risque: {previous_status} → {risk.status}",
-        request=request,
-    )
-    await db.commit()
+    try:
+        await db.flush()
+        await enqueue_audit_event(
+            db,
+            user_email=current_user.email,
+            action="TRANSITION",
+            resource="risks",
+            resource_id=risk.ref,
+            details=f"Transition du risque: {previous_status} → {risk.status}",
+            request=request,
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
     await db.refresh(risk)
     return RiskResponse(
         id=risk.id, ref=risk.ref, title=risk.title, description=risk.description,

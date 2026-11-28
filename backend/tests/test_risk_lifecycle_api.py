@@ -450,3 +450,32 @@ def test_transition_schema_rejects_whitespace_only_reason():
 
     with pytest.raises(ValidationError):
         RiskStatusTransitionCreate(target_status="Ouvert", reason="   ")
+
+
+
+@pytest.mark.asyncio
+async def test_status_transition_rolls_back_when_audit_enqueue_fails(monkeypatch):
+    from app.api.v1.endpoints import risks
+
+    db = AsyncMock()
+    db.add = MagicMock()
+    risk = risk_fixture(treatment_plan="Plan documenté")
+    result = MagicMock()
+    result.scalar_one_or_none.return_value = risk
+    db.execute.return_value = result
+    audit = AsyncMock(side_effect=RuntimeError("audit outbox unavailable"))
+    monkeypatch.setattr(risks, "enqueue_audit_event", audit)
+
+    with pytest.raises(RuntimeError, match="audit outbox unavailable"):
+        await transition_risk_status(
+            risk.id,
+            RiskStatusTransitionCreate(
+                target_status="En traitement", reason="Mesures démarrées",
+            ),
+            MagicMock(), db, MagicMock(id=uuid4(), email="rssi@example.invalid"),
+        )
+
+    db.flush.assert_awaited_once()
+    audit.assert_awaited_once()
+    db.rollback.assert_awaited_once()
+    db.commit.assert_not_awaited()
