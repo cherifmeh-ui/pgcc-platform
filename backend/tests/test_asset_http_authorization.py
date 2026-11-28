@@ -675,3 +675,24 @@ def test_viewer_cannot_read_asset_inventory_or_relationship_details_over_http(pa
     db.execute.assert_not_awaited()
     db.commit.assert_not_awaited()
     db.flush.assert_not_awaited()
+
+
+@pytest.mark.parametrize("role", ["executive", "auditor", "viewer"])
+def test_non_admin_roles_cannot_propose_residual_risk_acceptance_over_http(role):
+    db = AsyncMock()
+    risk_id = "00000000-0000-0000-0000-000000000061"
+    payload = {
+        "residual_assessment_id": "00000000-0000-0000-0000-000000000062",
+        "justification": "Demande motivée d'acceptation du risque résiduel",
+    }
+
+    with _client_for_role(role, db) as client:
+        response = client.post(
+            f"/api/v1/risks/{risk_id}/acceptances",
+            json=payload,
+        )
+
+    assert response.status_code == 403
+    db.execute.assert_not_awaited()
+    db.flush.assert_not_awaited()
+    db.commit.assert_not_awaited()
