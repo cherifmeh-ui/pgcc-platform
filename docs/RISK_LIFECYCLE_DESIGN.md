@@ -266,3 +266,32 @@ La couverture API ciblée complète maintenant la tranche 0034 :
 **Validation CI du HEAD `0e6eb32c574dff7be710ad6b8b1e7e41b1b88716` :** push `46185726956` et PR `46185732018`, **5/5 jobs réussis chacun** ; Backend **620 passed / 66 skipped** ; PostgreSQL **65 passed** ; tests Node **8/8** ; Playwright **27/27** ; build, Compose Smoke et Production Runtime Smoke réussis.
 
 Les tests unitaires API vérifient le comportement des fonctions de route et l'audit simulé ; la persistance réelle des contraintes append-only est vérifiée séparément dans PostgreSQL. Les scénarios de concurrence/rollback spécifiques à la route et la matrice RBAC complète restent à ajouter.
+
+
+## 14. Demande d'acceptation du risque résiduel — migration 0035 (28 novembre 2026)
+
+Une étape de proposition est maintenant implémentée sans simuler une décision d'autorité :
+
+- table `risk_acceptances` avec FK restrictives vers le risque, l'évaluation résiduelle et le proposant ;
+- statut de base et contrainte PostgreSQL limités à `proposed` ; aucun statut `approved`, `rejected` ou `revoked` n'est accepté par cette tranche ;
+- trigger PostgreSQL append-only ; les demandes ne peuvent pas être modifiées ou supprimées ;
+- `POST /risks/{id}/acceptances` crée une demande uniquement si l'évaluation fournie est de type `residual` et appartient au même risque ;
+- `GET /risks/{id}/acceptances` consulte les demandes ;
+- permission distincte `risks:propose_acceptance`, réservée à l'admin dans la matrice actuelle ;
+- justification obligatoire, auteur, horodatage et référence facultative ; audit outbox dans la même transaction ;
+- UI : sélection d'une évaluation résiduelle, justification et affichage « proposée / en attente » ; aucun champ d'approbateur, aucune date d'effet et aucun endpoint de validation.
+
+Cette entité est une **demande de décision**, pas une acceptation formelle. Le droit `risks:accept` existant n'est pas utilisé par cette tranche. L'autorité, les délégations, la séparation des tâches, les seuils, les dates de validité et le processus d'approbation restent à définir par la CTF avant d'implémenter une approbation.
+
+### Validation CI sur HEAD `a59d85d5b1fb6ff7f10b8d19e30c0c6e28dda305`
+
+- Push workflow `46186607341` : **5/5 jobs réussis**.
+- Pull Request workflow `46186611564` : **5/5 jobs réussis**.
+- Backend : **624 passed / 66 skipped / 1 warning**.
+- PostgreSQL Integration : **65 passed / 1 warning**, y compris l'immutabilité des demandes d'acceptation.
+- Tests frontend Node : **9/9 réussis**.
+- Playwright : **27/27 réussis** sur Chromium, Firefox et WebKit ; build frontend, Compose Smoke et Production Runtime Smoke réussis.
+
+### Limites
+
+Aucune demande n'est automatiquement approuvée et le statut courant du risque n'est pas modifié par la création d'une demande. Les tests de concurrence/rollback de l'API d'acceptation, la matrice RBAC HTTP exhaustive et le workflow d'approbation formelle restent à réaliser après définition de la gouvernance CTF.

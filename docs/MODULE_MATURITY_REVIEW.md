@@ -16,7 +16,7 @@
 | Domaine | Éléments repérés | Statut initial | Revue nécessaire |
 |---|---|---|---|
 | Authentification / RBAC | endpoints auth/me, core security, RBAC, store auth, tests CI | Présent, à sécuriser | sessions, rotation/revocation, MFA, permissions par endpoint, scénarios négatifs |
-| Risques | Risk, méthodologies/évaluations versionnées, propositions de traitement, événements de statut append-only, API et UI d'historique/transitions, PostgreSQL et Playwright | Partiel, tranches 0032–0034 validées CI | Acceptation formelle, activation méthodologie selon gouvernance, tests de concurrence/rollback et matrice RBAC exhaustive, workflow complet, rapports/KPI |
+| Risques | Risk, méthodologies/évaluations versionnées, propositions de traitement et d'acceptation résiduelle, événements de statut append-only, API/UI d'historique et transitions, PostgreSQL et Playwright | Partiel, tranches 0032–0035 validées CI | Approbation/acceptation formelle, activation méthodologie selon gouvernance, tests de concurrence/rollback et matrice RBAC exhaustive, workflow complet, rapports/KPI |
 | Actions | endpoint actions, ActionItem, verification, workflow/lifecycle services, panel UI | Présent, maturité inconnue | états, transitions, ownership, échéances, preuves, vérification, tests |
 | Cartographie / actifs | endpoint assets, Asset, Applications, AssetsView, docs d'implémentation/revue | MVP, à valider | import, pagination, filtres, export, graph, dépendances, impact, intégrité et RBAC |
 | Applications | endpoint apps, modèle Application, AppsView | Présent | relation avec Asset, source de vérité, lifecycle, imports |
@@ -1003,3 +1003,12 @@ Le module Risques reste **Partiel** : les acceptations formelles et règles d'ap
 ### Renforcement des tests API du cycle de vie — commit 0e6eb32c
 
 La couverture API vérifie maintenant les transitions motivées, le refus du statut identique, l'exigence de plan pour `En traitement`, la provenance de la route legacy et l'audit outbox. CI push `46185726956` et PR `46185732018` : 5/5 jobs verts ; Backend 620 passed / 66 skipped ; PostgreSQL 65 passed ; Playwright 27/27. Les tests de concurrence/rollback et la matrice RBAC exhaustive restent ouverts.
+
+
+### Demande d'acceptation résiduelle — migration 0035
+
+Le module propose maintenant une demande d'acceptation liée obligatoirement à une évaluation résiduelle du même risque. La demande est append-only, auditée et réservée à `risks:propose_acceptance` (admin). L'API et l'UI ne peuvent enregistrer que le statut `proposed` ; aucun approbateur, délai ou statut approuvé n'est inventé.
+
+CI du HEAD `a59d85d5b1fb6ff7f10b8d19e30c0c6e28dda305` : push `46186607341` et PR `46186611564`, **5/5 jobs réussis chacun** ; Backend 624 passed / 66 skipped ; PostgreSQL 65 passed ; Node 9/9 ; Playwright 27/27 ; Compose et Production Runtime Smoke réussis.
+
+**Maturité : Partiel.** L'acceptation formelle et son workflow d'approbation restent non implémentés jusqu'à la définition des délégations et règles CTF. Les tests de concurrence/rollback et la matrice RBAC HTTP exhaustive restent à compléter.
