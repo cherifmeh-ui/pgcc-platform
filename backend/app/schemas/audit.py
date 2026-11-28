@@ -78,6 +78,7 @@ class AuditScopeItemCreate(BaseModel):
     target_reference: str | None = Field(default=None, max_length=255)
     description: str = Field(min_length=3, max_length=10000)
     justification: str | None = Field(default=None, max_length=5000)
+    supersedes_scope_item_id: UUID | None = None
     is_included: bool = True
 
     @model_validator(mode="after")
@@ -96,6 +97,7 @@ class AuditScopeItemResponse(BaseModel):
     target_reference: str | None
     description: str
     justification: str | None
+    supersedes_scope_item_id: UUID | None
     is_included: bool
     created_by_id: UUID
     created_at: datetime
