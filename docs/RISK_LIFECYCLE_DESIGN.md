@@ -251,3 +251,18 @@ Le test Playwright du panneau vérifie maintenant la création d'une proposition
 - Build Vite, Compose Smoke et Production Runtime Smoke réussis.
 
 **Limites :** l'interface expose les statuts et leur historique, mais ne crée pas d'acceptation formelle. Les règles CTF de délégation, approbation, séparation des tâches et revue restent à définir. La matrice RBAC exhaustive et les tests de concurrence/rollback spécifiques à la route de transition restent à compléter.
+
+
+## 13. Tests API des transitions — commit 0e6eb32c (28 novembre 2026)
+
+La couverture API ciblée complète maintenant la tranche 0034 :
+
+- test de transition motivée : statut courant, nouvel état, motif, acteur, provenance, audit outbox et commit atomique ;
+- refus d'une transition vers le statut déjà courant (HTTP 409) ;
+- refus de `En traitement` sans plan documenté (HTTP 422) ;
+- test de compatibilité de `PUT /risks/{id}` : le changement de statut legacy crée un événement `legacy_api` et conserve le motif transmis ;
+- contrat de schéma interdisant `Accepté` dans les transitions dédiées.
+
+**Validation CI du HEAD `0e6eb32c574dff7be710ad6b8b1e7e41b1b88716` :** push `46185726956` et PR `46185732018`, **5/5 jobs réussis chacun** ; Backend **620 passed / 66 skipped** ; PostgreSQL **65 passed** ; tests Node **8/8** ; Playwright **27/27** ; build, Compose Smoke et Production Runtime Smoke réussis.
+
+Les tests unitaires API vérifient le comportement des fonctions de route et l'audit simulé ; la persistance réelle des contraintes append-only est vérifiée séparément dans PostgreSQL. Les scénarios de concurrence/rollback spécifiques à la route et la matrice RBAC complète restent à ajouter.

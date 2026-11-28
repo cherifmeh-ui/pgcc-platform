@@ -998,3 +998,8 @@ La tranche technique du cycle de vie des risques couvre désormais :
 - CI push `46185375709` et PR `46185382621` : **5/5 jobs réussis chacun** ; Backend 617 passed / 66 skipped ; PostgreSQL 65 passed ; Compose et Production Runtime Smoke réussis.
 
 Le module Risques reste **Partiel** : les acceptations formelles et règles d'approbation CTF ne sont pas définies, et les tests de concurrence/rollback et la matrice RBAC complète restent à terminer. L'UI n'expose aucun mécanisme d'acceptation.
+
+
+### Renforcement des tests API du cycle de vie — commit 0e6eb32c
+
+La couverture API vérifie maintenant les transitions motivées, le refus du statut identique, l'exigence de plan pour `En traitement`, la provenance de la route legacy et l'audit outbox. CI push `46185726956` et PR `46185732018` : 5/5 jobs verts ; Backend 620 passed / 66 skipped ; PostgreSQL 65 passed ; Playwright 27/27. Les tests de concurrence/rollback et la matrice RBAC exhaustive restent ouverts.
