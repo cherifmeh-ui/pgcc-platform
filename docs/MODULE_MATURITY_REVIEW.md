@@ -1089,3 +1089,10 @@ Le PATCH contrat verrouille désormais la ligne en base (`SELECT FOR UPDATE`) po
 CI HEAD `2772405e5956b3cdc20fe65a322172e31104874b` : Push `46193445354` et PR `46193449117`, **5/5 jobs réussis chacun** ; Backend **635 passed / 69 skipped** ; PostgreSQL **68 passed** ; Playwright **27/27** ; Compose et Production Runtime Smoke réussis.
 
 L'historique append-only des avenants/versions contractuelles reste ouvert (issue #9).
+
+
+### TPRM — historique immuable des contrats (migration 0039)
+
+Le registre contractuel dispose maintenant d'une table de versions append-only. Une baseline est créée pour chaque contrat existant sans inventer d'auteur ; chaque création et modification API ajoute un snapshot complet, horodaté et numéroté dans la transaction métier/audit. Le PATCH est sérialisé par verrou de ligne et un endpoint permet de consulter les 100 dernières versions. La migration `0039_supplier_contract_versions` est additive ; la protection trigger est reproduite en développement.
+
+**Maturité : Partiel.** Le backend et les invariants DB sont implémentés ; l'interface web de consultation des versions, la validation organisationnelle des avenants, les alertes d'échéance et les KPI/reporting restent ouverts. Un snapshot n'est ni une signature électronique ni une validation juridique.
