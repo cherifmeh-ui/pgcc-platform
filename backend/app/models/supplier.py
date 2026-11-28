@@ -277,7 +277,6 @@ class SupplierContractVersion(Base):
         CheckConstraint("version_number >= 1", name="ck_supplier_contract_versions_number"),
         CheckConstraint("change_type IN ('Création', 'Modification')", name="ck_supplier_contract_versions_type"),
         CheckConstraint("source_kind IN ('create_api', 'patch_api', 'legacy_patch', 'migration_baseline')", name="ck_supplier_contract_versions_source"),
-        Index("ix_supplier_contract_versions_contract_version", "contract_id", "version_number"),
     )
 
     id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
