@@ -1753,3 +1753,16 @@ Le job Backend du workflow `46181835895` a réussi : **613 passed / 66 skipped /
 - Compose Smoke et Production Runtime Smoke réussis.
 
 Les avertissements observés sont des avertissements de dépréciation (Starlette/AnyIO et actions GitHub), sans échec de test. Ces résultats établissent la validation automatisée sur GitHub Actions, pas la recette réseau ou poste CTF.
+
+
+### Validation UI du cycle de vie risques — 28 novembre 2026
+
+- Commit : `a74645508baf0c428a38274053df9f8b24e9212f`.
+- Push workflow `46182682540` : **5/5 jobs réussis**.
+- Pull Request workflow `46182686915` : **5/5 jobs réussis**.
+- Backend : 613 passed / 66 skipped / 1 warning.
+- PostgreSQL Integration : 65 passed / 1 warning.
+- Frontend Playwright : **27/27 tests réussis** sur Chromium, Firefox et WebKit, incluant le panneau GRC risques.
+- Build frontend, Compose Smoke et Production Runtime Smoke réussis.
+
+Le nouveau test navigateur vérifie qu'une méthodologie est créée en brouillon, que le client ne peut pas imposer son statut et qu'aucune évaluation ne peut être créée tant qu'aucune méthodologie n'est active.

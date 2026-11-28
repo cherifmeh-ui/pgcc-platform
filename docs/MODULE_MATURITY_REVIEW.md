@@ -965,3 +965,10 @@ Le modèle risques dispose désormais d'une première tranche GRC vérifiable su
 - migration additive sans conversion automatique des données historiques.
 
 **Maturité : Partiel.** Les endpoints et la persistance de la première tranche sont présents. La CI du HEAD `acc45ebf9e618bb77e8f7c8f58dd360cc92490f1` passe sur push et pull_request (5/5 jobs chacun), avec 65 tests PostgreSQL réussis incluant l'immutabilité et l'unicité du successeur. Les décisions de traitement, acceptations formelles, historique de statuts, intégration UI et reporting ne sont pas encore développés. Aucune méthodologie n'est activée par défaut : le processus d'approbation CTF reste à définir.
+
+
+### Intégration du panneau GRC dans le registre risques — 28 novembre 2026
+
+Le panneau `RiskLifecyclePanel.vue` est intégré à `RisksView.vue`. Les utilisateurs autorisés consultent les méthodes et les évaluations ; l'admin peut enregistrer des méthodes en brouillon. Le formulaire d'évaluation n'apparaît que si une méthode active est disponible et si le rôle dispose de `risks:assess`. Aucun endpoint ou contrôle UI n'active une méthodologie, car l'approbation CTF n'est pas définie.
+
+**Maturité : Partiel.** La tranche méthodologie/évaluation possède maintenant API, persistance, RBAC, audit, interface et tests navigateur. Les décisions de traitement, acceptations formelles, historique des transitions, reporting et revue d'intégration globale restent à développer.

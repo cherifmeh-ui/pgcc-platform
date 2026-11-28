@@ -179,3 +179,22 @@ La première tranche applicative est maintenant ajoutée :
 - tests API, contrat de schéma et intégration PostgreSQL prévus dans les workflows.
 
 **Toujours non implémentés :** décisions de traitement, acceptations formelles, événements de statut, UI/historique visuel et rapports. Les décisions d'autorité d'approbation, seuils et stratégies CTF restent des prérequis de gouvernance ; aucun contournement technique n'est ajouté.
+
+
+## 10. Intégration UI — panneau de cycle de vie (28 novembre 2026)
+
+Le registre `RisksView.vue` expose maintenant un panneau dédié `RiskLifecyclePanel.vue` :
+- consultation des méthodologies et de leur statut ;
+- création d'une méthodologie en brouillon pour les utilisateurs autorisés ;
+- consultation chronologique des évaluations inhérentes/résiduelles ;
+- formulaire de nouvelle évaluation affiché uniquement lorsqu'une méthode active existe et que l'utilisateur possède `risks:assess` ;
+- aperçu du produit impact × vraisemblance, sans envoyer de score client ;
+- sélection facultative d'une évaluation précédente à remplacer et traçabilité d'une référence de preuve.
+
+En l'absence de méthodologie active, l'interface explique explicitement que la création d'évaluations est désactivée. Elle ne permet ni activation, ni acceptation, ni changement de statut par contournement de la gouvernance.
+
+Validation UI :
+- tests unitaires des constructeurs de payload : le statut de publication et le score ne sont jamais fournis par le navigateur ;
+- Playwright `risk-lifecycle-panel.spec.js` : création d'une méthode en brouillon, absence d'activation implicite et absence de formulaire d'évaluation sans méthode active ;
+- workflow push `46182682540` et workflow PR `46182686915` : **5/5 jobs réussis chacun** ;
+- Playwright global : **27/27 tests réussis** sur Chromium, Firefox et WebKit.
