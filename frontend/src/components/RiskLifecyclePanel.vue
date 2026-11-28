@@ -23,7 +23,7 @@
                   <small>{{ formatDate(event.occurred_at) }}</small>
                 </div>
                 <p v-if="event.reason">{{ event.reason }}</p>
-                <small>Origine : {{ event.source_kind }} · Acteur : {{ event.actor_id }}</small>
+                <small>Origine : {{ statusSourceLabel(event.source_kind) }} · Acteur : {{ event.actor_id }}</small>
               </article>
             </div>
             <p v-else-if="!loading" class="lifecycle-muted">Aucun changement de statut historisé.</p>
@@ -292,7 +292,8 @@ const methodForm = reactive({ code: '', version: '1.0', name: '', description: '
 const statusForm = reactive({ target_status: 'En traitement', reason: '' });
 const acceptanceForm = reactive({ residual_assessment_id: '', justification: '', source_reference: '' });
 const residualAssessments = computed(() => assessments.value.filter(item => item.assessment_kind === 'residual'));
-const statusTargets = computed(() => ['Ouvert', 'En traitement', 'Traité'].filter(value => value !== props.risk?.status));
+const currentStatus = ref('');
+const statusTargets = computed(() => ['Ouvert', 'En traitement', 'Traité'].filter(value => value !== currentStatus.value));
 const treatmentForm = reactive({
   strategy_code: '',
   strategy_label: '',
@@ -318,7 +319,8 @@ const replaceableAssessments = computed(() =>
 
 watch(() => [props.isOpen, props.risk?.id], ([open, riskId]) => {
   if (open && riskId) {
-    statusForm.target_status = ['Ouvert', 'En traitement', 'Traité'].find(value => value !== props.risk?.status) || 'Ouvert';
+    currentStatus.value = props.risk.status || 'Ouvert';
+    statusForm.target_status = ['Ouvert', 'En traitement', 'Traité'].find(value => value !== currentStatus.value) || 'Ouvert';
     statusForm.reason = '';
     loadData();
   }
@@ -350,6 +352,12 @@ async function loadData() {
   } finally {
     loading.value = false;
   }
+}
+
+function statusSourceLabel(source) {
+  if (source === 'transition_api') return 'workflow de transition';
+  if (source === 'legacy_api') return 'ancienne API (compatibilité)';
+  return 'source non précisée';
 }
 
 function methodologyLabel(id) {
@@ -388,7 +396,7 @@ async function createStatusTransition() {
       '/risks/' + props.risk.id + '/transitions',
       buildStatusTransitionPayload(statusForm),
     );
-    if (props.risk) props.risk.status = data.status;
+    currentStatus.value = data.status;
     statusForm.reason = '';
     emit('status-updated', data);
     await loadData();

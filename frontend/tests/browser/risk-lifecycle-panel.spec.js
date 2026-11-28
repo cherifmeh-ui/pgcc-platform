@@ -209,6 +209,8 @@ test('risk lifecycle panel records draft methodologies without inventing approva
   await panel.getByLabel('Motif obligatoire').fill('Plan documenté mis en œuvre');
   await panel.getByRole('button', { name: 'Enregistrer la transition' }).click();
   await expect(panel.getByText('Ouvert → En traitement')).toBeVisible();
+  await expect(panel.getByText(/Origine : workflow de transition/)).toBeVisible();
+  await expect(panel.getByLabel('Nouveau statut').locator('option[value="En traitement"]')).toHaveCount(0);
   expect(transitionPayload).toEqual({ target_status: 'En traitement', reason: 'Plan documenté mis en œuvre' });
   expect(transitionPayload.target_status).not.toBe('Accepté');
 
