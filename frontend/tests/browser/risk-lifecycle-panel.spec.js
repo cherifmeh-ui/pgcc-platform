@@ -116,7 +116,7 @@ test('risk lifecycle panel records draft methodologies without inventing approva
 
   const panel = page.getByRole('dialog');
   await expect(panel.getByText('Aucune méthodologie enregistrée.')).toBeVisible();
-  await panel.getByLabel('Code').fill('CTF-E2E');
+  await panel.getByLabel('Code', { exact: true }).fill('CTF-E2E');
   await panel.getByLabel('Version').fill('1.0');
   await panel.getByLabel('Nom').fill('Méthodologie E2E');
   await panel.getByRole('button', { name: 'Enregistrer le brouillon' }).click();
