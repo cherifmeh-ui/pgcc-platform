@@ -104,8 +104,10 @@ async def test_postgres_enforces_assessment_immutability_and_single_supersession
         )
         db.add(action)
         await db.flush()
+        risk_id = risk.id
+        user_id = user.id
         proposal = RiskTreatmentDecision(
-            risk_id=risk.id,
+            risk_id=risk_id,
             strategy_code="MITIGATE",
             strategy_label="Mitigation",
             rationale="Integration proposal",
@@ -114,9 +116,11 @@ async def test_postgres_enforces_assessment_immutability_and_single_supersession
         )
         db.add(proposal)
         await db.flush()
+        proposal_id = proposal.id
+        action_id = action.id
         link = RiskTreatmentActionLink(
-            decision_id=proposal.id,
-            action_item_id=action.id,
+            decision_id=proposal_id,
+            action_item_id=action_id,
         )
         db.add(link)
         await db.flush()
@@ -136,7 +140,7 @@ async def test_postgres_enforces_assessment_immutability_and_single_supersession
         with pytest.raises(DBAPIError):
             async with db.begin_nested():
                 db.add(RiskTreatmentActionLink(
-                    decision_id=proposal.id,
+                    decision_id=proposal_id,
                     action_item_id=foreign_action.id,
                 ))
                 await db.flush()
