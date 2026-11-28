@@ -122,7 +122,7 @@ test('audit workspace creates a program, an engagement and an immutable scope en
   await engagementPanel.getByRole('button', { name: /Revue du périmètre SI/ }).click();
   const scopePanel = page.locator('.scope-panel');
   await expect(scopePanel.getByRole('heading', { name: /Périmètre/ })).toBeVisible();
-  await scopePanel.getByLabel('Type d’objet').fill('application');
+  await scopePanel.getByLabel("Type d'objet").fill('application');
   await scopePanel.getByLabel('Référence (facultative)').fill('APP-ERP');
   await scopePanel.getByLabel('Description').fill('Application ERP');
   await scopePanel.getByLabel('Justification').fill('Application incluse dans le périmètre');
