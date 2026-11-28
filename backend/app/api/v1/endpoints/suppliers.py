@@ -1,11 +1,11 @@
 """Supplier register and professional contacts API (TPRM)."""
 from datetime import date, datetime, timezone
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -188,6 +188,17 @@ class SupplierContractUpdate(BaseModel):
     clause_data_location: bool | None = None
     clause_subcontracting: bool | None = None
     clause_data_return_destruction: bool | None = None
+    change_reason: str | None = Field(default=None, min_length=5, max_length=2000)
+
+    @field_validator("change_reason")
+    @classmethod
+    def normalize_change_reason(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if len(value) < 5:
+            raise ValueError("Le motif de modification doit contenir au moins 5 caractères")
+        return value
 
 
 class SupplierContractResponse(SupplierContractFields):
@@ -196,6 +207,19 @@ class SupplierContractResponse(SupplierContractFields):
     supplier_id: UUID
     created_at: datetime
     updated_at: datetime
+
+
+class SupplierContractVersionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    contract_id: UUID
+    version_number: int
+    change_type: Literal["Création", "Modification"]
+    snapshot: dict[str, Any]
+    change_reason: str | None
+    source_kind: str
+    changed_by_id: UUID | None
+    changed_at: datetime
 
 
 class SupplierContactCreate(BaseModel):
@@ -1574,6 +1598,59 @@ class SupplierAssessmentResponse(BaseModel):
     updated_at: datetime
 
 
+
+
+def _supplier_contract_snapshot(contract: SupplierContract) -> dict[str, Any]:
+    """Serialize the complete contract state without copying document binaries."""
+    fields = (
+        "reference", "title", "contract_type", "description", "start_date",
+        "end_date", "notice_period_days", "auto_renew", "status",
+        "internal_owner_id", "document_id", "clause_confidentiality",
+        "clause_incident_notification", "clause_audit_right",
+        "clause_business_continuity", "clause_reversibility",
+        "clause_data_location", "clause_subcontracting",
+        "clause_data_return_destruction",
+    )
+    snapshot: dict[str, Any] = {}
+    for field in fields:
+        value = getattr(contract, field)
+        if isinstance(value, (date, datetime)):
+            value = value.isoformat()
+        elif isinstance(value, UUID):
+            value = str(value)
+        snapshot[field] = value
+    return snapshot
+
+
+async def _append_supplier_contract_version(
+    db: AsyncSession,
+    contract: SupplierContract,
+    *,
+    actor_id: UUID | None,
+    change_type: Literal["Création", "Modification"],
+    change_reason: str | None,
+    source_kind: Literal["create_api", "patch_api", "legacy_patch"],
+    version_number: int | None = None,
+) -> SupplierContractVersion:
+    if version_number is None:
+        latest = await db.execute(
+            select(func.coalesce(func.max(SupplierContractVersion.version_number), 0))
+            .where(SupplierContractVersion.contract_id == contract.id)
+        )
+        version_number = int(latest.scalar_one()) + 1
+    version = SupplierContractVersion(
+        contract_id=contract.id,
+        version_number=version_number,
+        change_type=change_type,
+        snapshot=_supplier_contract_snapshot(contract),
+        change_reason=change_reason,
+        source_kind=source_kind,
+        changed_by_id=actor_id,
+    )
+    db.add(version)
+    await db.flush()
+    return version
+
 @router.get("/{supplier_id}/contracts", response_model=list[SupplierContractResponse])
 async def list_supplier_contracts(
     supplier_id: UUID,
@@ -1619,6 +1696,11 @@ async def create_supplier_contract(
     db.add(contract)
     try:
         await db.flush()
+        await _append_supplier_contract_version(
+            db, contract, actor_id=current_user.id,
+            change_type="Création", change_reason="Création initiale du contrat",
+            source_kind="create_api", version_number=1,
+        )
         await enqueue_audit_event(
             db, user_email=current_user.email, action="CREATE_CONTRACT",
             resource="supplier_contracts", resource_id=str(contract.id),
@@ -1657,6 +1739,9 @@ async def update_supplier_contract(
     if contract is None:
         raise HTTPException(status_code=404, detail="Contrat fournisseur introuvable")
     changes = data.model_dump(exclude_unset=True)
+    change_reason = changes.pop("change_reason", None)
+    if not changes:
+        raise HTTPException(status_code=422, detail="Aucune modification contractuelle à enregistrer")
     proposed_start = changes.get("start_date", contract.start_date)
     proposed_end = changes.get("end_date", contract.end_date)
     if proposed_end is not None and proposed_end < proposed_start:
@@ -1673,6 +1758,11 @@ async def update_supplier_contract(
         setattr(contract, field, value)
     try:
         await db.flush()
+        await _append_supplier_contract_version(
+            db, contract, actor_id=current_user.id,
+            change_type="Modification", change_reason=change_reason,
+            source_kind="patch_api" if change_reason else "legacy_patch",
+        )
         await enqueue_audit_event(
             db, user_email=current_user.email, action="UPDATE_CONTRACT",
             resource="supplier_contracts", resource_id=str(contract.id),
@@ -1690,6 +1780,33 @@ async def update_supplier_contract(
     return contract
 
 
+
+
+@router.get(
+    "/{supplier_id}/contracts/{contract_id}/versions",
+    response_model=list[SupplierContractVersionResponse],
+)
+async def list_supplier_contract_versions(
+    supplier_id: UUID,
+    contract_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("suppliers", "read_contracts"),
+):
+    contract = await db.execute(
+        select(SupplierContract.id).where(
+            SupplierContract.id == contract_id,
+            SupplierContract.supplier_id == supplier_id,
+        )
+    )
+    if contract.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="Contrat fournisseur introuvable")
+    result = await db.execute(
+        select(SupplierContractVersion)
+        .where(SupplierContractVersion.contract_id == contract_id)
+        .order_by(SupplierContractVersion.version_number.desc())
+        .limit(100)
+    )
+    return result.scalars().all()
 
 
 @router.get("/{supplier_id}/assessments", response_model=list[SupplierAssessmentResponse])
