@@ -138,6 +138,11 @@ test('supplier contract view exposes immutable version snapshots and provenance'
   await expect(page.getByText('Modification avec motif')).toBeVisible();
   await expect(page.getByText('Création via l’application')).toBeVisible();
   await page.getByText('Consulter').first().click();
-  await expect(page.locator('pre')).toContainText('clause_audit_right');
-  await expect(page.locator('pre')).toContainText('true');
+  // Two immutable snapshots are rendered in separate <pre> elements. Target
+  // the selected version by its distinctive title instead of using a strict
+  // locator that matches both snapshots in every browser engine.
+  const selectedSnapshot = page.locator('pre').filter({ hasText: 'Contrat de maintenance - avenant' });
+  await expect(selectedSnapshot).toHaveCount(1);
+  await expect(selectedSnapshot).toContainText('clause_audit_right');
+  await expect(selectedSnapshot).toContainText('true');
 });
