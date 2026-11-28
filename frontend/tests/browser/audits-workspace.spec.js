@@ -1,0 +1,139 @@
+import { test, expect } from '@playwright/test';
+
+test('audit workspace creates a program, an engagement and an immutable scope entry', async ({ page }) => {
+  const programId = 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0001';
+  const engagementId = 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0002';
+  let programs = [];
+  let engagements = [];
+  let scopeItems = [];
+  let programPayload = null;
+  let engagementPayload = null;
+  let scopePayload = null;
+
+  await page.route('**/api/v1/**', async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const method = request.method();
+    let body = {};
+
+    if (url.pathname === '/api/v1/auth/refresh' && method === 'POST') {
+      body = {
+        access_token: 'audit-workspace-e2e-access',
+        user: {
+          id: 'audit-e2e-admin',
+          email: 'audit-e2e@example.invalid',
+          full_name: 'Admin E2E',
+          role: 'admin',
+        },
+      };
+    } else if (url.pathname === '/api/v1/me/permissions' && method === 'GET') {
+      body = { permissions: { audits: ['read', 'create', 'manage_scope'], dashboard: ['read'] } };
+    } else if (url.pathname === '/api/v1/audits/programs' && method === 'GET') {
+      body = programs;
+    } else if (url.pathname === '/api/v1/audits/programs' && method === 'POST') {
+      programPayload = request.postDataJSON();
+      const created = {
+        id: programId,
+        ...programPayload,
+        status: 'draft',
+        created_by_id: 'audit-e2e-admin',
+        created_at: '2026-11-29T09:00:00Z',
+        updated_at: '2026-11-29T09:00:00Z',
+      };
+      programs = [created];
+      body = created;
+      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(body) });
+      return;
+    } else if (url.pathname === '/api/v1/audits/engagements' && method === 'GET') {
+      body = engagements;
+    } else if (url.pathname === '/api/v1/audits/engagements' && method === 'POST') {
+      engagementPayload = request.postDataJSON();
+      const created = {
+        id: engagementId,
+        ...engagementPayload,
+        status: 'draft',
+        created_by_id: 'audit-e2e-admin',
+        created_at: '2026-11-29T09:05:00Z',
+        updated_at: '2026-11-29T09:05:00Z',
+      };
+      engagements = [created];
+      body = created;
+      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(body) });
+      return;
+    } else if (url.pathname === `/api/v1/audits/engagements/${engagementId}/scope` && method === 'GET') {
+      body = scopeItems;
+    } else if (url.pathname === `/api/v1/audits/engagements/${engagementId}/scope` && method === 'POST') {
+      scopePayload = request.postDataJSON();
+      const created = {
+        id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0003',
+        engagement_id: engagementId,
+        ...scopePayload,
+        supersedes_scope_item_id: null,
+        created_by_id: 'audit-e2e-admin',
+        created_at: '2026-11-29T09:10:00Z',
+      };
+      scopeItems = [created];
+      body = created;
+      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(body) });
+      return;
+    } else {
+      await route.fulfill({
+        status: 404,
+        contentType: 'application/json',
+        body: JSON.stringify({ detail: 'Unexpected audit E2E API request' }),
+      });
+      return;
+    }
+
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  });
+
+  await page.goto('/audits');
+  await expect(page.getByRole('heading', { name: 'Audit & missions' })).toBeVisible();
+
+  const programPanel = page.locator('.panel').nth(0);
+  await programPanel.getByLabel('Code').fill('CTF-AUD-2026');
+  await programPanel.getByLabel('Intitulé').fill('Programme de contrôle 2026');
+  await programPanel.getByRole('button', { name: 'Créer le programme' }).click();
+  await expect(programPanel.getByText('CTF-AUD-2026')).toBeVisible();
+  expect(programPayload).toMatchObject({
+    code: 'CTF-AUD-2026',
+    title: 'Programme de contrôle 2026',
+    period_start: null,
+    period_end: null,
+  });
+
+  const engagementPanel = page.locator('.panel').nth(1);
+  await engagementPanel.getByLabel('Programme (facultatif)').selectOption(programId);
+  await engagementPanel.getByLabel('Référence').fill('CTF-AUD-M-001');
+  await engagementPanel.getByLabel('Intitulé').fill('Revue du périmètre SI');
+  await engagementPanel.getByLabel("Type d'audit").fill('Interne');
+  await engagementPanel.getByRole('button', { name: 'Créer la mission' }).click();
+  await expect(engagementPanel.getByText('CTF-AUD-M-001')).toBeVisible();
+  expect(engagementPayload).toMatchObject({
+    program_id: programId,
+    reference: 'CTF-AUD-M-001',
+    title: 'Revue du périmètre SI',
+    audit_type: 'Interne',
+    methodology: null,
+  });
+  expect(engagementPayload).not.toHaveProperty('status');
+
+  await engagementPanel.getByRole('button', { name: /Revue du périmètre SI/ }).click();
+  const scopePanel = page.locator('.scope-panel');
+  await expect(scopePanel.getByRole('heading', { name: /Périmètre/ })).toBeVisible();
+  await scopePanel.getByLabel('Type d’objet').fill('application');
+  await scopePanel.getByLabel('Référence (facultative)').fill('APP-ERP');
+  await scopePanel.getByLabel('Description').fill('Application ERP');
+  await scopePanel.getByLabel('Justification').fill('Application incluse dans le périmètre');
+  await scopePanel.getByRole('button', { name: 'Ajouter au périmètre' }).click();
+  await expect(scopePanel.getByText('Application ERP')).toBeVisible();
+  await expect(scopePanel.getByText('Inclus')).toBeVisible();
+  expect(scopePayload).toMatchObject({
+    item_type: 'application',
+    target_reference: 'APP-ERP',
+    description: 'Application ERP',
+    is_included: true,
+    supersedes_scope_item_id: null,
+  });
+});
