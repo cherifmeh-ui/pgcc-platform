@@ -98,3 +98,39 @@ La Phase 0 demeure ouverte jusqu'à la validation des tests, de l'isolation et d
 ## Parser isolé — première implémentation
 
 Le chemin d'upload appelle désormais un service de parsing distinct après ClamAV. Le service n'a qu'un réseau Docker interne, sans accès à PostgreSQL ni à Internet, fonctionne en non-root et sous limites CPU/RAM/PID, avec filesystem en lecture seule. Le backend valide la réponse et échoue fermé si le service est absent. L'intégration Compose doit encore confirmer ce nouveau chemin avant toute déclaration de validation.
+
+
+## Revue ACL du contexte IA et validation parser isolé — 28 novembre 2026
+
+### Contexte documentaire transmis à l'assistant IA
+
+La route `POST /ai-advanced/query-context` effectue une récupération textuelle par type/référence de contrôle (ce n'est pas une recherche vectorielle top-k). La politique d'accès viewer est poussée dans la requête SQL **avant** le tri et la limite de trois documents ; le contrôle Python réapplique ensuite la politique canonique et vérifie le SHA-256 des fichiers avant qu'un extrait soit ajouté au prompt.
+
+Les nouveaux tests de `backend/tests/test_ai_advanced_document_acl.py` appellent la route de contexte et vérifient :
+
+- que le SQL contient les prédicats de classification, propriétaire et département avant `LIMIT` ;
+- qu'un document restreint n'entre pas dans le prompt ni dans les sources retournées ;
+- qu'un fichier dont le binaire ne correspond plus au SHA-256 est écarté ;
+- qu'un rôle sans `documents:read` reçoit HTTP 403 avant toute requête DB ou appel IA.
+
+Ces tests d'endpoint utilisent une base mockée et vérifient la construction SQL/prompt ; ils complètent, sans les remplacer, les tests PostgreSQL réels de classification, propriétaire et département.
+
+### Parser isolé et antivirus — preuves de runtime CI
+
+Sur le HEAD `5f805058da49efc9488aed77b76ff69dc6c86d17` :
+
+- Push `46190851782` et Pull Request `46190856364` : **5/5 jobs réussis chacun**.
+- Backend : **633 passed / 66 skipped / 1 warning**.
+- PostgreSQL Integration : **65 passed / 1 warning**.
+- Playwright : **27/27 réussis** sur Chromium, Firefox et WebKit ; build frontend réussi.
+- Compose Smoke : extraction DOCX via le parser réel, refus d'un token incorrect, indisponibilité parser traitée en fail-closed, réseau parser isolé, verdict ClamAV propre et détection EICAR réussis.
+- Production Runtime Smoke : vérifications équivalentes sur la stack de production, y compris parser, TLS/proxy et isolation réseau, réussies.
+
+### Risques résiduels
+
+- Le parser est isolé du réseau applicatif et de la base, mais son image de base et les images tierces doivent encore être gérées avec une politique de pinning/digest et de mise à jour contrôlée.
+- La revue du déploiement réel (DNS, proxy, secrets, egress, supervision ClamAV, collecte des alertes) reste une gate CTF.
+- La recherche vectorielle top-k n'est pas exposée. Toute future route de récupération vectorielle devra appliquer les ACL dans la requête SQL avant le classement et la limite.
+- La rétention, l'archivage, la purge et le chiffrement des documents au repos restent à définir/valider avec l'exploitation CTF.
+
+**État :** les contrôles automatisés d'ACL du contexte IA et le parser isolé sont validés sur CI ; la Phase 0 n'est pas clôturée tant que les gates opérationnels et la revue de sécurité finale ne sont pas réalisés.

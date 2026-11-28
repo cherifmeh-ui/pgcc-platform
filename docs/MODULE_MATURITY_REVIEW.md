@@ -1039,3 +1039,12 @@ Le module reste partiel sur les règles de transitions métier non définies, le
 - CI Push `46190137636` et PR `46190142056` : **5/5 jobs réussis chacun** ; Backend **631 passed / 66 skipped** ; PostgreSQL **65 passed** ; Playwright **27/27** sur Chromium, Firefox et WebKit ; build, Compose Smoke et Production Runtime Smoke réussis.
 
 **Limites :** pas de procédure d'approbation formelle, pas de réexamen du statut legacy Accepté par l'API générique, pas de matrice de transitions CTF ni de benchmark de contention. La maturité reste **Partielle**.
+
+
+### Sécurité documentaire/RAG — validation du contexte IA (28 novembre 2026)
+
+Le chemin `/ai-advanced/query-context` est désormais couvert par des tests d'endpoint vérifiant l'application de l'ACL SQL avant la limite de résultats, l'exclusion des documents restreints et des binaires altérés du prompt, ainsi que le refus des rôles sans `documents:read` avant tout accès DB ou appel IA. Les tests PostgreSQL owner/département/classification restent exécutés séparément.
+
+CI HEAD `5f805058da49efc9488aed77b76ff69dc6c86d17` : Push `46190851782` et PR `46190856364`, **5/5 jobs réussis chacun** ; Backend **633 passed / 66 skipped** ; PostgreSQL **65 passed** ; Playwright **27/27** ; Compose Smoke (parser isolé, authentification, fail-closed, ClamAV/EICAR) et Production Runtime Smoke réussis.
+
+La maturité Documents/RAG reste **Partielle** : pas de recherche vectorielle top-k exposée, politique de rétention/archivage et chiffrement au repos à formaliser, pinning/digest des images à traiter, supervision et gates réseau/secrets CTF à valider.

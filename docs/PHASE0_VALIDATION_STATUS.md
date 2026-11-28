@@ -1785,3 +1785,15 @@ Le nouveau test navigateur vérifie qu'une méthodologie est créée en brouillo
 **Phase 0 n'est pas clôturée.** Les preuves CI automatisées sont maintenant nettement plus larges, mais les gates qui exigent le contexte réel CTF restent ouverts : validation réseau/proxy/DNS/TLS/CORS/SameSite, validation des seuils de rate-limit et de la collecte/alerte, sauvegarde chiffrée hors hôte et restauration avec clés, politique de reprise après perte de réponse refresh, revue indépendante complète de la PR et recette sur l'environnement cible. Les tests CI ne remplacent pas ces validations.
 
 Les développements continuent sans attendre de validation humaine intermédiaire. L'installation locale et la recette humaine sont regroupées après la clôture de l'ensemble du développement PGCC.
+
+
+## Contrôle documentaire/RAG — tests de fuite de contexte (28 novembre 2026)
+
+- HEAD : `5f805058da49efc9488aed77b76ff69dc6c86d17`.
+- Le contrôle de contexte IA `POST /ai-advanced/query-context` applique l'ACL SQL viewer (type, propriétaire, département) avant `ORDER BY/LIMIT 3`, puis revalide les permissions et l'intégrité SHA-256 avant d'inclure un document dans le prompt.
+- Tests ajoutés : document restreint absent du prompt et des sources ; binaire altéré exclu ; rôle sans `documents:read` refusé avant SELECT et appel IA.
+- Les tests de contexte sont des tests d'endpoint avec DB mockée et compilation SQL ; les tests PostgreSQL de classification/owner/department restent exécutés séparément.
+- CI Push `46190851782` et PR `46190856364` : **5/5 jobs réussis chacun** ; Backend **633 passed / 66 skipped** ; PostgreSQL **65 passed** ; Playwright **27/27** ; Compose Smoke et Production Runtime Smoke réussis.
+- Le job Compose valide le parser isolé réel (extraction, authentification, outage fail-closed, réseau) et ClamAV réel (fichier propre/EICAR). Le job production répète les contrôles dans la stack durcie.
+
+**Phase 0 reste ouverte** : exploitation réelle, gestion des secrets, egress, DNS/proxy, supervision/alertes, sauvegardes/restauration et revue indépendante finale restent à valider.
