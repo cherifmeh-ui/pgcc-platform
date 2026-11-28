@@ -40,15 +40,15 @@ async def test_supplier_risk_snapshots_reject_update_and_delete():
                 is_active=True,
             )
             snapshot_month = date(2500 + marker.int % 7000, marker.int % 12 + 1, 1)
-            snapshot = SupplierRiskSnapshot(
-                snapshot_month=snapshot_month,
-                indicators={"suppliers": {"total_active": 1}},
-                captured_by_id=actor.id,
-            )
             try:
                 async with sessions() as session:
                     session.add(actor)
                     await session.flush()
+                    snapshot = SupplierRiskSnapshot(
+                        snapshot_month=snapshot_month,
+                        indicators={"suppliers": {"total_active": 1}},
+                        captured_by_id=actor.id,
+                    )
                     session.add(snapshot)
                     await session.flush()
                     snapshot_id = snapshot.id
