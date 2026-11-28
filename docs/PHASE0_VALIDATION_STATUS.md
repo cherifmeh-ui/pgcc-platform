@@ -1738,3 +1738,18 @@ La Phase 0 conserve donc deux états distincts :
 - Tests unitaires/API et test PostgreSQL append-only, méthode publiée immuable et unicité du successeur.
 
 Le job Backend du workflow `46181835895` a réussi : **613 passed / 66 skipped / 1 warning**. Le job PostgreSQL Integration a réussi : **64 passed / 1 warning** sur la liste actuelle. Le test spécifique `test_risk_lifecycle_postgres.py` est ajouté au prochain cycle CI afin d'exécuter explicitement les nouveaux contrôles PostgreSQL ; il n'est pas compté dans les 64 tests observés ici.
+
+
+### Validation CI de la tranche API risques — HEAD acc45eb (28 novembre 2026)
+
+- HEAD : `acc45ebf9e618bb77e8f7c8f58dd360cc92490f1`.
+- Push workflow `46182008236` : **5/5 jobs réussis**.
+- Pull Request workflow `46182012317` : **5/5 jobs réussis**.
+- Backend : **613 passed / 66 skipped / 1 warning**.
+- PostgreSQL Integration : **65 passed / 1 warning** ; le test `test_risk_lifecycle_postgres.py` est maintenant explicitement inclus.
+- Le test PostgreSQL démontre l'immutabilité des évaluations, l'immutabilité des méthodologies publiées et l'unicité du successeur d'une évaluation.
+- Les migrations 0032 passent le chemin fresh/upgrade/downgrade, la restauration PostgreSQL et `alembic check`.
+- Frontend : tests unitaires, tests navigateur réels de refresh cross-tab et build réussis.
+- Compose Smoke et Production Runtime Smoke réussis.
+
+Les avertissements observés sont des avertissements de dépréciation (Starlette/AnyIO et actions GitHub), sans échec de test. Ces résultats établissent la validation automatisée sur GitHub Actions, pas la recette réseau ou poste CTF.

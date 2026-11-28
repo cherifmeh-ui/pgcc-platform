@@ -964,4 +964,4 @@ Le modèle risques dispose désormais d'une première tranche GRC vérifiable su
 - audit outbox atomique avec la mutation métier ;
 - migration additive sans conversion automatique des données historiques.
 
-**Maturité : Partiel.** Les endpoints et la persistance de la première tranche sont présents, mais l'intégration PostgreSQL dédiée doit être incluse et validée dans la CI du HEAD courant. Les décisions de traitement, acceptations formelles, historique de statuts, intégration UI et reporting ne sont pas encore développés. Aucune méthodologie n'est activée par défaut : le processus d'approbation CTF reste à définir.
+**Maturité : Partiel.** Les endpoints et la persistance de la première tranche sont présents. La CI du HEAD `acc45ebf9e618bb77e8f7c8f58dd360cc92490f1` passe sur push et pull_request (5/5 jobs chacun), avec 65 tests PostgreSQL réussis incluant l'immutabilité et l'unicité du successeur. Les décisions de traitement, acceptations formelles, historique de statuts, intégration UI et reporting ne sont pas encore développés. Aucune méthodologie n'est activée par défaut : le processus d'approbation CTF reste à définir.
