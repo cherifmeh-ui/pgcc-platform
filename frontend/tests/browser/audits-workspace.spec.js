@@ -9,6 +9,7 @@ test('audit workspace creates a program, an engagement and an immutable scope en
   let programPayload = null;
   let engagementPayload = null;
   let scopePayload = null;
+  let findingEvents = [];
 
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request();
@@ -27,7 +28,7 @@ test('audit workspace creates a program, an engagement and an immutable scope en
         },
       };
     } else if (url.pathname === '/api/v1/me/permissions' && method === 'GET') {
-      body = { permissions: { audits: ['read', 'create', 'manage_scope', 'manage_findings'], dashboard: ['read'] } };
+      body = { permissions: { audits: ['read', 'create', 'manage_scope', 'manage_findings', 'submit_response'], dashboard: ['read'] } };
     } else if (url.pathname === '/api/v1/audits/programs' && method === 'GET') {
       body = programs;
     } else if (url.pathname === '/api/v1/audits/programs' && method === 'POST') {
@@ -71,6 +72,21 @@ test('audit workspace creates a program, an engagement and an immutable scope en
         created_by_id: 'audit-e2e-admin',
         created_at: '2026-11-29T09:15:00Z',
       };
+      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(body) });
+      return;
+    } else if (url.pathname === '/api/v1/audits/findings/f3a50b48-0a17-4c4b-93d2-7f1b0a0a0004/events' && method === 'GET') {
+      body = findingEvents;
+    } else if (url.pathname === '/api/v1/audits/findings/f3a50b48-0a17-4c4b-93d2-7f1b0a0a0004/events' && method === 'POST') {
+      const payload = request.postDataJSON();
+      const created = {
+        id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0005',
+        finding_id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0004',
+        ...payload,
+        created_by_id: 'audit-e2e-admin',
+        created_at: '2026-11-29T09:20:00Z',
+      };
+      findingEvents = [created];
+      body = created;
       await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(body) });
       return;
     } else if (url.pathname === `/api/v1/audits/engagements/${engagementId}/scope` && method === 'GET') {
@@ -161,4 +177,8 @@ test('audit workspace creates a program, an engagement and an immutable scope en
   await findingPanel.getByLabel('Conséquence / risque (facultatif)').fill('Maintien possible de droits excessifs');
   await findingPanel.getByRole('button', { name: 'Enregistrer le constat' }).click();
   await expect(findingPanel.getByText('CTF-AUD-F-001 — Revue des accès privilégiés')).toBeVisible();
+  await findingPanel.getByLabel('Type de réponse').selectOption('contradictory_response');
+  await findingPanel.getByLabel('Réponse / observations').fill('Le périmètre de contrôle doit être précisé.');
+  await findingPanel.getByRole('button', { name: "Ajouter à l'historique" }).click();
+  await expect(findingPanel.getByText('Le périmètre de contrôle doit être précisé.')).toBeVisible();
 });
