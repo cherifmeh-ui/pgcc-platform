@@ -23,7 +23,7 @@ def upgrade() -> None:
                    ROW_NUMBER() OVER (
                        PARTITION BY finding_id
                        ORDER BY created_at ASC, id ASC
-                   ) AS event_sequence
+                   )::integer AS event_sequence
             FROM audit_finding_events
         )
         UPDATE audit_finding_events AS events
