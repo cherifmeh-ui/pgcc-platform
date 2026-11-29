@@ -116,3 +116,37 @@ class AuditScopeItem(Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
     )
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, server_default=text("now()"))
+
+
+class AuditFinding(Base):
+    """Immutable audit finding; lifecycle decisions are stored as separate events."""
+    __tablename__ = "audit_findings"
+    __table_args__ = (
+        CheckConstraint("btrim(reference) <> ''", name="ck_audit_findings_reference_nonblank"),
+        CheckConstraint("btrim(title) <> ''", name="ck_audit_findings_title_nonblank"),
+        CheckConstraint(
+            "severity IN ('low', 'moderate', 'high', 'critical')",
+            name="ck_audit_findings_severity",
+        ),
+        Index(
+            "uq_audit_findings_engagement_reference_ci",
+            "engagement_id", text("lower(btrim(reference))"), unique=True,
+        ),
+        Index("ix_audit_findings_engagement_severity", "engagement_id", "severity"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    engagement_id = Column(
+        UUID(as_uuid=True), ForeignKey("audit_engagements.id", ondelete="RESTRICT"), nullable=False
+    )
+    reference = Column(String(50), nullable=False)
+    title = Column(String(255), nullable=False)
+    severity = Column(String(20), nullable=False)
+    criteria = Column(Text, nullable=True)
+    condition = Column(Text, nullable=False)
+    cause = Column(Text, nullable=True)
+    consequence = Column(Text, nullable=True)
+    created_by_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, server_default=text("now()"))
