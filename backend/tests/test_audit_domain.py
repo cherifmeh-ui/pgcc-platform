@@ -76,6 +76,13 @@ def test_audit_models_are_registered_for_alembic_and_development():
     assert "audit" in main
 
 
+def test_development_schema_enforces_the_same_scope_immutability_guard():
+    main = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
+    assert "pgcc_prevent_audit_scope_item_mutation" in main
+    assert "trg_audit_scope_items_append_only" in main
+    assert "BEFORE UPDATE OR DELETE ON audit_scope_items" in main
+
+
 def test_audit_migration_is_additive_linked_and_scope_append_only():
     path = ROOT / "migrations" / "versions" / "0040_audit_core.py"
     source = path.read_text(encoding="utf-8")
