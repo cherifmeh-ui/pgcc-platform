@@ -6,6 +6,7 @@ test('audit workspace creates a program, an engagement and an immutable scope en
   let programs = [];
   let engagements = [];
   let scopeItems = [];
+  let findings = [];
   let programPayload = null;
   let engagementPayload = null;
   let scopePayload = null;
@@ -62,7 +63,7 @@ test('audit workspace creates a program, an engagement and an immutable scope en
       await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(body) });
       return;
     } else if (url.pathname === `/api/v1/audits/engagements/${engagementId}/findings` && method === 'GET') {
-      body = [];
+      body = findings;
     } else if (url.pathname === `/api/v1/audits/engagements/${engagementId}/findings` && method === 'POST') {
       const payload = request.postDataJSON();
       body = {
@@ -72,6 +73,7 @@ test('audit workspace creates a program, an engagement and an immutable scope en
         created_by_id: 'audit-e2e-admin',
         created_at: '2026-11-29T09:15:00Z',
       };
+      findings = [body];
       await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(body) });
       return;
     } else if (url.pathname === '/api/v1/audits/findings/f3a50b48-0a17-4c4b-93d2-7f1b0a0a0004/events' && method === 'GET') {
