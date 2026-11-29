@@ -124,6 +124,7 @@ class AuditFinding(Base):
     __table_args__ = (
         CheckConstraint("btrim(reference) <> ''", name="ck_audit_findings_reference_nonblank"),
         CheckConstraint("btrim(title) <> ''", name="ck_audit_findings_title_nonblank"),
+        CheckConstraint("btrim(condition) <> ''", name="ck_audit_findings_condition_nonblank"),
         CheckConstraint(
             "severity IN ('low', 'moderate', 'high', 'critical')",
             name="ck_audit_findings_severity",
