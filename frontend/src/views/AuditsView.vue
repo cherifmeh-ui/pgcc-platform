@@ -273,11 +273,12 @@ async function createEngagement() {
 async function selectEngagement(engagement) {
   selectedEngagement.value = engagement;
   scopeItems.value = [];
+  findings.value = [];
   clearMessages();
   try {
-    await loadScope(engagement.id);
+    await Promise.all([loadScope(engagement.id), loadFindings(engagement.id)]);
   } catch (err) {
-    error.value = err.response?.data?.detail || 'Impossible de charger le périmètre de cette mission.';
+    error.value = err.response?.data?.detail || 'Impossible de charger le périmètre ou les constats de cette mission.';
   }
 }
 async function createFinding() {
