@@ -159,3 +159,27 @@ class AuditFindingEventResponse(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class AuditFindingDecisionCreate(BaseModel):
+    response_event_id: UUID
+    decision: str = Field(pattern=r"^(accepted|rejected|revision_requested)$")
+    rationale: str = Field(min_length=3, max_length=20000)
+
+    @model_validator(mode="after")
+    def validate_rationale(self):
+        if not self.rationale.strip():
+            raise ValueError("Le motif de décision ne peut pas être vide.")
+        return self
+
+
+class AuditFindingDecisionResponse(BaseModel):
+    id: UUID
+    finding_id: UUID
+    response_event_id: UUID
+    decision: str
+    rationale: str
+    created_by_id: UUID
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
