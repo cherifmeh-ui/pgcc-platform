@@ -24,6 +24,23 @@ async def lifespan(app: FastAPI):
         async with engine.begin() as conn:
             await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
             await conn.run_sync(Base.metadata.create_all)
+            # Keep disposable development schemas aligned with the append-only
+            # audit-scope protection enforced by the production Alembic migration.
+            await conn.execute(text("""
+                CREATE OR REPLACE FUNCTION pgcc_prevent_audit_scope_item_mutation()
+                RETURNS trigger AS $audit_scope$
+                BEGIN
+                    RAISE EXCEPTION 'Audit scope entries are immutable; add a superseding entry'
+                        USING ERRCODE = '55000';
+                END;
+                $audit_scope$ LANGUAGE plpgsql;
+            """))
+            await conn.execute(text("DROP TRIGGER IF EXISTS trg_audit_scope_items_append_only ON audit_scope_items"))
+            await conn.execute(text("""
+                CREATE TRIGGER trg_audit_scope_items_append_only
+                BEFORE UPDATE OR DELETE ON audit_scope_items
+                FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_audit_scope_item_mutation()
+            """))
             # create_all does not manage PostgreSQL triggers; mirror the Alembic
             # append-only guards in disposable development schemas.
             await conn.execute(text("""
