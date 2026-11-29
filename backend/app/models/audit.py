@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import (
-    Boolean, CheckConstraint, Column, Date, DateTime, ForeignKey, Index, String, Text,
+    Boolean, CheckConstraint, Column, Date, DateTime, ForeignKey, Index, Integer, String, Text,
     text,
 )
 from sqlalchemy.dialects.postgresql import UUID
@@ -162,7 +162,14 @@ class AuditFindingEvent(Base):
             name="ck_audit_finding_events_type",
         ),
         CheckConstraint("btrim(content) <> ''", name="ck_audit_finding_events_content_nonblank"),
+        CheckConstraint("sequence_number > 0", name="ck_audit_finding_events_sequence_positive"),
         Index("ix_audit_finding_events_finding_created", "finding_id", "created_at", "id"),
+        Index(
+            "uq_audit_finding_events_finding_sequence",
+            "finding_id",
+            "sequence_number",
+            unique=True,
+        ),
     )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -170,6 +177,7 @@ class AuditFindingEvent(Base):
         UUID(as_uuid=True), ForeignKey("audit_findings.id", ondelete="RESTRICT"), nullable=False
     )
     event_type = Column(String(30), nullable=False)
+    sequence_number = Column(Integer, nullable=False)
     content = Column(Text, nullable=False)
     created_by_id = Column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
