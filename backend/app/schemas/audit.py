@@ -154,6 +154,7 @@ class AuditFindingEventResponse(BaseModel):
     id: UUID
     finding_id: UUID
     event_type: str
+    sequence_number: int
     content: str
     created_by_id: UUID
     created_at: datetime
