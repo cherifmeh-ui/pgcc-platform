@@ -103,3 +103,37 @@ class AuditScopeItemResponse(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class AuditFindingCreate(BaseModel):
+    reference: str = Field(min_length=2, max_length=50, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+    title: str = Field(min_length=3, max_length=255)
+    severity: str = Field(pattern=r"^(low|moderate|high|critical)$")
+    criteria: str | None = Field(default=None, max_length=10000)
+    condition: str = Field(min_length=3, max_length=20000)
+    cause: str | None = Field(default=None, max_length=10000)
+    consequence: str | None = Field(default=None, max_length=10000)
+
+    @model_validator(mode="after")
+    def validate_required_text(self):
+        for field_name in ("reference", "title", "condition"):
+            value = getattr(self, field_name)
+            if not value.strip():
+                raise ValueError(f"Le champ {field_name} ne peut pas être vide.")
+        return self
+
+
+class AuditFindingResponse(BaseModel):
+    id: UUID
+    engagement_id: UUID
+    reference: str
+    title: str
+    severity: str
+    criteria: str | None
+    condition: str
+    cause: str | None
+    consequence: str | None
+    created_by_id: UUID
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
