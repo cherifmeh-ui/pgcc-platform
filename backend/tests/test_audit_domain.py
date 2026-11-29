@@ -209,7 +209,7 @@ def test_audit_finding_decision_migration_api_and_dev_guard():
 
 
 def test_audit_finding_event_sequence_migration_is_backfilled_and_unique():
-    migration = (ROOT / "migrations" / "versions" / "0044_finding_event_seq.py").read_text(encoding="utf-8")
+    migration = (ROOT / "migrations" / "versions" / "0044_audit_finding_event_sequence.py").read_text(encoding="utf-8")
     model = (ROOT / "app" / "models" / "audit.py").read_text(encoding="utf-8")
     endpoint = (ROOT / "app" / "api" / "v1" / "endpoints" / "audits.py").read_text(encoding="utf-8")
     ast.parse(migration)
