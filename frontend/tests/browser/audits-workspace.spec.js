@@ -60,6 +60,19 @@ test('audit workspace creates a program, an engagement and an immutable scope en
       body = created;
       await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(body) });
       return;
+    } else if (url.pathname === `/api/v1/audits/engagements/${engagementId}/findings` && method === 'GET') {
+      body = [];
+    } else if (url.pathname === `/api/v1/audits/engagements/${engagementId}/findings` && method === 'POST') {
+      const payload = request.postDataJSON();
+      body = {
+        id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0004',
+        engagement_id: engagementId,
+        ...payload,
+        created_by_id: 'audit-e2e-admin',
+        created_at: '2026-11-29T09:15:00Z',
+      };
+      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(body) });
+      return;
     } else if (url.pathname === `/api/v1/audits/engagements/${engagementId}/scope` && method === 'GET') {
       body = scopeItems;
     } else if (url.pathname === `/api/v1/audits/engagements/${engagementId}/scope` && method === 'POST') {
@@ -137,4 +150,15 @@ test('audit workspace creates a program, an engagement and an immutable scope en
   });
   // The optional supersession field is intentionally omitted for a first entry.
   expect(scopePayload).not.toHaveProperty('supersedes_scope_item_id');
+
+  const findingPanel = page.locator('.finding-section');
+  await findingPanel.getByLabel('Référence').fill('CTF-AUD-F-001');
+  await findingPanel.getByLabel('Intitulé').fill('Revue des accès privilégiés');
+  await findingPanel.getByLabel('Gravité').selectOption('high');
+  await findingPanel.getByLabel('Critère / exigence').fill('Politique de contrôle des accès');
+  await findingPanel.getByLabel('Condition constatée').fill('Les revues périodiques ne sont pas tracées');
+  await findingPanel.getByLabel('Cause identifiée (facultatif)').fill('Absence de procédure formalisée');
+  await findingPanel.getByLabel('Conséquence / risque (facultatif)').fill('Maintien possible de droits excessifs');
+  await findingPanel.getByRole('button', { name: 'Enregistrer le constat' }).click();
+  await expect(findingPanel.getByText('CTF-AUD-F-001 — Revue des accès privilégiés')).toBeVisible();
 });
