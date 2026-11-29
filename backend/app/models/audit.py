@@ -175,3 +175,47 @@ class AuditFindingEvent(Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
     )
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, server_default=text("now()"))
+
+
+class AuditFindingDecision(Base):
+    """Immutable independent decision on a specific response event."""
+    __tablename__ = "audit_finding_decisions"
+    __table_args__ = (
+        CheckConstraint(
+            "decision IN ('accepted', 'rejected', 'revision_requested')",
+            name="ck_audit_finding_decisions_decision",
+        ),
+        CheckConstraint(
+            "btrim(rationale) <> ''",
+            name="ck_audit_finding_decisions_rationale_nonblank",
+        ),
+        Index(
+            "uq_audit_finding_decisions_response_event",
+            "response_event_id",
+            unique=True,
+        ),
+        Index(
+            "ix_audit_finding_decisions_finding_created",
+            "finding_id",
+            "created_at",
+            "id",
+        ),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    finding_id = Column(
+        UUID(as_uuid=True), ForeignKey("audit_findings.id", ondelete="RESTRICT"), nullable=False
+    )
+    response_event_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("audit_finding_events.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    decision = Column(String(30), nullable=False)
+    rationale = Column(Text, nullable=False)
+    created_by_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    created_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow, server_default=text("now()")
+    )
