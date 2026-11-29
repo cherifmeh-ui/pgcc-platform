@@ -237,7 +237,7 @@ async def test_audit_finding_decisions_are_append_only():
                     title="Constat pour décision indépendante",
                     severity="moderate",
                     condition="La réponse doit être évaluée indépendamment.",
-                    created_by_id=actor.id,
+                    created_by_id=finding_author.id,
                 )
                 session.add(finding)
                 await session.flush()
