@@ -2,7 +2,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -340,7 +340,7 @@ async def list_finding_events(
     result = await db.execute(
         select(AuditFindingEvent)
         .where(AuditFindingEvent.finding_id == finding_id)
-        .order_by(AuditFindingEvent.created_at, AuditFindingEvent.id)
+        .order_by(AuditFindingEvent.sequence_number)
         .limit(limit)
         .offset(offset)
     )
@@ -368,8 +368,13 @@ async def add_finding_event(
     )
     if finding is None:
         raise HTTPException(status_code=404, detail="Constat d'audit introuvable.")
+    next_sequence = await db.scalar(
+        select(func.coalesce(func.max(AuditFindingEvent.sequence_number), 0) + 1)
+        .where(AuditFindingEvent.finding_id == finding_id)
+    )
     event = AuditFindingEvent(
         finding_id=finding_id,
+        sequence_number=next_sequence,
         event_type=payload.event_type,
         content=payload.content.strip(),
         created_by_id=current_user.id,
@@ -462,7 +467,7 @@ async def decide_finding_response(
     latest_event = await db.scalar(
         select(AuditFindingEvent)
         .where(AuditFindingEvent.finding_id == finding_id)
-        .order_by(AuditFindingEvent.created_at.desc(), AuditFindingEvent.id.desc())
+        .order_by(AuditFindingEvent.sequence_number.desc())
         .limit(1)
     )
     if latest_event is None or latest_event.id != response_event.id:
