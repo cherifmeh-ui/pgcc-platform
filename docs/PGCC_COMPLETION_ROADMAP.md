@@ -316,3 +316,14 @@ Sur la branche de travail, une migration additive `0043_audit_finding_decisions`
 La permission `validate_decision` reste réservée au rôle administrateur dans la matrice actuelle. C'est un choix conservateur de développement, pas une décision d'organisation CTF : les rôles réels de validation, délégations et séparation auditeur/audité devront être formellement confirmés avant la recette.
 
 **État de validation de cette nouvelle tranche :** CI à exécuter sur le HEAD courant. La réussite du SHA `23d4a26` ne vaut pas validation des commits `0043` et suivants. Aucun merge, aucun changement de `main`, aucune déclaration de préparation production.
+
+### Renforcement de la concurrence — séquencement des réponses
+Une revue complémentaire a identifié une limite des horodatages PostgreSQL `now()` : ils reflètent le début de transaction et ne garantissent pas à eux seuls l'ordre réel d'insertion lorsque des transactions attendent un verrou. Pour ne pas faire dépendre la décision indépendante d'un ordre temporel ambigu, une migration additive `0044_audit_finding_event_sequence` ajoute un numéro séquentiel strictement positif par constat :
+- backfill déterministe des événements historiques avec `ROW_NUMBER()` partitionné par constat ;
+- unicité PostgreSQL sur `(finding_id, sequence_number)` ;
+- verrouillage de la ligne du constat partagé entre ajout de réponse et décision ;
+- attribution de `MAX(sequence_number) + 1` sous verrou lors d'une nouvelle réponse ;
+- sélection de la dernière réponse par séquence, et non par horodatage ;
+- schéma de réponse API et fixtures de tests alignés.
+
+Cette correction est préventive : elle évite qu'une réponse créée après une attente de verrou soit considérée à tort comme antérieure à une réponse déjà enregistrée.
