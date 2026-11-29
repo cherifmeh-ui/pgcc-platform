@@ -12,7 +12,8 @@ from app.models.audit import AuditEngagement, AuditFinding, AuditFindingDecision
 from app.models.user import User
 from app.schemas.audit import (
     AuditEngagementCreate, AuditEngagementResponse,
-    AuditFindingCreate, AuditFindingResponse, AuditFindingEventCreate, AuditFindingEventResponse,\n    AuditFindingDecisionCreate, AuditFindingDecisionResponse,
+    AuditFindingCreate, AuditFindingResponse, AuditFindingEventCreate, AuditFindingEventResponse,
+    AuditFindingDecisionCreate, AuditFindingDecisionResponse,
     AuditProgramCreate, AuditProgramResponse,
     AuditScopeItemCreate, AuditScopeItemResponse,
 )
