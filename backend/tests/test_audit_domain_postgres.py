@@ -68,7 +68,7 @@ async def test_audit_scope_is_append_only_and_supersession_is_single_use():
                     condition="Les revues périodiques ne sont pas tracées",
                     cause="Absence de procédure formalisée",
                     consequence="Maintien possible de droits excessifs",
-                    created_by_id=actor.id,
+                    created_by_id=finding_author.id,
                 )
                 session.add(finding)
                 await session.flush()
@@ -200,6 +200,13 @@ async def test_audit_finding_decisions_are_append_only():
                     password_hash="not-used",
                     is_active=True,
                 )
+                finding_author = User(
+                    email=f"audit-finding-author-{marker}@example.invalid",
+                    full_name="Audit finding author",
+                    role="admin",
+                    password_hash="not-used",
+                    is_active=True,
+                )
                 respondent = User(
                     email=f"audit-respondent-{marker}@example.invalid",
                     full_name="Audit response integration test",
@@ -207,7 +214,7 @@ async def test_audit_finding_decisions_are_append_only():
                     password_hash="not-used",
                     is_active=True,
                 )
-                session.add_all([actor, respondent])
+                session.add_all([actor, finding_author, respondent])
                 await session.flush()
                 program = AuditProgram(
                     code=f"DEC-{marker[:12]}",
