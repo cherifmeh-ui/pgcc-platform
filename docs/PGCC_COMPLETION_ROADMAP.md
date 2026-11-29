@@ -279,3 +279,17 @@ Le domaine Audit a progressé au-delà du registre initial :
 HEAD de travail : `0b32fd5a7db0b35484310ed1351a6f2b82ff68dc`. Les exécutions GitHub Actions de ce HEAD sont encore en file d'attente ; aucune validation CI n'est revendiquée. La PR #1 demeure en Draft et `main` n'a pas été modifiée.
 
 Limites fonctionnelles assumées à ce stade : ces événements enregistrent les réponses et contestations, mais ne constituent pas encore une validation indépendante, une décision de clôture, une preuve documentaire ou une recommandation. Ces capacités seront livrées dans des tranches séparées, avec permissions et règles d'approbation explicitement testées.
+
+## Correctif de non-régression — 29 novembre 2026 (après exécution CI)
+
+Le workflow du commit `8b102d3e8403d93af2f277d25f324874bafb9f21` a confirmé :
+- Backend : réussi.
+- Intégration PostgreSQL : réussie, y compris migrations, cohérence ORM/schéma, downgrade, sauvegarde/restauration et tests d'intégration.
+- Compose smoke et production runtime smoke : réussis.
+- Frontend : échec limité au scénario E2E du domaine Audit, sur les trois moteurs navigateur.
+
+Analyse de l'échec : le mock Playwright du scénario Audit renvoyait systématiquement une liste vide lors du GET des constats, même après un POST de création réussi. L'interface rechargeant le registre après création, le constat ne pouvait donc pas apparaître dans le test. Il s'agissait d'une incohérence du jeu de test, et non d'un défaut démontré de l'API ou de la persistance métier.
+
+Correctif commité sur la branche de travail : `39f7c91221d32148e718ee73659c7d2ba358c508`. Le mock conserve désormais le constat créé et le restitue lors des GET ultérieurs. La CI de ce nouveau commit doit encore être exécutée et réussir avant de considérer la tranche Audit comme validée.
+
+Aucun merge effectué. La branche `main` reste inchangée. La Phase 0 n'est pas déclarée clôturée et le domaine Audit n'est pas déclaré prêt pour production.
