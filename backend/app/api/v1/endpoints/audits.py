@@ -359,8 +359,12 @@ async def add_finding_event(
     db: AsyncSession = Depends(get_db),
     current_user: User = require_permission("audits", "submit_response"),
 ):
+    # Use the same row lock as decision creation so a new response cannot
+    # race with the review of the current latest response.
     finding = await db.scalar(
-        select(AuditFinding).where(AuditFinding.id == finding_id)
+        select(AuditFinding)
+        .where(AuditFinding.id == finding_id)
+        .with_for_update()
     )
     if finding is None:
         raise HTTPException(status_code=404, detail="Constat d'audit introuvable.")
