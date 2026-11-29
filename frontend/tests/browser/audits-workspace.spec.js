@@ -27,7 +27,7 @@ test('audit workspace creates a program, an engagement and an immutable scope en
         },
       };
     } else if (url.pathname === '/api/v1/me/permissions' && method === 'GET') {
-      body = { permissions: { audits: ['read', 'create', 'manage_scope'], dashboard: ['read'] } };
+      body = { permissions: { audits: ['read', 'create', 'manage_scope', 'manage_findings'], dashboard: ['read'] } };
     } else if (url.pathname === '/api/v1/audits/programs' && method === 'GET') {
       body = programs;
     } else if (url.pathname === '/api/v1/audits/programs' && method === 'POST') {
