@@ -9,6 +9,7 @@ from app.schemas.audit import (
     AuditEngagementCreate,
     AuditProgramCreate,
     AuditScopeItemCreate,
+    AuditFindingEventCreate,
 )
 from app.utils.rbac import role_has_permission
 
@@ -63,6 +64,8 @@ def test_audit_permissions_are_fail_closed_and_mutations_restrictive():
     assert role_has_permission("auditor", "audits", "read")
     assert role_has_permission("admin", "audits", "create")
     assert role_has_permission("admin", "audits", "manage_scope")
+    assert role_has_permission("admin", "audits", "submit_response")
+    assert not role_has_permission("auditor", "audits", "submit_response")
     assert not role_has_permission("auditor", "audits", "create")
     assert not role_has_permission("viewer", "audits", "read")
     assert not role_has_permission("executive", "audits", "read")
@@ -128,3 +131,31 @@ def test_audit_api_is_registered_and_uses_transactional_outbox():
     assert "await db.commit()" in endpoint
     assert "await db.rollback()" in endpoint
     assert "require_permission(\"audits\", \"manage_scope\")" in endpoint
+
+
+def test_audit_finding_response_event_schema_is_strict():
+    assert AuditFindingEventCreate(
+        event_type="management_response",
+        content="Une procédure de revue des accès a été mise en place.",
+    ).event_type == "management_response"
+    assert AuditFindingEventCreate(
+        event_type="contradictory_response",
+        content="Le constat ne reflète pas le périmètre réel.",
+    ).event_type == "contradictory_response"
+    with pytest.raises(ValidationError):
+        AuditFindingEventCreate(event_type="validation", content="Décision validée")
+    with pytest.raises(ValidationError):
+        AuditFindingEventCreate(event_type="management_response", content="   ")
+
+
+def test_audit_finding_event_migration_api_and_development_guard():
+    migration = (ROOT / "migrations" / "versions" / "0042_audit_finding_events.py").read_text(encoding="utf-8")
+    main = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
+    endpoint = (ROOT / "app" / "api" / "v1" / "endpoints" / "audits.py").read_text(encoding="utf-8")
+    ast.parse(migration)
+    assert 'revision = "0042_audit_finding_events"' in migration
+    assert 'down_revision = "0041_audit_findings"' in migration
+    assert "trg_audit_finding_events_append_only" in migration
+    assert "trg_audit_finding_events_append_only" in main
+    assert 'require_permission("audits", "submit_response")' in endpoint
+    assert 'action="ADD_FINDING_EVENT"' in endpoint
