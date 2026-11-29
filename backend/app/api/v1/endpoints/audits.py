@@ -8,11 +8,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_permission
 from app.core.database import get_db
-from app.models.audit import AuditEngagement, AuditFinding, AuditFindingEvent, AuditProgram, AuditScopeItem
+from app.models.audit import AuditEngagement, AuditFinding, AuditFindingDecision, AuditFindingEvent, AuditProgram, AuditScopeItem
 from app.models.user import User
 from app.schemas.audit import (
     AuditEngagementCreate, AuditEngagementResponse,
-    AuditFindingCreate, AuditFindingResponse, AuditFindingEventCreate, AuditFindingEventResponse,
+    AuditFindingCreate, AuditFindingResponse, AuditFindingEventCreate, AuditFindingEventResponse,\n    AuditFindingDecisionCreate, AuditFindingDecisionResponse,
     AuditProgramCreate, AuditProgramResponse,
     AuditScopeItemCreate, AuditScopeItemResponse,
 )
@@ -394,3 +394,118 @@ async def add_finding_event(
         await db.rollback()
         raise
     return event
+
+
+@router.get(
+    "/findings/{finding_id}/decisions",
+    response_model=list[AuditFindingDecisionResponse],
+)
+async def list_finding_decisions(
+    finding_id: UUID,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("audits", "read"),
+):
+    exists = await db.scalar(
+        select(AuditFinding.id).where(AuditFinding.id == finding_id)
+    )
+    if exists is None:
+        raise HTTPException(status_code=404, detail="Constat d'audit introuvable.")
+    result = await db.execute(
+        select(AuditFindingDecision)
+        .where(AuditFindingDecision.finding_id == finding_id)
+        .order_by(AuditFindingDecision.created_at, AuditFindingDecision.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return result.scalars().all()
+
+
+@router.post(
+    "/findings/{finding_id}/decisions",
+    response_model=AuditFindingDecisionResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def decide_finding_response(
+    finding_id: UUID,
+    payload: AuditFindingDecisionCreate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("audits", "validate_decision"),
+):
+    # Lock the finding row to serialize decisions and avoid concurrent approval races.
+    finding = await db.scalar(
+        select(AuditFinding)
+        .where(AuditFinding.id == finding_id)
+        .with_for_update()
+    )
+    if finding is None:
+        raise HTTPException(status_code=404, detail="Constat d'audit introuvable.")
+
+    response_event = await db.scalar(
+        select(AuditFindingEvent).where(
+            AuditFindingEvent.id == payload.response_event_id,
+            AuditFindingEvent.finding_id == finding_id,
+        )
+    )
+    if response_event is None:
+        raise HTTPException(
+            status_code=400,
+            detail="La réponse sélectionnée n'appartient pas à ce constat.",
+        )
+
+    latest_event = await db.scalar(
+        select(AuditFindingEvent)
+        .where(AuditFindingEvent.finding_id == finding_id)
+        .order_by(AuditFindingEvent.created_at.desc(), AuditFindingEvent.id.desc())
+        .limit(1)
+    )
+    if latest_event is None or latest_event.id != response_event.id:
+        raise HTTPException(
+            status_code=409,
+            detail="Une réponse plus récente existe. La dernière réponse doit être examinée.",
+        )
+
+    if current_user.id == finding.created_by_id:
+        raise HTTPException(
+            status_code=403,
+            detail="L'auteur du constat ne peut pas valider sa propre réponse.",
+        )
+    if current_user.id == response_event.created_by_id:
+        raise HTTPException(
+            status_code=403,
+            detail="L'auteur de la réponse ne peut pas prendre la décision sur celle-ci.",
+        )
+
+    decision = AuditFindingDecision(
+        finding_id=finding_id,
+        response_event_id=response_event.id,
+        decision=payload.decision,
+        rationale=payload.rationale.strip(),
+        created_by_id=current_user.id,
+    )
+    db.add(decision)
+    try:
+        await db.flush()
+        await enqueue_audit_event(
+            db,
+            user_email=current_user.email,
+            action="DECIDE_FINDING_RESPONSE",
+            resource="audits",
+            resource_id=str(finding_id),
+            details=f"Décision {payload.decision} sur la réponse du constat {finding.reference}",
+            request=request,
+        )
+        await db.commit()
+        await db.refresh(decision)
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Une décision existe déjà pour cette réponse ou une contrainte d'intégrité est invalide.",
+        ) from exc
+    except Exception:
+        await db.rollback()
+        raise
+    return decision
