@@ -142,6 +142,25 @@
               <small v-if="finding.criteria">Critère : {{ finding.criteria }}</small>
               <small v-if="finding.cause">Cause : {{ finding.cause }}</small>
               <small v-if="finding.consequence">Conséquence : {{ finding.consequence }}</small>
+              <div v-if="findingEvents[finding.id]?.length" class="finding-events">
+                <strong>Historique des réponses</strong>
+                <div v-for="event in findingEvents[finding.id]" :key="event.id" class="finding-event">
+                  <small>{{ event.event_type === 'contradictory_response' ? 'Réponse contradictoire' : 'Réponse de la direction' }} · {{ new Date(event.created_at).toLocaleString('fr-FR') }}</small>
+                  <p>{{ event.content }}</p>
+                </div>
+              </div>
+              <form v-if="canSubmitResponse" class="response-form" @submit.prevent="addFindingEvent(finding)">
+                <label>Type de réponse
+                  <select v-model="responseTypes[finding.id]">
+                    <option value="management_response">Réponse de la direction</option>
+                    <option value="contradictory_response">Réponse contradictoire</option>
+                  </select>
+                </label>
+                <label>Réponse / observations
+                  <textarea v-model="responseDrafts[finding.id]" required minlength="3" maxlength="20000" rows="2"></textarea>
+                </label>
+                <button class="secondary-button" type="submit" :disabled="saving || !responseDrafts[finding.id]?.trim()">Ajouter à l'historique</button>
+              </form>
             </div>
             <span class="status" :class="'severity-' + finding.severity">{{ severityLabel(finding.severity) }}</span>
           </li>
@@ -161,10 +180,14 @@ const auth = useAuthStore();
 const canCreate = computed(() => auth.canAccessModule('audits', 'create'));
 const canManageScope = computed(() => auth.canAccessModule('audits', 'manage_scope'));
 const canManageFindings = computed(() => auth.canAccessModule('audits', 'manage_findings'));
+const canSubmitResponse = computed(() => auth.canAccessModule('audits', 'submit_response'));
 const programs = ref([]);
 const engagements = ref([]);
 const scopeItems = ref([]);
 const findings = ref([]);
+const findingEvents = ref({});
+const responseDrafts = reactive({});
+const responseTypes = reactive({});
 const selectedEngagement = ref(null);
 const selectedEngagementId = computed(() => selectedEngagement.value?.id || null);
 const loading = ref(false);
@@ -207,11 +230,16 @@ async function loadScope(id) {
     scopeLoading.value = false;
   }
 }
+async function loadFindingEvents(findingId) {
+  const { data } = await apiClient.get(`/audits/findings/${findingId}/events`);
+  findingEvents.value = { ...findingEvents.value, [findingId]: data };
+}
 async function loadFindings(id) {
   findingsLoading.value = true;
   try {
     const { data } = await apiClient.get(`/audits/engagements/${id}/findings`);
     findings.value = data;
+    await Promise.all(data.map((finding) => loadFindingEvents(finding.id)));
   } finally {
     findingsLoading.value = false;
   }
@@ -274,6 +302,7 @@ async function selectEngagement(engagement) {
   selectedEngagement.value = engagement;
   scopeItems.value = [];
   findings.value = [];
+  findingEvents.value = {};
   clearMessages();
   try {
     await Promise.all([loadScope(engagement.id), loadFindings(engagement.id)]);
@@ -297,6 +326,25 @@ async function createFinding() {
     await loadFindings(selectedEngagement.value.id);
   } catch (err) {
     error.value = err.response?.data?.detail || 'L’enregistrement du constat a échoué.';
+  } finally {
+    saving.value = false;
+  }
+}
+async function addFindingEvent(finding) {
+  const content = responseDrafts[finding.id]?.trim();
+  if (!content) return;
+  clearMessages();
+  saving.value = true;
+  try {
+    await apiClient.post(`/audits/findings/${finding.id}/events`, {
+      event_type: responseTypes[finding.id] || 'management_response',
+      content,
+    });
+    responseDrafts[finding.id] = '';
+    success.value = 'Réponse ajoutée à l’historique du constat.';
+    await loadFindingEvents(finding.id);
+  } catch (err) {
+    error.value = err.response?.data?.detail || 'Impossible d’ajouter cette réponse.';
   } finally {
     saving.value = false;
   }
@@ -358,6 +406,10 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .scope-panel { margin-top: 1rem; }
 .finding-section { border-top: 1px solid #e2e8f0; margin-top: 1.3rem; padding-top: 1.2rem; }
 .finding-item { align-items: flex-start !important; }
+.finding-events { margin-top: .7rem; border-left: 2px solid #c4b5fd; padding-left: .7rem; }
+.finding-event { margin-top: .45rem; }
+.finding-event p { margin: .2rem 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .82rem; }
+.response-form { display: grid; gap: .55rem; margin-top: .7rem; padding-top: .7rem; border-top: 1px dashed #cbd5e1; }
 .status.severity-low { background: #dcfce7; color: #166534; }
 .status.severity-moderate { background: #fef3c7; color: #92400e; }
 .status.severity-high { background: #ffedd5; color: #9a3412; }
