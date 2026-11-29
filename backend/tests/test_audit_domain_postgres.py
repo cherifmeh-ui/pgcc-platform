@@ -245,6 +245,7 @@ async def test_audit_finding_decisions_are_append_only():
                 response = AuditFindingEvent(
                     finding_id=finding.id,
                     event_type="management_response",
+                    sequence_number=1,
                     content="Une action corrective est planifiée.",
                     created_by_id=respondent.id,
                 )
