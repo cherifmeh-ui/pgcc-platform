@@ -9,7 +9,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.models.audit import AuditEngagement, AuditFinding, AuditFindingEvent, AuditProgram, AuditScopeItem
+from app.models.audit import AuditEngagement, AuditFinding, AuditFindingDecision, AuditFindingEvent, AuditProgram, AuditScopeItem
 from app.models.user import User
 
 DATABASE_URL = os.getenv("PGCC_INTEGRATION_DATABASE_URL")
@@ -174,6 +174,100 @@ async def test_audit_scope_is_append_only_and_supersession_is_single_use():
                 assert superseding.supersedes_scope_item_id == original_id
                 assert superseding.is_included is False
 
+            await outer.rollback()
+    finally:
+        await engine.dispose()
+
+
+
+@pytest.mark.asyncio
+async def test_audit_finding_decisions_are_append_only():
+    engine = create_async_engine(DATABASE_URL, pool_size=2, max_overflow=0)
+    try:
+        async with engine.connect() as connection:
+            outer = await connection.begin()
+            sessions = async_sessionmaker(
+                bind=connection,
+                expire_on_commit=False,
+                join_transaction_mode="create_savepoint",
+            )
+            marker = uuid4().hex
+            async with sessions() as session:
+                actor = User(
+                    email=f"audit-decision-{marker}@example.invalid",
+                    full_name="Audit decision integration test",
+                    role="admin",
+                    password_hash="not-used",
+                    is_active=True,
+                )
+                respondent = User(
+                    email=f"audit-respondent-{marker}@example.invalid",
+                    full_name="Audit response integration test",
+                    role="viewer",
+                    password_hash="not-used",
+                    is_active=True,
+                )
+                session.add_all([actor, respondent])
+                await session.flush()
+                program = AuditProgram(
+                    code=f"DEC-{marker[:12]}",
+                    title="Decision fixture",
+                    created_by_id=actor.id,
+                )
+                session.add(program)
+                await session.flush()
+                engagement = AuditEngagement(
+                    program_id=program.id,
+                    reference=f"DEC-M-{marker[:12]}",
+                    title="Decision mission fixture",
+                    created_by_id=actor.id,
+                )
+                session.add(engagement)
+                await session.flush()
+                finding = AuditFinding(
+                    engagement_id=engagement.id,
+                    reference=f"DEC-F-{marker[:8]}",
+                    title="Constat pour décision indépendante",
+                    severity="moderate",
+                    condition="La réponse doit être évaluée indépendamment.",
+                    created_by_id=actor.id,
+                )
+                session.add(finding)
+                await session.flush()
+                response = AuditFindingEvent(
+                    finding_id=finding.id,
+                    event_type="management_response",
+                    content="Une action corrective est planifiée.",
+                    created_by_id=respondent.id,
+                )
+                session.add(response)
+                await session.flush()
+                decision = AuditFindingDecision(
+                    finding_id=finding.id,
+                    response_event_id=response.id,
+                    decision="accepted",
+                    rationale="La réponse est suffisamment étayée.",
+                    created_by_id=actor.id,
+                )
+                session.add(decision)
+                await session.flush()
+                decision_id = decision.id
+
+                with pytest.raises(DBAPIError, match="append-only"):
+                    async with session.begin_nested():
+                        await session.execute(
+                            update(AuditFindingDecision)
+                            .where(AuditFindingDecision.id == decision_id)
+                            .values(rationale="Motif altéré")
+                        )
+
+                with pytest.raises(DBAPIError, match="append-only"):
+                    async with session.begin_nested():
+                        await session.execute(
+                            delete(AuditFindingDecision).where(
+                                AuditFindingDecision.id == decision_id
+                            )
+                        )
             await outer.rollback()
     finally:
         await engine.dispose()
