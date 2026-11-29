@@ -293,3 +293,26 @@ Analyse de l'échec : le mock Playwright du scénario Audit renvoyait systémati
 Correctif commité sur la branche de travail : `39f7c91221d32148e718ee73659c7d2ba358c508`. Le mock conserve désormais le constat créé et le restitue lors des GET ultérieurs. La CI de ce nouveau commit doit encore être exécutée et réussir avant de considérer la tranche Audit comme validée.
 
 Aucun merge effectué. La branche `main` reste inchangée. La Phase 0 n'est pas déclarée clôturée et le domaine Audit n'est pas déclaré prêt pour production.
+
+## Mise à jour — 29 novembre 2026 (validation CI et décisions indépendantes des constats)
+
+### Validation du socle précédent
+Le workflow GitHub Actions du commit `23d4a267443f3034268883be263a9ca1dfe04851` est terminé avec succès : les cinq jobs (backend, frontend/Playwright, intégration PostgreSQL, Compose smoke et production runtime smoke) sont verts. Cette validation couvre le correctif du mock Playwright du domaine Audit, ainsi que le socle présent à ce SHA.
+
+### Nouvelle tranche en cours — décision indépendante
+Sur la branche de travail, une migration additive `0043_audit_finding_decisions` et les composants associés ont été ajoutés :
+- modèle `AuditFindingDecision`, lié au constat et à une réponse précise ;
+- décisions contrôlées : `accepted`, `rejected`, `revision_requested`, avec motif obligatoire ;
+- contrainte d'unicité : une seule décision par événement de réponse ; toute nouvelle réponse reçoit son propre événement et peut être examinée à nouveau ;
+- API de lecture et de création protégée par `audits.read` et `audits.validate_decision` ;
+- séparation des tâches côté serveur : l'auteur du constat et l'auteur de la réponse ne peuvent pas décider sur cette réponse ;
+- verrouillage PostgreSQL du constat lors de la soumission d'une réponse et lors de sa décision, afin de sérialiser ces deux opérations ;
+- la décision porte obligatoirement sur le dernier événement du constat au moment de l'examen ;
+- événements de décision append-only, avec trigger PostgreSQL et garde équivalente pour le schéma de développement ;
+- journalisation transactionnelle via `audit_outbox` ;
+- UI d'historique et de décision indépendante ; parcours Playwright étendu ;
+- tests de schéma, RBAC restrictif, garde migration/API et immutabilité PostgreSQL.
+
+La permission `validate_decision` reste réservée au rôle administrateur dans la matrice actuelle. C'est un choix conservateur de développement, pas une décision d'organisation CTF : les rôles réels de validation, délégations et séparation auditeur/audité devront être formellement confirmés avant la recette.
+
+**État de validation de cette nouvelle tranche :** CI à exécuter sur le HEAD courant. La réussite du SHA `23d4a26` ne vaut pas validation des commits `0043` et suivants. Aucun merge, aucun changement de `main`, aucune déclaration de préparation production.
