@@ -11,6 +11,7 @@ test('audit workspace creates a program, an engagement and an immutable scope en
   let engagementPayload = null;
   let scopePayload = null;
   let findingEvents = [];
+  let findingDecisions = [];
 
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request();
@@ -29,7 +30,7 @@ test('audit workspace creates a program, an engagement and an immutable scope en
         },
       };
     } else if (url.pathname === '/api/v1/me/permissions' && method === 'GET') {
-      body = { permissions: { audits: ['read', 'create', 'manage_scope', 'manage_findings', 'submit_response'], dashboard: ['read'] } };
+      body = { permissions: { audits: ['read', 'create', 'manage_scope', 'manage_findings', 'submit_response', 'validate_decision'], dashboard: ['read'] } };
     } else if (url.pathname === '/api/v1/audits/programs' && method === 'GET') {
       body = programs;
     } else if (url.pathname === '/api/v1/audits/programs' && method === 'POST') {
@@ -70,7 +71,7 @@ test('audit workspace creates a program, an engagement and an immutable scope en
         id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0004',
         engagement_id: engagementId,
         ...payload,
-        created_by_id: 'audit-e2e-admin',
+        created_by_id: 'audit-e2e-finding-author',
         created_at: '2026-11-29T09:15:00Z',
       };
       findings = [body];
@@ -78,13 +79,28 @@ test('audit workspace creates a program, an engagement and an immutable scope en
       return;
     } else if (url.pathname === '/api/v1/audits/findings/f3a50b48-0a17-4c4b-93d2-7f1b0a0a0004/events' && method === 'GET') {
       body = findingEvents;
+    } else if (url.pathname === '/api/v1/audits/findings/f3a50b48-0a17-4c4b-93d2-7f1b0a0a0004/decisions' && method === 'GET') {
+      body = findingDecisions;
+    } else if (url.pathname === '/api/v1/audits/findings/f3a50b48-0a17-4c4b-93d2-7f1b0a0a0004/decisions' && method === 'POST') {
+      const payload = request.postDataJSON();
+      const created = {
+        id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0006',
+        finding_id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0004',
+        ...payload,
+        created_by_id: 'audit-e2e-admin',
+        created_at: '2026-11-29T09:25:00Z',
+      };
+      findingDecisions = [created];
+      body = created;
+      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(body) });
+      return;
     } else if (url.pathname === '/api/v1/audits/findings/f3a50b48-0a17-4c4b-93d2-7f1b0a0a0004/events' && method === 'POST') {
       const payload = request.postDataJSON();
       const created = {
         id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0005',
         finding_id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0004',
         ...payload,
-        created_by_id: 'audit-e2e-admin',
+        created_by_id: 'audit-e2e-management',
         created_at: '2026-11-29T09:20:00Z',
       };
       findingEvents = [created];
@@ -183,4 +199,9 @@ test('audit workspace creates a program, an engagement and an immutable scope en
   await findingPanel.getByLabel('Réponse / observations').fill('Le périmètre de contrôle doit être précisé.');
   await findingPanel.getByRole('button', { name: "Ajouter à l'historique" }).click();
   await expect(findingPanel.getByText('Le périmètre de contrôle doit être précisé.')).toBeVisible();
+  await findingPanel.getByLabel('Décision').selectOption('accepted');
+  await findingPanel.getByLabel('Motif de décision').fill('La réponse est documentée et vérifiable.');
+  await findingPanel.getByRole('button', { name: 'Enregistrer la décision' }).click();
+  await expect(findingPanel.getByText('La réponse est documentée et vérifiable.')).toBeVisible();
+  await expect(findingPanel.getByText('Réponse acceptée', { exact: true })).toBeVisible();
 });
