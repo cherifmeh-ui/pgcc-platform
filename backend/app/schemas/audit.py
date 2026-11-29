@@ -137,3 +137,25 @@ class AuditFindingResponse(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class AuditFindingEventCreate(BaseModel):
+    event_type: str = Field(pattern=r"^(management_response|contradictory_response)$")
+    content: str = Field(min_length=3, max_length=20000)
+
+    @model_validator(mode="after")
+    def validate_content(self):
+        if not self.content.strip():
+            raise ValueError("Le contenu de la réponse ne peut pas être vide.")
+        return self
+
+
+class AuditFindingEventResponse(BaseModel):
+    id: UUID
+    finding_id: UUID
+    event_type: str
+    content: str
+    created_by_id: UUID
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
