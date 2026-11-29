@@ -1,12 +1,12 @@
 """Add monotonic per-finding sequence numbers to response events.
 
-Revision ID: 0044_audit_finding_event_sequence
+Revision ID: 0044_finding_event_seq
 Revises: 0043_audit_finding_decisions
 """
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0044_audit_finding_event_sequence"
+revision = "0044_finding_event_seq"
 down_revision = "0043_audit_finding_decisions"
 branch_labels = None
 depends_on = None
