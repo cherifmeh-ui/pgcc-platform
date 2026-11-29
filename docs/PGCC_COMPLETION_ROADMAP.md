@@ -327,3 +327,6 @@ Une revue complémentaire a identifié une limite des horodatages PostgreSQL `no
 - schéma de réponse API et fixtures de tests alignés.
 
 Cette correction est préventive : elle évite qu'une réponse créée après une attente de verrou soit considérée à tort comme antérieure à une réponse déjà enregistrée.
+
+### Tests d'autorisation au niveau API
+En complément des contrôles statiques et du test PostgreSQL d'immutabilité, des tests asynchrones appellent directement le point d'entrée de décision avec une session simulée : ils vérifient le parcours autorisé d'un réviseur indépendant, le refus HTTP 403 de l'auteur du constat, le refus HTTP 403 de l'auteur de la réponse et l'absence de mutation en cas de refus. Ces tests sont inclus dans le prochain passage CI.
