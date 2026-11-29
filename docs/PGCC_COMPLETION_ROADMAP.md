@@ -263,3 +263,19 @@ Au 29 novembre 2026 :
 La CI verte sur `d451b7c` ne valide pas les nouveaux changements du domaine Audit. Le SHA courant devra passer l'ensemble des jobs backend, PostgreSQL, frontend/Playwright, Compose et runtime avant que cette tranche soit considérée comme validée.
 
 **État global : développement en cours ; PGCC n'est pas terminé et n'est pas déclaré prêt pour production.**
+
+
+## Mise à jour — 29 novembre 2026 (cycle de réponse des constats)
+
+Le domaine Audit a progressé au-delà du registre initial :
+- Migration additive `0042_audit_finding_events` après `0041_audit_findings`.
+- Nouveau modèle `AuditFindingEvent` lié à un constat, avec deux types explicites : réponse de la direction et réponse contradictoire.
+- Les événements sont append-only au niveau PostgreSQL (UPDATE/DELETE interdits), avec auteur et horodatage.
+- API de consultation et d'ajout des réponses, protégée par les permissions serveur `audits.read` et `audits.submit_response`, et journalisée dans l'outbox transactionnelle.
+- Interface : historique visible par constat et formulaire de réponse/contradictoire. La sélection d'une mission charge désormais les constats et leur historique.
+- Tests ajoutés : validation de schéma, RBAC négatif, garde-fous migration/API, test PostgreSQL d'immutabilité et parcours navigateur de réponse contradictoire.
+- Le workflow Alembic attend désormais `0042_audit_finding_events`.
+
+HEAD de travail : `0b32fd5a7db0b35484310ed1351a6f2b82ff68dc`. Les exécutions GitHub Actions de ce HEAD sont encore en file d'attente ; aucune validation CI n'est revendiquée. La PR #1 demeure en Draft et `main` n'a pas été modifiée.
+
+Limites fonctionnelles assumées à ce stade : ces événements enregistrent les réponses et contestations, mais ne constituent pas encore une validation indépendante, une décision de clôture, une preuve documentaire ou une recommandation. Ces capacités seront livrées dans des tranches séparées, avec permissions et règles d'approbation explicitement testées.
