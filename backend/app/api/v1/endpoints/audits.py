@@ -8,11 +8,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_permission
 from app.core.database import get_db
-from app.models.audit import AuditEngagement, AuditFinding, AuditProgram, AuditScopeItem
+from app.models.audit import AuditEngagement, AuditFinding, AuditFindingEvent, AuditProgram, AuditScopeItem
 from app.models.user import User
 from app.schemas.audit import (
     AuditEngagementCreate, AuditEngagementResponse,
-    AuditFindingCreate, AuditFindingResponse,
+    AuditFindingCreate, AuditFindingResponse, AuditFindingEventCreate, AuditFindingEventResponse,
     AuditProgramCreate, AuditProgramResponse,
     AuditScopeItemCreate, AuditScopeItemResponse,
 )
@@ -318,3 +318,79 @@ async def create_finding(
         await db.rollback()
         raise
     return finding
+
+
+
+@router.get(
+    "/findings/{finding_id}/events",
+    response_model=list[AuditFindingEventResponse],
+)
+async def list_finding_events(
+    finding_id: UUID,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("audits", "read"),
+):
+    exists = await db.scalar(
+        select(AuditFinding.id).where(AuditFinding.id == finding_id)
+    )
+    if exists is None:
+        raise HTTPException(status_code=404, detail="Constat d'audit introuvable.")
+    result = await db.execute(
+        select(AuditFindingEvent)
+        .where(AuditFindingEvent.finding_id == finding_id)
+        .order_by(AuditFindingEvent.created_at, AuditFindingEvent.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return result.scalars().all()
+
+
+@router.post(
+    "/findings/{finding_id}/events",
+    response_model=AuditFindingEventResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_finding_event(
+    finding_id: UUID,
+    payload: AuditFindingEventCreate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("audits", "submit_response"),
+):
+    finding = await db.scalar(
+        select(AuditFinding).where(AuditFinding.id == finding_id)
+    )
+    if finding is None:
+        raise HTTPException(status_code=404, detail="Constat d'audit introuvable.")
+    event = AuditFindingEvent(
+        finding_id=finding_id,
+        event_type=payload.event_type,
+        content=payload.content.strip(),
+        created_by_id=current_user.id,
+    )
+    db.add(event)
+    try:
+        await db.flush()
+        await enqueue_audit_event(
+            db,
+            user_email=current_user.email,
+            action="ADD_FINDING_EVENT",
+            resource="audits",
+            resource_id=str(finding_id),
+            details=f"Réponse ajoutée au constat {finding.reference}: {payload.event_type}",
+            request=request,
+        )
+        await db.commit()
+        await db.refresh(event)
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="L'événement de réponse ne respecte pas les contraintes d'intégrité.",
+        ) from exc
+    except Exception:
+        await db.rollback()
+        raise
+    return event
