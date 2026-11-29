@@ -68,7 +68,7 @@ async def test_audit_scope_is_append_only_and_supersession_is_single_use():
                     condition="Les revues périodiques ne sont pas tracées",
                     cause="Absence de procédure formalisée",
                     consequence="Maintien possible de droits excessifs",
-                    created_by_id=finding_author.id,
+                    created_by_id=actor.id,
                 )
                 session.add(finding)
                 await session.flush()
