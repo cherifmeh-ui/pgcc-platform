@@ -26,12 +26,17 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["finding_id"], ["audit_findings.id"], ondelete="RESTRICT"),
         sa.ForeignKeyConstraint(["response_event_id"], ["audit_finding_events.id"], ondelete="RESTRICT"),
         sa.ForeignKeyConstraint(["created_by_id"], ["users.id"], ondelete="RESTRICT"),
-        sa.UniqueConstraint("response_event_id", name="uq_audit_finding_decisions_response_event"),
         sa.CheckConstraint(
             "decision IN ('accepted', 'rejected', 'revision_requested')",
             name="ck_audit_finding_decisions_decision",
         ),
         sa.CheckConstraint("btrim(rationale) <> ''", name="ck_audit_finding_decisions_rationale_nonblank"),
+    )
+    op.create_index(
+        "uq_audit_finding_decisions_response_event",
+        "audit_finding_decisions",
+        ["response_event_id"],
+        unique=True,
     )
     op.create_index(
         "ix_audit_finding_decisions_finding_created",
@@ -58,4 +63,5 @@ def downgrade() -> None:
     op.execute("DROP TRIGGER IF EXISTS trg_audit_finding_decisions_append_only ON audit_finding_decisions")
     op.execute("DROP FUNCTION IF EXISTS pgcc_prevent_audit_finding_decision_mutation()")
     op.drop_index("ix_audit_finding_decisions_finding_created", table_name="audit_finding_decisions")
+    op.drop_index("uq_audit_finding_decisions_response_event", table_name="audit_finding_decisions")
     op.drop_table("audit_finding_decisions")
