@@ -9,7 +9,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.models.audit import AuditEngagement, AuditFinding, AuditProgram, AuditScopeItem
+from app.models.audit import AuditEngagement, AuditFinding, AuditFindingEvent, AuditProgram, AuditScopeItem
 from app.models.user import User
 
 DATABASE_URL = os.getenv("PGCC_INTEGRATION_DATABASE_URL")
@@ -73,6 +73,30 @@ async def test_audit_scope_is_append_only_and_supersession_is_single_use():
                 session.add(finding)
                 await session.flush()
                 finding_id = finding.id
+
+                response_event = AuditFindingEvent(
+                    finding_id=finding_id,
+                    event_type="management_response",
+                    content="La procédure corrective est en cours de formalisation.",
+                    created_by_id=actor.id,
+                )
+                session.add(response_event)
+                await session.flush()
+                event_id = response_event.id
+
+                with pytest.raises(DBAPIError, match="append-only"):
+                    async with session.begin_nested():
+                        await session.execute(
+                            update(AuditFindingEvent)
+                            .where(AuditFindingEvent.id == event_id)
+                            .values(content="Réponse altérée")
+                        )
+
+                with pytest.raises(DBAPIError, match="append-only"):
+                    async with session.begin_nested():
+                        await session.execute(
+                            delete(AuditFindingEvent).where(AuditFindingEvent.id == event_id)
+                        )
 
                 with pytest.raises(DBAPIError, match="immutable"):
                     async with session.begin_nested():
