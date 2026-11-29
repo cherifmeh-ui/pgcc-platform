@@ -159,7 +159,8 @@ import { useAuthStore } from '@/stores/auth';
 
 const auth = useAuthStore();
 const canCreate = computed(() => auth.canAccessModule('audits', 'create'));
-const canManageScope = computed(() => auth.canAccessModule('audits', 'manage_scope'));\nconst canManageFindings = computed(() => auth.canAccessModule('audits', 'manage_findings'));
+const canManageScope = computed(() => auth.canAccessModule('audits', 'manage_scope'));
+const canManageFindings = computed(() => auth.canAccessModule('audits', 'manage_findings'));
 const programs = ref([]);
 const engagements = ref([]);
 const scopeItems = ref([]);\nconst findings = ref([]);
