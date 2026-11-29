@@ -77,6 +77,7 @@ async def test_audit_scope_is_append_only_and_supersession_is_single_use():
                 response_event = AuditFindingEvent(
                     finding_id=finding_id,
                     event_type="management_response",
+                    sequence_number=1,
                     content="La procédure corrective est en cours de formalisation.",
                     created_by_id=actor.id,
                 )
