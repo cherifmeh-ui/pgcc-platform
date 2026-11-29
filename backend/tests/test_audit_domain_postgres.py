@@ -260,6 +260,17 @@ async def test_audit_finding_decisions_are_append_only():
                 await session.flush()
                 decision_id = decision.id
 
+                with pytest.raises(IntegrityError):
+                    async with session.begin_nested():
+                        session.add(AuditFindingDecision(
+                            finding_id=finding.id,
+                            response_event_id=response.id,
+                            decision="rejected",
+                            rationale="Deuxième décision pour la même réponse interdite.",
+                            created_by_id=finding_author.id,
+                        ))
+                        await session.flush()
+
                 with pytest.raises(DBAPIError, match="append-only"):
                     async with session.begin_nested():
                         await session.execute(
