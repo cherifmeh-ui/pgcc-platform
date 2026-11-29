@@ -72,6 +72,21 @@ async def lifespan(app: FastAPI):
                 BEFORE UPDATE OR DELETE ON audit_finding_events
                 FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_audit_finding_event_mutation()
             """))
+            await conn.execute(text("""
+                CREATE OR REPLACE FUNCTION pgcc_prevent_audit_finding_decision_mutation()
+                RETURNS trigger AS $finding_decision$
+                BEGIN
+                    RAISE EXCEPTION 'Audit finding decisions are append-only'
+                        USING ERRCODE = '55000';
+                END;
+                $finding_decision$ LANGUAGE plpgsql;
+            """))
+            await conn.execute(text("DROP TRIGGER IF EXISTS trg_audit_finding_decisions_append_only ON audit_finding_decisions"))
+            await conn.execute(text("""
+                CREATE TRIGGER trg_audit_finding_decisions_append_only
+                BEFORE UPDATE OR DELETE ON audit_finding_decisions
+                FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_audit_finding_decision_mutation()
+            """))
             # create_all does not manage PostgreSQL triggers; mirror the Alembic
             # append-only guards in disposable development schemas.
             await conn.execute(text("""
