@@ -33,7 +33,7 @@ La **mise en service CTF** est une acceptation distincte : recette utilisateur, 
 | Actions et plans de traitement | Présent, maturité à confirmer | cycle de vie complet, liens preuves/risques/audits, échéances, vérification indépendante, relances |
 | Conformité ISO | Partiel | catalogue et provenance des 93 contrôles, applicabilité, évaluations, preuves, SoA, workflow et exports |
 | Documents / GED / RAG | Partiel | recherche vectorielle exploitable, rétention, chiffrement au repos, cycle de vie, tests ACL de bout en bout et gouvernance des modèles |
-| Audits | Socle API/DB partiel livré | UI des constats, cycle de vie, contradictoire, preuves, recommandations, liens risques/actions et rapports |
+| Audits | Socle programmes/missions/périmètres et registre des constats UI/API/DB livré ; CI en attente | cycle de vie, contradictoire, preuves, recommandations, liens risques/actions et rapports |
 | Gouvernance | Partiel / domaine dédié à construire | directions/entités, propriétaires, politiques, objectifs, décisions, délégations et approbations |
 | Notifications et workflows transverses | Partiel | moteur d'échéances, notifications in-app/email, retries, préférences, anti-doublon et audit |
 | Pilotage et reporting DG/PDG | Partiel | dictionnaire KPI, tableaux consolidés, filtres/périodes, exports PDF/CSV/XLSX, traçabilité et contrôle d'accès |
