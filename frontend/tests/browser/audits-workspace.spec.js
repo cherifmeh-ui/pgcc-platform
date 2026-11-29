@@ -100,6 +100,7 @@ test('audit workspace creates a program, an engagement and an immutable scope en
         id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0005',
         finding_id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0004',
         ...payload,
+        sequence_number: 1,
         created_by_id: 'audit-e2e-management',
         created_at: '2026-11-29T09:20:00Z',
       };
