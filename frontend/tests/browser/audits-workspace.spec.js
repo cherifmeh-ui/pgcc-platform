@@ -134,6 +134,7 @@ test('audit workspace creates a program, an engagement and an immutable scope en
     target_reference: 'APP-ERP',
     description: 'Application ERP',
     is_included: true,
-    supersedes_scope_item_id: null,
   });
+  // The optional supersession field is intentionally omitted for a first entry.
+  expect(scopePayload).not.toHaveProperty('supersedes_scope_item_id');
 });
