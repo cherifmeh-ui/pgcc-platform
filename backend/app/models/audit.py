@@ -151,3 +151,27 @@ class AuditFinding(Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
     )
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, server_default=text("now()"))
+
+
+class AuditFindingEvent(Base):
+    """Append-only responses and challenges attached to an immutable finding."""
+    __tablename__ = "audit_finding_events"
+    __table_args__ = (
+        CheckConstraint(
+            "event_type IN ('management_response', 'contradictory_response')",
+            name="ck_audit_finding_events_type",
+        ),
+        CheckConstraint("btrim(content) <> ''", name="ck_audit_finding_events_content_nonblank"),
+        Index("ix_audit_finding_events_finding_created", "finding_id", "created_at", "id"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    finding_id = Column(
+        UUID(as_uuid=True), ForeignKey("audit_findings.id", ondelete="RESTRICT"), nullable=False
+    )
+    event_type = Column(String(30), nullable=False)
+    content = Column(Text, nullable=False)
+    created_by_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, server_default=text("now()"))
