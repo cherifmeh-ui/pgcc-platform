@@ -1,8 +1,11 @@
 """Regression guards for the initial business audit domain."""
 from pathlib import Path
 import ast
+from uuid import uuid4
+from unittest.mock import AsyncMock, Mock
 
 import pytest
+from fastapi import HTTPException
 from pydantic import ValidationError
 
 from app.schemas.audit import (
@@ -217,3 +220,123 @@ def test_audit_finding_event_sequence_migration_is_backfilled_and_unique():
     assert "ck_audit_finding_events_sequence_positive" in model
     assert "sequence_number=next_sequence" in endpoint
     assert "order_by(AuditFindingEvent.sequence_number.desc())" in endpoint
+
+
+@pytest.mark.asyncio
+async def test_audit_finding_decision_api_allows_only_independent_reviewer(monkeypatch):
+    from app.api.v1.endpoints import audits
+    from app.models.audit import AuditFinding, AuditFindingEvent
+    from app.models.user import User
+
+    finding_id = uuid4()
+    author_id = uuid4()
+    respondent_id = uuid4()
+    reviewer_id = uuid4()
+    finding = AuditFinding(
+        id=finding_id,
+        created_by_id=author_id,
+        reference="F-API-001",
+    )
+    response = AuditFindingEvent(
+        id=uuid4(),
+        finding_id=finding_id,
+        event_type="management_response",
+        sequence_number=1,
+        content="Réponse de la direction.",
+        created_by_id=respondent_id,
+    )
+    reviewer = User(
+        id=reviewer_id,
+        email="reviewer@example.invalid",
+        full_name="Reviewer",
+        role="admin",
+        password_hash="not-used",
+        is_active=True,
+    )
+    db = Mock()
+    db.scalar = AsyncMock(side_effect=[finding, response, response])
+    db.add = Mock()
+    db.flush = AsyncMock()
+    db.commit = AsyncMock()
+    db.refresh = AsyncMock()
+    db.rollback = AsyncMock()
+    monkeypatch.setattr(audits, "enqueue_audit_event", AsyncMock())
+
+    result = await audits.decide_finding_response(
+        finding_id=finding_id,
+        payload=AuditFindingDecisionCreate(
+            response_event_id=response.id,
+            decision="accepted",
+            rationale="La réponse est documentée.",
+        ),
+        request=None,
+        db=db,
+        current_user=reviewer,
+    )
+
+    assert result.finding_id == finding_id
+    assert result.response_event_id == response.id
+    assert result.created_by_id == reviewer_id
+    db.add.assert_called_once()
+    db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_audit_finding_decision_api_rejects_finding_author_and_response_author():
+    from app.api.v1.endpoints import audits
+    from app.models.audit import AuditFinding, AuditFindingEvent
+    from app.models.user import User
+
+    finding_id = uuid4()
+    author_id = uuid4()
+    respondent_id = uuid4()
+    response = AuditFindingEvent(
+        id=uuid4(),
+        finding_id=finding_id,
+        event_type="management_response",
+        sequence_number=1,
+        content="Réponse de la direction.",
+        created_by_id=respondent_id,
+    )
+    payload = AuditFindingDecisionCreate(
+        response_event_id=response.id,
+        decision="accepted",
+        rationale="Motif suffisamment détaillé.",
+    )
+
+    for actor_id, expected_message in (
+        (author_id, "L'auteur du constat"),
+        (respondent_id, "L'auteur de la réponse"),
+    ):
+        finding = AuditFinding(
+            id=finding_id,
+            created_by_id=author_id,
+            reference="F-API-002",
+        )
+        actor = User(
+            id=actor_id,
+            email=f"{actor_id}@example.invalid",
+            full_name="Actor",
+            role="admin",
+            password_hash="not-used",
+            is_active=True,
+        )
+        db = Mock()
+        db.scalar = AsyncMock(side_effect=[finding, response, response])
+        db.add = Mock()
+        db.flush = AsyncMock()
+        db.commit = AsyncMock()
+        db.rollback = AsyncMock()
+
+        with pytest.raises(HTTPException) as error:
+            await audits.decide_finding_response(
+                finding_id=finding_id,
+                payload=payload,
+                request=None,
+                db=db,
+                current_user=actor,
+            )
+        assert error.value.status_code == 403
+        assert expected_message in error.value.detail
+        db.add.assert_not_called()
+        db.commit.assert_not_awaited()
