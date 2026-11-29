@@ -212,7 +212,7 @@ jobs:
           delete_rule=$(docker exec "$postgres_container" psql -U pgcc_test -d pgcc_legacy_test -Atc "SELECT confdeltype FROM pg_constraint WHERE conname = 'fk_action_items_risk_id_risks_restrict'")
           test "$delete_rule" = "r"
           version=$(docker exec "$postgres_container" psql -U pgcc_test -d pgcc_legacy_test -Atc "SELECT version_num FROM alembic_version")
-          test "$version" = "0044_audit_finding_event_sequence"
+          test "$version" = "0044_finding_event_seq"
       - name: Verify PostgreSQL backup and restore
         shell: bash
         run: |
