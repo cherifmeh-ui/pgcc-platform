@@ -41,6 +41,21 @@ async def lifespan(app: FastAPI):
                 BEFORE UPDATE OR DELETE ON audit_scope_items
                 FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_audit_scope_item_mutation()
             """))
+            await conn.execute(text("""
+                CREATE OR REPLACE FUNCTION pgcc_prevent_audit_finding_mutation()
+                RETURNS trigger AS $audit_finding$
+                BEGIN
+                    RAISE EXCEPTION 'Audit findings are immutable; record a separate lifecycle event'
+                        USING ERRCODE = '55000';
+                END;
+                $audit_finding$ LANGUAGE plpgsql;
+            """))
+            await conn.execute(text("DROP TRIGGER IF EXISTS trg_audit_findings_append_only ON audit_findings"))
+            await conn.execute(text("""
+                CREATE TRIGGER trg_audit_findings_append_only
+                BEFORE UPDATE OR DELETE ON audit_findings
+                FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_audit_finding_mutation()
+            """))
             # create_all does not manage PostgreSQL triggers; mirror the Alembic
             # append-only guards in disposable development schemas.
             await conn.execute(text("""
