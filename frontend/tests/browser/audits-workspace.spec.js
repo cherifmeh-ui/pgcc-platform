@@ -200,7 +200,7 @@ test('audit workspace creates a program, an engagement and an immutable scope en
   await findingPanel.getByLabel('Réponse / observations').fill('Le périmètre de contrôle doit être précisé.');
   await findingPanel.getByRole('button', { name: "Ajouter à l'historique" }).click();
   await expect(findingPanel.getByText('Le périmètre de contrôle doit être précisé.')).toBeVisible();
-  await findingPanel.getByLabel('Décision').selectOption('accepted');
+  await findingPanel.getByRole('combobox', { name: 'Décision' }).selectOption('accepted');
   await findingPanel.getByLabel('Motif de décision').fill('La réponse est documentée et vérifiable.');
   await findingPanel.getByRole('button', { name: 'Enregistrer la décision' }).click();
   await expect(findingPanel.getByText('La réponse est documentée et vérifiable.')).toBeVisible();
