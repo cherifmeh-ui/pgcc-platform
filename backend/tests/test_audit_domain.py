@@ -200,4 +200,6 @@ def test_audit_finding_decision_migration_api_and_dev_guard():
     assert "response_event.created_by_id" in endpoint
     assert "finding.created_by_id" in endpoint
     assert "latest_event.id != response_event.id" in endpoint
+    response_submission = endpoint.split("async def add_finding_event", 1)[1].split("@router.get", 1)[0]
+    assert ".with_for_update()" in response_submission
     assert 'action="DECIDE_FINDING_RESPONSE"' in endpoint
