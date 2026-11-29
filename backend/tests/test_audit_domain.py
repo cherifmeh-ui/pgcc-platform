@@ -10,6 +10,7 @@ from app.schemas.audit import (
     AuditProgramCreate,
     AuditScopeItemCreate,
     AuditFindingEventCreate,
+    AuditFindingDecisionCreate,
 )
 from app.utils.rbac import role_has_permission
 
@@ -159,3 +160,44 @@ def test_audit_finding_event_migration_api_and_development_guard():
     assert "trg_audit_finding_events_append_only" in main
     assert 'require_permission("audits", "submit_response")' in endpoint
     assert 'action="ADD_FINDING_EVENT"' in endpoint
+
+
+def test_audit_finding_decision_schema_and_permission_are_restrictive():
+    decision = AuditFindingDecisionCreate(
+        response_event_id="10000000-0000-4000-8000-000000000043",
+        decision="accepted",
+        rationale="Réponse étayée par les éléments communiqués.",
+    )
+    assert decision.decision == "accepted"
+    with pytest.raises(ValidationError):
+        AuditFindingDecisionCreate(
+            response_event_id="10000000-0000-4000-8000-000000000043",
+            decision="closed",
+            rationale="Décision",
+        )
+    with pytest.raises(ValidationError):
+        AuditFindingDecisionCreate(
+            response_event_id="10000000-0000-4000-8000-000000000043",
+            decision="rejected",
+            rationale="   ",
+        )
+    assert role_has_permission("admin", "audits", "validate_decision")
+    assert not role_has_permission("auditor", "audits", "validate_decision")
+    assert not role_has_permission("executive", "audits", "validate_decision")
+
+
+def test_audit_finding_decision_migration_api_and_dev_guard():
+    migration = (ROOT / "migrations" / "versions" / "0043_audit_finding_decisions.py").read_text(encoding="utf-8")
+    main = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
+    endpoint = (ROOT / "app" / "api" / "v1" / "endpoints" / "audits.py").read_text(encoding="utf-8")
+    ast.parse(migration)
+    assert 'revision = "0043_audit_finding_decisions"' in migration
+    assert 'down_revision = "0042_audit_finding_events"' in migration
+    assert "trg_audit_finding_decisions_append_only" in migration
+    assert "trg_audit_finding_decisions_append_only" in main
+    assert 'require_permission("audits", "validate_decision")' in endpoint
+    assert ".with_for_update()" in endpoint
+    assert "response_event.created_by_id" in endpoint
+    assert "finding.created_by_id" in endpoint
+    assert "latest_event.id != response_event.id" in endpoint
+    assert 'action="DECIDE_FINDING_RESPONSE"' in endpoint
