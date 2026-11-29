@@ -8,10 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_permission
 from app.core.database import get_db
-from app.models.audit import AuditEngagement, AuditProgram, AuditScopeItem
+from app.models.audit import AuditEngagement, AuditFinding, AuditProgram, AuditScopeItem
 from app.models.user import User
 from app.schemas.audit import (
-    AuditEngagementCreate, AuditEngagementResponse,
+    AuditEngagementCreate, AuditEngagementResponse,\n    AuditFindingCreate, AuditFindingResponse,
     AuditProgramCreate, AuditProgramResponse,
     AuditScopeItemCreate, AuditScopeItemResponse,
 )
@@ -242,3 +242,78 @@ async def add_scope_item(
         await db.rollback()
         raise
     return item
+
+
+
+@router.get(
+    "/engagements/{engagement_id}/findings",
+    response_model=list[AuditFindingResponse],
+)
+async def list_findings(
+    engagement_id: UUID,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("audits", "read"),
+):
+    exists = await db.scalar(
+        select(AuditEngagement.id).where(AuditEngagement.id == engagement_id)
+    )
+    if exists is None:
+        raise HTTPException(status_code=404, detail="Mission d'audit introuvable.")
+    result = await db.execute(
+        select(AuditFinding)
+        .where(AuditFinding.engagement_id == engagement_id)
+        .order_by(AuditFinding.created_at, AuditFinding.reference)
+        .limit(limit)
+        .offset(offset)
+    )
+    return result.scalars().all()
+
+
+@router.post(
+    "/engagements/{engagement_id}/findings",
+    response_model=AuditFindingResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_finding(
+    engagement_id: UUID,
+    payload: AuditFindingCreate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("audits", "manage_findings"),
+):
+    exists = await db.scalar(
+        select(AuditEngagement.id).where(AuditEngagement.id == engagement_id)
+    )
+    if exists is None:
+        raise HTTPException(status_code=404, detail="Mission d'audit introuvable.")
+    finding = AuditFinding(
+        engagement_id=engagement_id,
+        **payload.model_dump(),
+        created_by_id=current_user.id,
+    )
+    db.add(finding)
+    try:
+        await db.flush()
+        await enqueue_audit_event(
+            db,
+            user_email=current_user.email,
+            action="CREATE_FINDING",
+            resource="audits",
+            resource_id=str(finding.id),
+            details=f"Constat {finding.reference} enregistré pour la mission {engagement_id}",
+            request=request,
+        )
+        await db.commit()
+        await db.refresh(finding)
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="La référence de constat existe déjà dans cette mission ou une contrainte d'intégrité est invalide.",
+        ) from exc
+    except Exception:
+        await db.rollback()
+        raise
+    return finding
