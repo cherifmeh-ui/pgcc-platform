@@ -9,7 +9,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.models.audit import AuditEngagement, AuditProgram, AuditScopeItem
+from app.models.audit import AuditEngagement, AuditFinding, AuditProgram, AuditScopeItem
 from app.models.user import User
 
 DATABASE_URL = os.getenv("PGCC_INTEGRATION_DATABASE_URL")
@@ -58,6 +58,35 @@ async def test_audit_scope_is_append_only_and_supersession_is_single_use():
                 )
                 session.add(engagement)
                 await session.flush()
+
+                finding = AuditFinding(
+                    engagement_id=engagement.id,
+                    reference=f"F-{marker[:8]}",
+                    title="Écart de maîtrise des accès",
+                    severity="high",
+                    criteria="Politique de contrôle des accès",
+                    condition="Les revues périodiques ne sont pas tracées",
+                    cause="Absence de procédure formalisée",
+                    consequence="Maintien possible de droits excessifs",
+                    created_by_id=actor.id,
+                )
+                session.add(finding)
+                await session.flush()
+                finding_id = finding.id
+
+                with pytest.raises(DBAPIError, match="immutable"):
+                    async with session.begin_nested():
+                        await session.execute(
+                            update(AuditFinding)
+                            .where(AuditFinding.id == finding_id)
+                            .values(title="Constat altéré")
+                        )
+
+                with pytest.raises(DBAPIError, match="immutable"):
+                    async with session.begin_nested():
+                        await session.execute(
+                            delete(AuditFinding).where(AuditFinding.id == finding_id)
+                        )
 
                 original = AuditScopeItem(
                     engagement_id=engagement.id,
