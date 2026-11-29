@@ -149,6 +149,27 @@
                   <p>{{ event.content }}</p>
                 </div>
               </div>
+              <div v-if="findingDecisions[finding.id]?.length" class="finding-decisions">
+                <strong>Décisions indépendantes</strong>
+                <div v-for="decision in findingDecisions[finding.id]" :key="decision.id" class="finding-event">
+                  <small>{{ decisionLabel(decision.decision) }} · {{ new Date(decision.created_at).toLocaleString('fr-FR') }}</small>
+                  <p>{{ decision.rationale }}</p>
+                </div>
+              </div>
+              <form v-if="canValidateDecision && latestFindingEvent(finding.id) && !hasDecisionForLatest(finding.id)" class="response-form" @submit.prevent="decideFinding(finding)">
+                <strong>Validation indépendante de la dernière réponse</strong>
+                <label>Décision
+                  <select v-model="decisionTypes[finding.id]">
+                    <option value="accepted">Réponse acceptée</option>
+                    <option value="rejected">Réponse rejetée</option>
+                    <option value="revision_requested">Révision demandée</option>
+                  </select>
+                </label>
+                <label>Motif de décision
+                  <textarea v-model="decisionDrafts[finding.id]" required minlength="3" maxlength="20000" rows="2"></textarea>
+                </label>
+                <button class="secondary-button" type="submit" :disabled="saving || !decisionDrafts[finding.id]?.trim()">Enregistrer la décision</button>
+              </form>
               <form v-if="canSubmitResponse" class="response-form" @submit.prevent="addFindingEvent(finding)">
                 <label>Type de réponse
                   <select v-model="responseTypes[finding.id]">
@@ -181,13 +202,17 @@ const canCreate = computed(() => auth.canAccessModule('audits', 'create'));
 const canManageScope = computed(() => auth.canAccessModule('audits', 'manage_scope'));
 const canManageFindings = computed(() => auth.canAccessModule('audits', 'manage_findings'));
 const canSubmitResponse = computed(() => auth.canAccessModule('audits', 'submit_response'));
+const canValidateDecision = computed(() => auth.canAccessModule('audits', 'validate_decision'));
 const programs = ref([]);
 const engagements = ref([]);
 const scopeItems = ref([]);
 const findings = ref([]);
 const findingEvents = ref({});
+const findingDecisions = ref({});
 const responseDrafts = reactive({});
 const responseTypes = reactive({});
+const decisionDrafts = reactive({});
+const decisionTypes = reactive({});
 const selectedEngagement = ref(null);
 const selectedEngagementId = computed(() => selectedEngagement.value?.id || null);
 const loading = ref(false);
@@ -212,6 +237,15 @@ function statusLabel(value) {
 }
 function clearMessages() { error.value = ''; success.value = ''; }
 function severityLabel(value) { return ({ low: 'Faible', moderate: 'Modérée', high: 'Élevée', critical: 'Critique' })[value] || value; }
+function decisionLabel(value) { return ({ accepted: 'Réponse acceptée', rejected: 'Réponse rejetée', revision_requested: 'Révision demandée' })[value] || value; }
+function latestFindingEvent(findingId) {
+  const events = findingEvents.value[findingId] || [];
+  return events.length ? events[events.length - 1] : null;
+}
+function hasDecisionForLatest(findingId) {
+  const latest = latestFindingEvent(findingId);
+  return Boolean(latest && (findingDecisions.value[findingId] || []).some((item) => item.response_event_id === latest.id));
+}
 
 async function loadPrograms() {
   const { data } = await apiClient.get('/audits/programs');
@@ -231,8 +265,12 @@ async function loadScope(id) {
   }
 }
 async function loadFindingEvents(findingId) {
-  const { data } = await apiClient.get(`/audits/findings/${findingId}/events`);
-  findingEvents.value = { ...findingEvents.value, [findingId]: data };
+  const [eventsResponse, decisionsResponse] = await Promise.all([
+    apiClient.get(`/audits/findings/${findingId}/events`),
+    apiClient.get(`/audits/findings/${findingId}/decisions`),
+  ]);
+  findingEvents.value = { ...findingEvents.value, [findingId]: eventsResponse.data };
+  findingDecisions.value = { ...findingDecisions.value, [findingId]: decisionsResponse.data };
 }
 async function loadFindings(id) {
   findingsLoading.value = true;
@@ -303,6 +341,7 @@ async function selectEngagement(engagement) {
   scopeItems.value = [];
   findings.value = [];
   findingEvents.value = {};
+  findingDecisions.value = {};
   clearMessages();
   try {
     await Promise.all([loadScope(engagement.id), loadFindings(engagement.id)]);
@@ -345,6 +384,27 @@ async function addFindingEvent(finding) {
     await loadFindingEvents(finding.id);
   } catch (err) {
     error.value = err.response?.data?.detail || 'Impossible d’ajouter cette réponse.';
+  } finally {
+    saving.value = false;
+  }
+}
+async function decideFinding(finding) {
+  const responseEvent = latestFindingEvent(finding.id);
+  const rationale = decisionDrafts[finding.id]?.trim();
+  if (!responseEvent || !rationale || hasDecisionForLatest(finding.id)) return;
+  clearMessages();
+  saving.value = true;
+  try {
+    await apiClient.post(`/audits/findings/${finding.id}/decisions`, {
+      response_event_id: responseEvent.id,
+      decision: decisionTypes[finding.id] || 'accepted',
+      rationale,
+    });
+    decisionDrafts[finding.id] = '';
+    success.value = 'Décision indépendante enregistrée et historisée.';
+    await loadFindingEvents(finding.id);
+  } catch (err) {
+    error.value = err.response?.data?.detail || 'Impossible d’enregistrer cette décision.';
   } finally {
     saving.value = false;
   }
