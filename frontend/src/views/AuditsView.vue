@@ -104,6 +104,50 @@
         </li>
       </ul>
       <p class="immutability-note">Les éléments de périmètre sont historisés et non modifiables directement. Une correction sera enregistrée comme une nouvelle version liée à l'élément remplacé.</p>
+
+      <div class="finding-section">
+        <div class="panel-heading">
+          <div><h2>Constats d'audit</h2><p>Registre des écarts et observations — enregistrement immuable</p></div>
+          <span class="count">{{ findings.length }}</span>
+        </div>
+        <form v-if="canManageFindings" class="entry-form" @submit.prevent="createFinding">
+          <div class="form-grid">
+            <label>Référence <input v-model.trim="findingForm.reference" required minlength="2" maxlength="50" pattern="[A-Za-z0-9][A-Za-z0-9._-]*" placeholder="CTF-AUD-F-001" /></label>
+            <label>Intitulé <input v-model.trim="findingForm.title" required minlength="3" maxlength="255" /></label>
+            <label>Gravité
+              <select v-model="findingForm.severity" required>
+                <option value="low">Faible</option>
+                <option value="moderate">Modérée</option>
+                <option value="high">Élevée</option>
+                <option value="critical">Critique</option>
+              </select>
+            </label>
+          </div>
+          <label>Critère / exigence <textarea v-model.trim="findingForm.criteria" rows="2" maxlength="10000"></textarea></label>
+          <label>Condition constatée <textarea v-model.trim="findingForm.condition" required minlength="3" maxlength="20000"></textarea></label>
+          <label>Cause identifiée (facultatif) <textarea v-model.trim="findingForm.cause" rows="2" maxlength="10000"></textarea></label>
+          <label>Conséquence / risque (facultatif) <textarea v-model.trim="findingForm.consequence" rows="2" maxlength="10000"></textarea></label>
+          <button class="primary-button" type="submit" :disabled="saving || !findingForm.reference || !findingForm.title || !findingForm.condition">
+            {{ saving ? 'Enregistrement…' : 'Enregistrer le constat' }}
+          </button>
+        </form>
+        <div v-if="findingsLoading" class="empty-state">Chargement des constats…</div>
+        <div v-else-if="!findings.length" class="empty-state">Aucun constat enregistré pour cette mission.</div>
+        <ul v-else class="record-list">
+          <li v-for="finding in findings" :key="finding.id" class="finding-item">
+            <div>
+              <strong>{{ finding.reference }} — {{ finding.title }}</strong>
+              <small>{{ severityLabel(finding.severity) }} · {{ new Date(finding.created_at).toLocaleDateString('fr-FR') }}</small>
+              <small>{{ finding.condition }}</small>
+              <small v-if="finding.criteria">Critère : {{ finding.criteria }}</small>
+              <small v-if="finding.cause">Cause : {{ finding.cause }}</small>
+              <small v-if="finding.consequence">Conséquence : {{ finding.consequence }}</small>
+            </div>
+            <span class="status" :class="'severity-' + finding.severity">{{ severityLabel(finding.severity) }}</span>
+          </li>
+        </ul>
+        <p class="immutability-note">Un constat enregistré ne peut pas être réécrit ou supprimé. Les réponses, décisions et changements d'état seront conservés dans un historique distinct.</p>
+      </div>
     </section>
   </section>
 </template>
@@ -115,21 +159,21 @@ import { useAuthStore } from '@/stores/auth';
 
 const auth = useAuthStore();
 const canCreate = computed(() => auth.canAccessModule('audits', 'create'));
-const canManageScope = computed(() => auth.canAccessModule('audits', 'manage_scope'));
+const canManageScope = computed(() => auth.canAccessModule('audits', 'manage_scope'));\nconst canManageFindings = computed(() => auth.canAccessModule('audits', 'manage_findings'));
 const programs = ref([]);
 const engagements = ref([]);
-const scopeItems = ref([]);
+const scopeItems = ref([]);\nconst findings = ref([]);
 const selectedEngagement = ref(null);
 const selectedEngagementId = computed(() => selectedEngagement.value?.id || null);
 const loading = ref(false);
-const scopeLoading = ref(false);
+const scopeLoading = ref(false);\nconst findingsLoading = ref(false);
 const saving = ref(false);
 const error = ref('');
 const success = ref('');
 
 const programForm = reactive({ code: '', title: '', period_start: '', period_end: '' });
 const engagementForm = reactive({ program_id: '', reference: '', title: '', audit_type: '', objectives: '', criteria: '', methodology: '', planned_start: '', planned_end: '' });
-const scopeForm = reactive({ item_type: '', target_reference: '', description: '', justification: '', is_included: true });
+const scopeForm = reactive({ item_type: '', target_reference: '', description: '', justification: '', is_included: true });\nconst findingForm = reactive({ reference: '', title: '', severity: 'moderate', criteria: '', condition: '', cause: '', consequence: '' });
 
 function cleanOptional(value) { return value?.trim() ? value.trim() : null; }
 function formatPeriod(start, end) {
@@ -139,7 +183,7 @@ function formatPeriod(start, end) {
 function statusLabel(value) {
   return ({ draft: 'Brouillon', active: 'Actif', closed: 'Clôturé', planned: 'Planifiée', in_progress: 'En cours', suspended: 'Suspendue', cancelled: 'Annulée' })[value] || value;
 }
-function clearMessages() { error.value = ''; success.value = ''; }
+function clearMessages() { error.value = ''; success.value = ''; }\nfunction severityLabel(value) { return ({ low: 'Faible', moderate: 'Modérée', high: 'Élevée', critical: 'Critique' })[value] || value; }
 
 async function loadPrograms() {
   const { data } = await apiClient.get('/audits/programs');
@@ -158,12 +202,21 @@ async function loadScope(id) {
     scopeLoading.value = false;
   }
 }
+async function loadFindings(id) {
+  findingsLoading.value = true;
+  try {
+    const { data } = await apiClient.get(`/audits/engagements/${id}/findings`);
+    findings.value = data;
+  } finally {
+    findingsLoading.value = false;
+  }
+}
 async function reload() {
   clearMessages();
   loading.value = true;
   try {
     await Promise.all([loadPrograms(), loadEngagements()]);
-    if (selectedEngagement.value) await loadScope(selectedEngagement.value.id);
+    if (selectedEngagement.value) await Promise.all([loadScope(selectedEngagement.value.id), loadFindings(selectedEngagement.value.id)]);
   } catch (err) {
     error.value = err.response?.data?.detail || 'Impossible de charger les données du domaine Audit.';
   } finally {
@@ -222,6 +275,26 @@ async function selectEngagement(engagement) {
     error.value = err.response?.data?.detail || 'Impossible de charger le périmètre de cette mission.';
   }
 }
+async function createFinding() {
+  if (!selectedEngagement.value) return;
+  clearMessages();
+  saving.value = true;
+  try {
+    await apiClient.post(`/audits/engagements/${selectedEngagement.value.id}/findings`, {
+      ...findingForm,
+      criteria: cleanOptional(findingForm.criteria),
+      cause: cleanOptional(findingForm.cause),
+      consequence: cleanOptional(findingForm.consequence),
+    });
+    Object.assign(findingForm, { reference: '', title: '', severity: 'moderate', criteria: '', condition: '', cause: '', consequence: '' });
+    success.value = 'Constat enregistré et historisé.';
+    await loadFindings(selectedEngagement.value.id);
+  } catch (err) {
+    error.value = err.response?.data?.detail || 'L’enregistrement du constat a échoué.';
+  } finally {
+    saving.value = false;
+  }
+}
 async function addScopeItem() {
   if (!selectedEngagement.value) return;
   clearMessages();
@@ -276,7 +349,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .status.excluded { background: #fee2e2; color: #991b1b; }
 .record-select { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: .7rem; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; padding: 0; }
 .record-list li.selected { background: #f5f3ff; border-radius: 7px; padding-inline: .6rem; }
-.scope-panel { margin-top: 1rem; }
+.scope-panel { margin-top: 1rem; }\n.finding-section { border-top: 1px solid #e2e8f0; margin-top: 1.3rem; padding-top: 1.2rem; }\n.finding-item { align-items: flex-start !important; }\n.status.severity-low { background: #dcfce7; color: #166534; }\n.status.severity-moderate { background: #fef3c7; color: #92400e; }\n.status.severity-high { background: #ffedd5; color: #9a3412; }\n.status.severity-critical { background: #fee2e2; color: #991b1b; }
 .checkbox-label { display: flex; align-items: center; gap: .55rem; }
 .checkbox-label input { width: auto; }
 .empty-state { color: #64748b; padding: 1rem .3rem; font-size: .88rem; }
