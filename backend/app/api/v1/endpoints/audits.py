@@ -11,7 +11,8 @@ from app.core.database import get_db
 from app.models.audit import AuditEngagement, AuditFinding, AuditProgram, AuditScopeItem
 from app.models.user import User
 from app.schemas.audit import (
-    AuditEngagementCreate, AuditEngagementResponse,\n    AuditFindingCreate, AuditFindingResponse,
+    AuditEngagementCreate, AuditEngagementResponse,
+    AuditFindingCreate, AuditFindingResponse,
     AuditProgramCreate, AuditProgramResponse,
     AuditScopeItemCreate, AuditScopeItemResponse,
 )
