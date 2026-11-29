@@ -203,3 +203,17 @@ def test_audit_finding_decision_migration_api_and_dev_guard():
     response_submission = endpoint.split("async def add_finding_event", 1)[1].split("@router.get", 1)[0]
     assert ".with_for_update()" in response_submission
     assert 'action="DECIDE_FINDING_RESPONSE"' in endpoint
+
+
+def test_audit_finding_event_sequence_migration_is_backfilled_and_unique():
+    migration = (ROOT / "migrations" / "versions" / "0044_audit_finding_event_sequence.py").read_text(encoding="utf-8")
+    model = (ROOT / "app" / "models" / "audit.py").read_text(encoding="utf-8")
+    endpoint = (ROOT / "app" / "api" / "v1" / "endpoints" / "audits.py").read_text(encoding="utf-8")
+    ast.parse(migration)
+    assert 'revision = "0044_audit_finding_event_sequence"' in migration
+    assert 'down_revision = "0043_audit_finding_decisions"' in migration
+    assert "ROW_NUMBER() OVER" in migration
+    assert "uq_audit_finding_events_finding_sequence" in migration
+    assert "ck_audit_finding_events_sequence_positive" in model
+    assert "sequence_number=next_sequence" in endpoint
+    assert "order_by(AuditFindingEvent.sequence_number.desc())" in endpoint
