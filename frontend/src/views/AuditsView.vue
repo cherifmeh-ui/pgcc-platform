@@ -163,18 +163,21 @@ const canManageScope = computed(() => auth.canAccessModule('audits', 'manage_sco
 const canManageFindings = computed(() => auth.canAccessModule('audits', 'manage_findings'));
 const programs = ref([]);
 const engagements = ref([]);
-const scopeItems = ref([]);\nconst findings = ref([]);
+const scopeItems = ref([]);
+const findings = ref([]);
 const selectedEngagement = ref(null);
 const selectedEngagementId = computed(() => selectedEngagement.value?.id || null);
 const loading = ref(false);
-const scopeLoading = ref(false);\nconst findingsLoading = ref(false);
+const scopeLoading = ref(false);
+const findingsLoading = ref(false);
 const saving = ref(false);
 const error = ref('');
 const success = ref('');
 
 const programForm = reactive({ code: '', title: '', period_start: '', period_end: '' });
 const engagementForm = reactive({ program_id: '', reference: '', title: '', audit_type: '', objectives: '', criteria: '', methodology: '', planned_start: '', planned_end: '' });
-const scopeForm = reactive({ item_type: '', target_reference: '', description: '', justification: '', is_included: true });\nconst findingForm = reactive({ reference: '', title: '', severity: 'moderate', criteria: '', condition: '', cause: '', consequence: '' });
+const scopeForm = reactive({ item_type: '', target_reference: '', description: '', justification: '', is_included: true });
+const findingForm = reactive({ reference: '', title: '', severity: 'moderate', criteria: '', condition: '', cause: '', consequence: '' });
 
 function cleanOptional(value) { return value?.trim() ? value.trim() : null; }
 function formatPeriod(start, end) {
@@ -184,7 +187,8 @@ function formatPeriod(start, end) {
 function statusLabel(value) {
   return ({ draft: 'Brouillon', active: 'Actif', closed: 'Clôturé', planned: 'Planifiée', in_progress: 'En cours', suspended: 'Suspendue', cancelled: 'Annulée' })[value] || value;
 }
-function clearMessages() { error.value = ''; success.value = ''; }\nfunction severityLabel(value) { return ({ low: 'Faible', moderate: 'Modérée', high: 'Élevée', critical: 'Critique' })[value] || value; }
+function clearMessages() { error.value = ''; success.value = ''; }
+function severityLabel(value) { return ({ low: 'Faible', moderate: 'Modérée', high: 'Élevée', critical: 'Critique' })[value] || value; }
 
 async function loadPrograms() {
   const { data } = await apiClient.get('/audits/programs');
@@ -350,7 +354,13 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .status.excluded { background: #fee2e2; color: #991b1b; }
 .record-select { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: .7rem; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; padding: 0; }
 .record-list li.selected { background: #f5f3ff; border-radius: 7px; padding-inline: .6rem; }
-.scope-panel { margin-top: 1rem; }\n.finding-section { border-top: 1px solid #e2e8f0; margin-top: 1.3rem; padding-top: 1.2rem; }\n.finding-item { align-items: flex-start !important; }\n.status.severity-low { background: #dcfce7; color: #166534; }\n.status.severity-moderate { background: #fef3c7; color: #92400e; }\n.status.severity-high { background: #ffedd5; color: #9a3412; }\n.status.severity-critical { background: #fee2e2; color: #991b1b; }
+.scope-panel { margin-top: 1rem; }
+.finding-section { border-top: 1px solid #e2e8f0; margin-top: 1.3rem; padding-top: 1.2rem; }
+.finding-item { align-items: flex-start !important; }
+.status.severity-low { background: #dcfce7; color: #166534; }
+.status.severity-moderate { background: #fef3c7; color: #92400e; }
+.status.severity-high { background: #ffedd5; color: #9a3412; }
+.status.severity-critical { background: #fee2e2; color: #991b1b; }
 .checkbox-label { display: flex; align-items: center; gap: .55rem; }
 .checkbox-label input { width: auto; }
 .empty-state { color: #64748b; padding: 1rem .3rem; font-size: .88rem; }
