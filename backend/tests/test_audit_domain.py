@@ -98,6 +98,28 @@ def test_audit_migration_is_additive_linked_and_scope_append_only():
     assert "INSERT INTO" not in upgrade
 
 
+def test_audit_finding_schema_rejects_invalid_severity_and_blank_condition():
+    from app.schemas.audit import AuditFindingCreate
+
+    with pytest.raises(ValidationError):
+        AuditFindingCreate(reference="F-001", title="Constat", severity="urgent", condition="Écart observé")
+    with pytest.raises(ValidationError):
+        AuditFindingCreate(reference="F-001", title="Constat", severity="high", condition="   ")
+
+
+def test_audit_finding_migration_and_api_are_append_only_and_authorized():
+    migration = (ROOT / "migrations" / "versions" / "0041_audit_findings.py").read_text(encoding="utf-8")
+    main = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
+    endpoint = (ROOT / "app" / "api" / "v1" / "endpoints" / "audits.py").read_text(encoding="utf-8")
+    ast.parse(migration)
+    assert 'revision = "0041_audit_findings"' in migration
+    assert 'down_revision = "0040_audit_core"' in migration
+    assert "trg_audit_findings_append_only" in migration
+    assert "trg_audit_findings_append_only" in main
+    assert 'require_permission("audits", "manage_findings")' in endpoint
+    assert 'action="CREATE_FINDING"' in endpoint
+
+
 def test_audit_api_is_registered_and_uses_transactional_outbox():
     router = (ROOT / "app" / "api" / "v1" / "router.py").read_text(encoding="utf-8")
     endpoint = (ROOT / "app" / "api" / "v1" / "endpoints" / "audits.py").read_text(encoding="utf-8")
