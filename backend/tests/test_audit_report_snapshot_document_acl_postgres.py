@@ -8,9 +8,11 @@ from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
+from starlette.requests import Request
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.api.v1.endpoints.audits import get_report_version
+from app.api.v1.endpoints.audits import get_report_version, list_report_version_events, add_report_version_event
+from app.schemas.audit import AuditReportVersionEventCreate
 from app.models.audit import AuditEngagement, AuditReportVersion
 from app.models.document import Document
 from app.models.user import User
@@ -123,6 +125,30 @@ async def test_audit_report_snapshot_enforces_source_document_acl():
                         current_user=viewer,
                     )
                 assert denied.value.status_code == 404
+
+                with pytest.raises(HTTPException) as denied_events:
+                    await list_report_version_events(
+                        restricted_version.id, db=session, current_user=viewer
+                    )
+                assert denied_events.value.status_code == 404
+
+                request = Request({
+                    "type": "http", "method": "POST", "path": "/audits/report-versions/events",
+                    "headers": [], "client": ("127.0.0.1", 1234),
+                    "server": ("test", 80), "scheme": "http", "query_string": b"",
+                })
+                with pytest.raises(HTTPException) as denied_review:
+                    await add_report_version_event(
+                        restricted_version.id,
+                        AuditReportVersionEventCreate(
+                            status="changes_requested",
+                            comment="Revue impossible sans accès aux documents sources.",
+                        ),
+                        request=request,
+                        db=session,
+                        current_user=viewer,
+                    )
+                assert denied_review.value.status_code == 404
 
                 allowed = await get_report_version(
                     internal_version.id,
