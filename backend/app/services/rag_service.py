@@ -35,6 +35,8 @@ class RAGService:
         # Legacy records without a digest must be remediated through a controlled
         # integrity-baselining process before they can be indexed.
         if not document_integrity_valid(doc):
+            # Release the SELECT FOR UPDATE lock immediately on a rejected source.
+            await db.rollback()
             raise RuntimeError(
                 "Intégrité du fichier documentaire non vérifiable ; indexation bloquée."
             )
