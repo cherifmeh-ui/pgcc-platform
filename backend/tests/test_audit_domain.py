@@ -1168,3 +1168,50 @@ async def test_audit_engagement_report_includes_documentary_evidence_and_integri
     assert report["evidence_links"][0]["document_title"] == "PSSI CTF"
     assert report["evidence_links"][0]["document_integrity_valid"] is True
     assert report["evidence_links"][0]["events"][0]["status"] == "linked"
+
+
+@pytest.mark.asyncio
+async def test_approved_pdf_is_blocked_when_linked_document_changes_after_snapshot():
+    import hashlib
+    import json
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from app.api.v1.endpoints import audits
+    from app.models.user import User
+
+    document_id = uuid4()
+    original_bytes = b"approved evidence"
+    original_digest = hashlib.sha256(original_bytes).hexdigest()
+    snapshot = {
+        "engagement": {"reference": "AUD-EVIDENCE-PDF"},
+        "evidence_links": [{
+            "document_id": str(document_id),
+            "file_sha256": original_digest,
+            "current_status": "linked",
+        }],
+    }
+    canonical = json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    version = SimpleNamespace(
+        id=uuid4(), snapshot=snapshot, version_number=1,
+        snapshot_sha256=hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
+    )
+    approved_event = SimpleNamespace(status="approved", sequence_number=2)
+    changed_document = SimpleNamespace(
+        id=document_id, file_data=b"changed evidence", file_sha256=original_digest,
+    )
+    document_result = Mock()
+    document_result.scalars.return_value.all.return_value = [changed_document]
+    db = Mock()
+    db.scalar = AsyncMock(side_effect=[version, approved_event])
+    db.execute = AsyncMock(return_value=document_result)
+    actor = User(
+        id=uuid4(), email="pdf-reader@example.invalid", full_name="PDF reader",
+        role="auditor", password_hash="not-used", is_active=True,
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await audits.download_approved_report_pdf(
+            report_version_id=version.id, db=db, current_user=actor
+        )
+    assert error.value.status_code == 409
+    assert "preuve documentaire active" in error.value.detail
