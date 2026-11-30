@@ -38,24 +38,34 @@ async def _ensure_supplier_documents_linkable(
     db: AsyncSession,
     document_ids: list[UUID],
     current_user: User,
+    *,
+    lock_document_ids: list[UUID] | None = None,
 ) -> dict[UUID, Document]:
-    """Require readable, integrity-verified documents before linking them to supplier records."""
+    """Require readable, integrity-verified documents and lock historical references being superseded."""
     requested_ids = set(document_ids)
-    if not requested_ids:
+    lock_ids = requested_ids | set(lock_document_ids or [])
+    if not lock_ids:
         return {}
-    # Serialize evidence attachment with GED deletion: the delete path locks the same document rows.
+    # Lock all involved GED rows in a stable order. This serializes both new links
+    # and historical snapshot creation against concurrent GED deletion.
     result = await db.execute(
-        select(Document).where(Document.id.in_(requested_ids)).with_for_update()
+        select(Document)
+        .where(Document.id.in_(lock_ids))
+        .order_by(Document.id)
+        .with_for_update()
     )
     documents = {document.id: document for document in result.scalars().all()}
-    if set(documents) != requested_ids:
+    if set(documents) & requested_ids != requested_ids:
         raise HTTPException(status_code=404, detail="Une ou plusieurs preuves documentaires sont introuvables")
-    for document in documents.values():
+    if set(documents) & set(lock_document_ids or []) != set(lock_document_ids or []):
+        raise HTTPException(status_code=409, detail="Le document historique du contrat est introuvable ; modification refusée pour préserver la traçabilité.")
+    for document_id in requested_ids:
+        document = documents[document_id]
         if not can_read_document(current_user, document):
             raise HTTPException(status_code=404, detail="Une ou plusieurs preuves documentaires sont introuvables")
         if not document_integrity_valid(document):
             raise HTTPException(status_code=409, detail="Une ou plusieurs preuves documentaires ne satisfont pas au contrôle d'intégrité")
-    return documents
+    return {document_id: documents[document_id] for document_id in requested_ids}
 
 
 Level = Literal["Faible", "Moyenne", "Élevée", "Critique"]
@@ -1779,8 +1789,20 @@ async def update_supplier_contract(
         owner = await db.execute(select(User.id).where(User.id == changes["internal_owner_id"], User.is_active.is_(True)))
         if owner.scalar_one_or_none() is None:
             raise HTTPException(status_code=422, detail="Responsable contractuel introuvable ou inactif")
-    if changes.get("document_id") is not None:
-        await _ensure_supplier_documents_linkable(db, [changes["document_id"]], current_user)
+    previous_document_id = contract.document_id
+    proposed_document_id = changes.get("document_id", previous_document_id)
+    historical_document_ids = (
+        [previous_document_id]
+        if previous_document_id is not None and previous_document_id != proposed_document_id
+        else []
+    )
+    if proposed_document_id is not None or historical_document_ids:
+        await _ensure_supplier_documents_linkable(
+            db,
+            [proposed_document_id] if proposed_document_id is not None else [],
+            current_user,
+            lock_document_ids=historical_document_ids,
+        )
     for field, value in changes.items():
         setattr(contract, field, value)
     try:
