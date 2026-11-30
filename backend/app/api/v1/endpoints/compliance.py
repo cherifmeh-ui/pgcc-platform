@@ -164,6 +164,7 @@ async def list_control_assessments(
 async def create_control_assessment(
     ref_code: str,
     payload: AssessmentCreate,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current_user: User = require_permission("iso27002", "update"),
 ):
@@ -181,8 +182,26 @@ async def create_control_assessment(
         gap_description=payload.gap_description.strip() if payload.gap_description else None,
     )
     db.add(assessment)
-    await db.commit()
-    await db.refresh(assessment)
+    try:
+        await db.flush()
+        await enqueue_audit_event(
+            db,
+            user_email=current_user.email,
+            action="CREATE",
+            resource="iso_control_assessment",
+            resource_id=str(assessment.id),
+            details=(
+                f"Évaluation créée pour le contrôle {ref_code}: "
+                f"{payload.implementation_status}, maturité {payload.maturity_level}/5."
+            ),
+            event_type="COMPLIANCE",
+            request=request,
+        )
+        await db.commit()
+        await db.refresh(assessment)
+    except Exception:
+        await db.rollback()
+        raise
     return assessment
 
 
