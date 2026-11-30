@@ -1,6 +1,6 @@
 # Phase 0 — Runbook de validation des migrations PostgreSQL
 
-**Statut au 27/11/2026 :** la validation CI actuelle couvre la tête Alembic `0031_risk_action_restrict`, la base neuve, un upgrade hérité représentatif, le contrôle de dérive, un downgrade/upgrade ciblé et un dump/restore sur base jetable. Les sections historiques ci-dessous sont conservées comme journal de preuves datées ; elles ne décrivent pas toutes l'état courant. L'exercice de restauration sur infrastructure cible, WAL/PITR, RPO/RTO et sauvegardes chiffrées/offsite restent à exécuter.
+**État courant au 30/11/2026 :** la tête Alembic de la branche de stabilisation est `0048_audit_evidence_links`. La CI a validé les migrations PostgreSQL, les contrôles backend, frontend, Compose et smoke production sur le commit `b64da930` (5/5 jobs). Le commit ultérieur `570b1dd1` a également obtenu ses deux exécutions CI réussies ; les modifications documentaires et tests de couverture postérieurs doivent être revalidés sur leur propre HEAD. Les sections historiques ci-dessous restent un historique de preuves et ne décrivent pas nécessairement la tête actuelle. L'exercice de restauration sur infrastructure cible, WAL/PITR, RPO/RTO et sauvegardes chiffrées/offsite restent à exécuter.
 
 ## 1. Conditions de sécurité
 
@@ -25,7 +25,7 @@ Résultat attendu:
 - une seule tête de migration;
 - historique sans révision manquante;
 - upgrade terminé sans erreur;
-- `alembic current` indique `0024_audit_outbox` (tête actuelle du dépôt).
+- `alembic current` correspond exactement à `alembic heads` (tête attendue : `0048_audit_evidence_links` sur la branche au 30/11/2026).
 
 Inspecter ensuite le schéma réel:
 - tables et colonnes;
@@ -157,3 +157,11 @@ Les sections historiques ci-dessus décrivent les états observés à leurs date
 - Le temps de restauration CI affiché est de 0 seconde après arrondi à la seconde ; cette mesure n'est pas une estimation RTO exploitable.
 - L'environnement CI utilise des données et secrets éphémères. Il ne démontre ni la protection des sauvegardes réelles, ni le transfert offsite, ni l'immutabilité, ni la continuité du WAL/PITR.
 - Avant la mise en production : identifier la sauvegarde chiffrée de référence, confirmer rétention et clés, restaurer sur un environnement isolé représentatif, mesurer le RPO/RTO, vérifier l'intégrité applicative et faire approuver le procès-verbal par les responsables DBA, exploitation et sécurité.
+
+
+## État consolidé au 30 novembre 2026 — tête `0048_audit_evidence_links`
+
+- Les références historiques à `0024_audit_outbox` et `0031_risk_action_restrict` ci-dessus décrivent les têtes observées à leurs dates respectives ; elles ne sont pas la tête actuelle de la branche.
+- La branche `chore/phase0-stabilization` contient désormais les révisions jusqu'à `0048_audit_evidence_links`, incluant les évolutions d'authentification, de gouvernance des actions, du domaine Audit, du versioning/approbation des rapports et des liens de preuves GED.
+- Le commit `b64da930` a une validation CI complète 5/5, incluant l'intégration PostgreSQL. Le commit `570b1dd1` a ensuite deux exécutions CI réussies après ajout des invariants RBAC. Ces preuves ne couvrent pas automatiquement les commits ultérieurs.
+- **Gate ouvert :** relancer et conserver la preuve CI sur le HEAD courant, puis exécuter une restauration chiffrée sur infrastructure cible isolée, vérifier la récupération des clés, mesurer RPO/RTO et faire approuver le procès-verbal par les responsables CTF.
