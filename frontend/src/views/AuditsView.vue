@@ -187,6 +187,77 @@
           </li>
         </ul>
         <p class="immutability-note">Un constat enregistré ne peut pas être réécrit ou supprimé. Les réponses, décisions et changements d'état seront conservés dans un historique distinct.</p>
+        <section class="recommendation-section">
+          <div class="panel-heading">
+            <div><h2>Recommandations et plan de suivi</h2><p>Responsabilités, échéances et avancement des mesures issues des constats</p></div>
+            <span class="count">{{ Object.values(findingRecommendations).flat().length }}</span>
+          </div>
+          <form v-if="canManageRecommendations" class="entry-form" @submit.prevent="createRecommendation">
+            <div class="form-grid">
+              <label>Référence <input v-model.trim="recommendationForm.reference" required minlength="2" maxlength="50" pattern="[A-Za-z0-9][A-Za-z0-9._-]*" placeholder="REC-001" /></label>
+              <label>Intitulé <input v-model.trim="recommendationForm.title" required minlength="3" maxlength="255" /></label>
+              <label>Priorité
+                <select v-model="recommendationForm.priority">
+                  <option value="low">Faible</option><option value="moderate">Modérée</option><option value="high">Élevée</option><option value="critical">Critique</option>
+                </select>
+              </label>
+              <label>Échéance <input v-model="recommendationForm.due_date" type="date" /></label>
+              <label>Responsable
+                <select v-model="recommendationForm.owner_id">
+                  <option value="">Non désigné</option>
+                  <option v-for="owner in recommendationOwners" :key="owner.id" :value="owner.id">{{ owner.full_name }} — {{ owner.email }}</option>
+                </select>
+              </label>
+              <label>Risque associé (facultatif)
+                <select v-model="recommendationForm.risk_id" @change="recommendationForm.action_item_id = ''">
+                  <option value="">Aucun risque associé</option>
+                  <option v-for="risk in recommendationRisks" :key="risk.id" :value="risk.id">{{ risk.ref }} — {{ risk.title }}</option>
+                </select>
+              </label>
+              <label v-if="recommendationForm.risk_id">Action corrective existante (facultatif)
+                <select v-model="recommendationForm.action_item_id">
+                  <option value="">Aucune action associée</option>
+                  <option v-for="action in actionsForRisk(recommendationForm.risk_id)" :key="action.id" :value="action.id">{{ action.title }}</option>
+                </select>
+              </label>
+            </div>
+            <label>Description / mesure attendue <textarea v-model.trim="recommendationForm.description" required minlength="3" maxlength="20000" rows="3"></textarea></label>
+            <button class="primary-button" type="submit" :disabled="saving || !recommendationForm.reference || !recommendationForm.title || !recommendationForm.description">
+              {{ saving ? 'Enregistrement…' : 'Créer la recommandation' }}
+            </button>
+          </form>
+          <div v-if="recommendationsLoading" class="empty-state">Chargement des recommandations…</div>
+          <div v-else-if="!Object.values(findingRecommendations).flat().length" class="empty-state">Aucune recommandation enregistrée pour les constats de cette mission.</div>
+          <ul v-else class="record-list">
+            <li v-for="recommendation in Object.values(findingRecommendations).flat()" :key="recommendation.id" class="recommendation-item">
+              <div>
+                <strong>{{ recommendation.reference }} — {{ recommendation.title }}</strong>
+                <small>{{ recommendationPriorityLabel(recommendation.priority) }} · Échéance : {{ recommendation.due_date || 'Non définie' }} · {{ recommendationOwnerLabel(recommendation.owner_id) }}</small>
+                <small>{{ recommendation.description }}</small>
+                <small v-if="recommendation.risk_id">Risque : {{ recommendationRiskLabel(recommendation.risk_id) }}</small>
+                <small v-if="recommendation.action_item_id">Action corrective liée : {{ recommendationActionLabel(recommendation.action_item_id) }}</small>
+                <div class="finding-events">
+                  <strong>État : {{ recommendationStatusLabel(latestRecommendationEvent(recommendation.id)?.status || 'open') }}</strong>
+                  <div v-for="event in recommendationEvents[recommendation.id] || []" :key="event.id" class="finding-event">
+                    <small>{{ recommendationStatusLabel(event.status) }} · {{ new Date(event.created_at).toLocaleString('fr-FR') }}</small>
+                    <p>{{ event.comment }}</p>
+                  </div>
+                </div>
+                <form v-if="canManageRecommendations && recommendationStatusOptions(recommendation.id).length" class="response-form" @submit.prevent="addRecommendationEvent(recommendation)">
+                  <label>Nouvel état
+                    <select v-model="recommendationStatusDrafts[recommendation.id]">
+                      <option v-for="state in recommendationStatusOptions(recommendation.id)" :key="state" :value="state">{{ recommendationStatusLabel(state) }}</option>
+                    </select>
+                  </label>
+                  <label>Commentaire de suivi <textarea v-model="recommendationCommentDrafts[recommendation.id]" required minlength="3" maxlength="20000" rows="2"></textarea></label>
+                  <button class="secondary-button" type="submit" :disabled="saving || !recommendationCommentDrafts[recommendation.id]?.trim()">Enregistrer le suivi</button>
+                </form>
+              </div>
+              <span class="status" :class="'severity-' + recommendation.priority">{{ recommendationPriorityLabel(recommendation.priority) }}</span>
+            </li>
+          </ul>
+          <p class="immutability-note">Les recommandations et leurs événements sont conservés sans modification rétroactive. Une réouverture doit être explicitement motivée.</p>
+        </section>
       </div>
     </section>
   </section>
@@ -203,12 +274,21 @@ const canManageScope = computed(() => auth.canAccessModule('audits', 'manage_sco
 const canManageFindings = computed(() => auth.canAccessModule('audits', 'manage_findings'));
 const canSubmitResponse = computed(() => auth.canAccessModule('audits', 'submit_response'));
 const canValidateDecision = computed(() => auth.canAccessModule('audits', 'validate_decision'));
+const canManageRecommendations = computed(() => auth.canAccessModule('audits', 'manage_recommendations'));
 const programs = ref([]);
 const engagements = ref([]);
 const scopeItems = ref([]);
 const findings = ref([]);
 const findingEvents = ref({});
 const findingDecisions = ref({});
+const findingRecommendations = ref({});
+const recommendationEvents = ref({});
+const recommendationOwners = ref([]);
+const recommendationRisks = ref([]);
+const recommendationActions = ref([]);
+const recommendationsLoading = ref(false);
+const recommendationStatusDrafts = reactive({});
+const recommendationCommentDrafts = reactive({});
 const responseDrafts = reactive({});
 const responseTypes = reactive({});
 const decisionDrafts = reactive({});
@@ -226,6 +306,7 @@ const programForm = reactive({ code: '', title: '', period_start: '', period_end
 const engagementForm = reactive({ program_id: '', reference: '', title: '', audit_type: '', objectives: '', criteria: '', methodology: '', planned_start: '', planned_end: '' });
 const scopeForm = reactive({ item_type: '', target_reference: '', description: '', justification: '', is_included: true });
 const findingForm = reactive({ reference: '', title: '', severity: 'moderate', criteria: '', condition: '', cause: '', consequence: '' });
+const recommendationForm = reactive({ reference: '', title: '', description: '', priority: 'moderate', owner_id: '', due_date: '', risk_id: '', action_item_id: '' });
 
 function cleanOptional(value) { return value?.trim() ? value.trim() : null; }
 function formatPeriod(start, end) {
@@ -238,6 +319,14 @@ function statusLabel(value) {
 function clearMessages() { error.value = ''; success.value = ''; }
 function severityLabel(value) { return ({ low: 'Faible', moderate: 'Modérée', high: 'Élevée', critical: 'Critique' })[value] || value; }
 function decisionLabel(value) { return ({ accepted: 'Réponse acceptée', rejected: 'Réponse rejetée', revision_requested: 'Révision demandée' })[value] || value; }
+function recommendationPriorityLabel(value) { return ({ low: 'Faible', moderate: 'Modérée', high: 'Élevée', critical: 'Critique' })[value] || value; }
+function recommendationStatusLabel(value) { return ({ open: 'Ouverte', accepted: 'Acceptée', rejected: 'Rejetée', in_progress: 'En cours', implemented: 'Mise en œuvre', verified: 'Vérifiée', closed: 'Clôturée', reopened: 'Réouverte' })[value] || value; }
+function recommendationOwnerLabel(id) { return recommendationOwners.value.find((item) => item.id === id)?.full_name || 'Responsable non désigné'; }
+function recommendationRiskLabel(id) { const risk = recommendationRisks.value.find((item) => item.id === id); return risk ? risk.ref + ' — ' + risk.title : 'Risque associé'; }
+function recommendationActionLabel(id) { return recommendationActions.value.find((item) => item.id === id)?.title || 'Action associée'; }
+function actionsForRisk(riskId) { return recommendationActions.value.filter((item) => item.risk_id === riskId); }
+function latestRecommendationEvent(id) { const events = recommendationEvents.value[id] || []; return events.length ? events[events.length - 1] : null; }
+function recommendationStatusOptions(id) { const current = latestRecommendationEvent(id)?.status || 'open'; return ({ open: ['accepted', 'rejected', 'in_progress'], accepted: ['rejected', 'in_progress'], rejected: ['reopened'], in_progress: ['rejected', 'implemented'], implemented: ['in_progress', 'verified'], verified: ['reopened', 'closed'], closed: ['reopened'], reopened: ['accepted', 'rejected', 'in_progress'] })[current] || []; }
 function latestFindingEvent(findingId) {
   const events = findingEvents.value[findingId] || [];
   return events.length ? events[events.length - 1] : null;
@@ -264,6 +353,25 @@ async function loadScope(id) {
     scopeLoading.value = false;
   }
 }
+async function loadRecommendationOptions() {
+  if (!canManageRecommendations.value) return;
+  const results = await Promise.allSettled([apiClient.get('/actions/assignees'), apiClient.get('/risks/'), apiClient.get('/actions/')]);
+  if (results[0].status === 'fulfilled') recommendationOwners.value = results[0].value.data;
+  if (results[1].status === 'fulfilled') recommendationRisks.value = results[1].value.data;
+  if (results[2].status === 'fulfilled') recommendationActions.value = results[2].value.data;
+}
+async function loadRecommendationEvents(recommendationId) {
+  const { data } = await apiClient.get('/audits/recommendations/' + recommendationId + '/events');
+  recommendationEvents.value = { ...recommendationEvents.value, [recommendationId]: data };
+}
+async function loadFindingRecommendations(findingId) {
+  recommendationsLoading.value = true;
+  try {
+    const { data } = await apiClient.get('/audits/findings/' + findingId + '/recommendations');
+    findingRecommendations.value = { ...findingRecommendations.value, [findingId]: data };
+    await Promise.all(data.map((recommendation) => loadRecommendationEvents(recommendation.id)));
+  } finally { recommendationsLoading.value = false; }
+}
 async function loadFindingEvents(findingId) {
   const [eventsResponse, decisionsResponse] = await Promise.all([
     apiClient.get(`/audits/findings/${findingId}/events`),
@@ -277,7 +385,7 @@ async function loadFindings(id) {
   try {
     const { data } = await apiClient.get(`/audits/engagements/${id}/findings`);
     findings.value = data;
-    await Promise.all(data.map((finding) => loadFindingEvents(finding.id)));
+    await Promise.all(data.flatMap((finding) => [loadFindingEvents(finding.id), loadFindingRecommendations(finding.id)]));
   } finally {
     findingsLoading.value = false;
   }
@@ -286,7 +394,7 @@ async function reload() {
   clearMessages();
   loading.value = true;
   try {
-    await Promise.all([loadPrograms(), loadEngagements()]);
+    await Promise.all([loadPrograms(), loadEngagements(), loadRecommendationOptions()]);
     if (selectedEngagement.value) await Promise.all([loadScope(selectedEngagement.value.id), loadFindings(selectedEngagement.value.id)]);
   } catch (err) {
     error.value = err.response?.data?.detail || 'Impossible de charger les données du domaine Audit.';
@@ -342,6 +450,8 @@ async function selectEngagement(engagement) {
   findings.value = [];
   findingEvents.value = {};
   findingDecisions.value = {};
+  findingRecommendations.value = {};
+  recommendationEvents.value = {};
   clearMessages();
   try {
     await Promise.all([loadScope(engagement.id), loadFindings(engagement.id)]);
@@ -414,6 +524,42 @@ async function decideFinding(finding) {
     saving.value = false;
   }
 }
+async function createRecommendation() {
+  if (!findings.value.length) return;
+  clearMessages();
+  saving.value = true;
+  try {
+    const payload = {
+      ...recommendationForm,
+      owner_id: cleanOptional(recommendationForm.owner_id),
+      due_date: cleanOptional(recommendationForm.due_date),
+      risk_id: cleanOptional(recommendationForm.risk_id),
+      action_item_id: cleanOptional(recommendationForm.action_item_id),
+    };
+    await apiClient.post('/audits/findings/' + findings.value[0].id + '/recommendations', payload);
+    Object.assign(recommendationForm, { reference: '', title: '', description: '', priority: 'moderate', owner_id: '', due_date: '', risk_id: '', action_item_id: '' });
+    success.value = 'Recommandation créée et historisée.';
+    await loadFindings(selectedEngagement.value.id);
+  } catch (err) {
+    error.value = err.response?.data?.detail || 'La création de la recommandation a échoué.';
+  } finally { saving.value = false; }
+}
+async function addRecommendationEvent(recommendation) {
+  const comment = recommendationCommentDrafts[recommendation.id]?.trim();
+  const status = recommendationStatusDrafts[recommendation.id] || recommendationStatusOptions(recommendation.id)[0];
+  if (!comment || !status) return;
+  clearMessages();
+  saving.value = true;
+  try {
+    const { data } = await apiClient.post('/audits/recommendations/' + recommendation.id + '/events', { status, comment });
+    recommendationEvents.value = { ...recommendationEvents.value, [recommendation.id]: [...(recommendationEvents.value[recommendation.id] || []), data] };
+    recommendationCommentDrafts[recommendation.id] = '';
+    recommendationStatusDrafts[recommendation.id] = '';
+    success.value = 'Suivi de la recommandation enregistré.';
+  } catch (err) {
+    error.value = err.response?.data?.detail || 'Impossible d’enregistrer le suivi de la recommandation.';
+  } finally { saving.value = false; }
+}
 async function addScopeItem() {
   if (!selectedEngagement.value) return;
   clearMessages();
@@ -471,6 +617,8 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .scope-panel { margin-top: 1rem; }
 .finding-section { border-top: 1px solid #e2e8f0; margin-top: 1.3rem; padding-top: 1.2rem; }
 .finding-item { align-items: flex-start !important; }
+.recommendation-section { border-top: 1px solid #e2e8f0; margin-top: 1.2rem; padding-top: 1.2rem; }
+.recommendation-item { align-items: flex-start !important; }
 .finding-events { margin-top: .7rem; border-left: 2px solid #c4b5fd; padding-left: .7rem; }
 .finding-event { margin-top: .45rem; }
 .finding-event p { margin: .2rem 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .82rem; }
