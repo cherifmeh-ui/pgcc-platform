@@ -143,9 +143,13 @@ async def generate_text(
             request=request,
         )
         return {"success": True, "response": result}
-    except RuntimeError as exc:
-        logger.warning("AI generation unavailable: %s", exc)
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
+    except RuntimeError:
+        # Provider exceptions can contain internal endpoints or credentials.
+        logger.exception("AI generation unavailable")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Service IA indisponible. Réessayez ultérieurement.",
+        )
     except Exception:
         logger.exception("AI generation failed")
         raise HTTPException(status_code=500, detail="Erreur lors de la génération IA.")
