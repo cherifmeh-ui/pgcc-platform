@@ -340,3 +340,103 @@ async def test_audit_finding_decision_api_rejects_finding_author_and_response_au
         assert expected_message in error.value.detail
         db.add.assert_not_called()
         db.commit.assert_not_awaited()
+
+
+def test_audit_recommendation_contracts_permissions_and_migration():
+    from app.schemas.audit import AuditRecommendationCreate, AuditRecommendationEventCreate
+    from pydantic import ValidationError
+
+    recommendation = AuditRecommendationCreate(
+        reference="REC-001",
+        title="Formaliser les revues des accès",
+        description="Définir une revue périodique nominative et conserver les preuves.",
+        priority="high",
+    )
+    assert recommendation.priority == "high"
+    with pytest.raises(ValidationError):
+        AuditRecommendationCreate(
+            reference="REC-002",
+            title="Recommandation",
+            description="Texte",
+            priority="urgent",
+        )
+    with pytest.raises(ValidationError):
+        AuditRecommendationCreate(
+            reference="REC-003",
+            title="Recommandation",
+            description="Texte",
+            priority="high",
+            action_item_id=uuid4(),
+        )
+    with pytest.raises(ValidationError):
+        AuditRecommendationEventCreate(status="closed", comment="   ")
+    assert AuditRecommendationEventCreate(
+        status="accepted", comment="Plan de traitement validé par la direction."
+    ).status == "accepted"
+    assert role_has_permission("admin", "audits", "manage_recommendations")
+    assert not role_has_permission("auditor", "audits", "manage_recommendations")
+    assert not role_has_permission("executive", "audits", "manage_recommendations")
+
+    migration = (ROOT / "migrations" / "versions" / "0046_audit_recommendations.py").read_text(encoding="utf-8")
+    model = (ROOT / "app" / "models" / "audit.py").read_text(encoding="utf-8")
+    endpoint = (ROOT / "app" / "api" / "v1" / "endpoints" / "audits.py").read_text(encoding="utf-8")
+    main = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
+    ast.parse(migration)
+    assert 'revision = "0046_audit_recommendations"' in migration
+    assert 'down_revision = "0045_action_verif_append"' in migration
+    assert "trg_audit_recommendations_immutable" in migration
+    assert "trg_audit_recommendation_events_append_only" in migration
+    assert "trg_audit_recommendations_immutable" in main
+    assert "trg_audit_recommendation_events_append_only" in main
+    assert "class AuditRecommendation(Base)" in model
+    assert "class AuditRecommendationEvent(Base)" in model
+    assert 'require_permission("audits", "manage_recommendations")' in endpoint
+    assert "allowed_transitions" in endpoint
+    assert 'action="CREATE_AUDIT_RECOMMENDATION"' in endpoint
+    assert 'action="UPDATE_AUDIT_RECOMMENDATION_STATUS"' in endpoint
+
+
+@pytest.mark.asyncio
+async def test_recommendation_status_transition_is_serialized_and_validated(monkeypatch):
+    from app.api.v1.endpoints import audits
+    from app.models.audit import AuditRecommendation
+    from app.models.user import User
+    from app.schemas.audit import AuditRecommendationEventCreate
+
+    recommendation_id = uuid4()
+    recommendation = AuditRecommendation(
+        id=recommendation_id,
+        reference="REC-API-001",
+    )
+    actor = User(
+        id=uuid4(),
+        email="audit-manager@example.invalid",
+        full_name="Audit manager",
+        role="admin",
+        password_hash="not-used",
+        is_active=True,
+    )
+    db = Mock()
+    db.scalar = AsyncMock(side_effect=[recommendation, None, 1])
+    db.add = Mock()
+    db.flush = AsyncMock()
+    db.commit = AsyncMock()
+    db.refresh = AsyncMock()
+    db.rollback = AsyncMock()
+    monkeypatch.setattr(audits, "enqueue_audit_event", AsyncMock())
+
+    result = await audits.add_recommendation_event(
+        recommendation_id=recommendation_id,
+        payload=AuditRecommendationEventCreate(
+            status="accepted",
+            comment="Le plan de traitement est formellement accepté.",
+        ),
+        request=None,
+        db=db,
+        current_user=actor,
+    )
+    assert result.recommendation_id == recommendation_id
+    assert result.sequence_number == 1
+    assert result.status == "accepted"
+    db.commit.assert_awaited_once()
+
