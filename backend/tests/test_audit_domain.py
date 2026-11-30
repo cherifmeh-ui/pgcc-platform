@@ -1304,3 +1304,37 @@ async def test_report_pdf_does_not_bypass_restricted_document_acl(monkeypatch):
 
     assert error.value.status_code == 404
     db.execute.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_restricted_document_acl_also_protects_audit_evidence_history(monkeypatch):
+    from types import SimpleNamespace
+    from app.api.v1.endpoints import audits
+    from app.models.user import User
+
+    evidence_link_id = uuid4()
+    link = SimpleNamespace(id=evidence_link_id)
+    document = SimpleNamespace(id=uuid4())
+    link_result = Mock()
+    link_result.first.return_value = (link, document)
+    db = Mock()
+    db.execute = AsyncMock(return_value=link_result)
+    actor = User(
+        id=uuid4(),
+        email="auditor@example.invalid",
+        full_name="Auditor",
+        role="auditor",
+        password_hash="not-used",
+        is_active=True,
+    )
+    monkeypatch.setattr(audits, "can_read_document", lambda _user, _document: False)
+
+    with pytest.raises(HTTPException) as error:
+        await audits.list_audit_evidence_link_events(
+            evidence_link_id=evidence_link_id,
+            db=db,
+            current_user=actor,
+        )
+
+    assert error.value.status_code == 404
+    db.execute.assert_awaited_once()
