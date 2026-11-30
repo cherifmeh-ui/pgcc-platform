@@ -627,7 +627,7 @@ async def test_audit_report_approval_requires_independent_reviewer(monkeypatch):
 
     author_id = uuid4()
     version_id = uuid4()
-    version = SimpleNamespace(id=version_id, version_number=1, created_by_id=author_id)
+    version = SimpleNamespace(id=version_id, version_number=1, created_by_id=author_id, snapshot={})
     submitted = SimpleNamespace(status="submitted_for_review", sequence_number=1)
     actor = User(
         id=author_id, email="author@example.invalid", full_name="Author",
@@ -662,7 +662,7 @@ async def test_audit_report_can_be_approved_by_an_independent_reviewer(monkeypat
     from app.schemas.audit import AuditReportVersionEventCreate
 
     version_id = uuid4()
-    version = SimpleNamespace(id=version_id, version_number=2, created_by_id=uuid4())
+    version = SimpleNamespace(id=version_id, version_number=2, created_by_id=uuid4(), snapshot={})
     submitted = SimpleNamespace(status="submitted_for_review", sequence_number=1)
     reviewer = User(
         id=uuid4(), email="reviewer@example.invalid", full_name="Reviewer",
@@ -937,7 +937,7 @@ async def test_report_version_with_requested_changes_is_terminal_and_requires_ne
     from app.schemas.audit import AuditReportVersionEventCreate
 
     version_id = uuid4()
-    version = SimpleNamespace(id=version_id, version_number=1, created_by_id=uuid4())
+    version = SimpleNamespace(id=version_id, version_number=1, created_by_id=uuid4(), snapshot={})
     changes_requested = SimpleNamespace(status="changes_requested", sequence_number=2)
     author = User(
         id=version.created_by_id, email="report-author@example.invalid",
