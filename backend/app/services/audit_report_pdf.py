@@ -100,6 +100,7 @@ def render_audit_report_pdf(snapshot: dict, version_number: int, digest: str, ap
         ["Constats critiques", str((summary.get("findings_by_severity") or {}).get("critical", 0))],
         ["Recommandations", str(summary.get("recommendations_total", 0))],
         ["Recommandations en retard", str(summary.get("overdue_recommendations", 0))],
+        ["Preuves documentaires", str(summary.get("evidence_links_total", 0))],
     ]
     summary_table = Table(summary_rows, colWidths=[115 * mm, 35 * mm], repeatRows=1)
     summary_table.setStyle(TableStyle([
@@ -130,7 +131,29 @@ def render_audit_report_pdf(snapshot: dict, version_number: int, digest: str, ap
         if item.get("justification"):
             story.append(Paragraph(f"Justification : {_text(item.get('justification'))}", styles["Meta"]))
 
-    story.append(Paragraph("4. Cycle de revue et d’approbation", styles["SectionHeading"]))
+    story.append(Paragraph("4. Pièces justificatives", styles["SectionHeading"]))
+    evidence_links = snapshot.get("evidence_links") or []
+    if not evidence_links:
+        story.append(_paragraph("Aucune pièce justificative n’est rattachée à la mission.", styles["BodySmall"]))
+    for evidence in evidence_links:
+        story.append(Paragraph(
+            f"<b>{_text(evidence.get('document_title'))}</b> — {_text(evidence.get('filename'))}",
+            styles["BodySmall"],
+        ))
+        story.append(Paragraph(
+            f"Type : {_text(evidence.get('doc_type'))} · "
+            f"État du rattachement : {_text(evidence.get('current_status'))}",
+            styles["Meta"],
+        ))
+        story.append(Paragraph(f"Justification : {_text(evidence.get('rationale'))}", styles["BodySmall"]))
+        story.append(Paragraph(f"SHA-256 du fichier : {_text(evidence.get('file_sha256'))}", styles["Meta"]))
+        for event in evidence.get("events") or []:
+            story.append(Paragraph(
+                f"Historique — {_text(event.get('status'))} : {_text(event.get('comment'))}",
+                styles["Meta"],
+            ))
+
+    story.append(Paragraph("5. Cycle de revue et d’approbation", styles["SectionHeading"]))
     if not approval_events:
         story.append(_paragraph("Aucun événement de revue n’est disponible.", styles["BodySmall"]))
     for review_event in approval_events or []:
@@ -142,7 +165,7 @@ def render_audit_report_pdf(snapshot: dict, version_number: int, digest: str, ap
         ))
         story.append(Paragraph(_text(review_event.get("comment")), styles["Meta"]))
 
-    story.append(Paragraph("5. Constats et réponses", styles["SectionHeading"]))
+    story.append(Paragraph("6. Constats et réponses", styles["SectionHeading"]))
     findings = snapshot.get("findings") or []
     if not findings:
         story.append(_paragraph("Aucun constat n’est enregistré.", styles["BodySmall"]))
