@@ -633,6 +633,7 @@ async def test_audit_evidence_links_enforce_target_consistency_and_immutability(
                 invalid_link = AuditEvidenceLink(
                     engagement_id=engagement_b.id,
                     document_id=document.id,
+                    file_sha256=document.file_sha256,
                     finding_id=finding.id,
                     rationale="Must be rejected because target belongs to another mission",
                     created_by_id=actor.id,
@@ -645,6 +646,7 @@ async def test_audit_evidence_links_enforce_target_consistency_and_immutability(
                 valid_link = AuditEvidenceLink(
                     engagement_id=engagement_a.id,
                     document_id=document.id,
+                    file_sha256=document.file_sha256,
                     finding_id=finding.id,
                     rationale="Evidence supports the finding",
                     created_by_id=actor.id,
