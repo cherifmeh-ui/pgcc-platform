@@ -938,7 +938,7 @@ async def create_engagement_report_version(
     report_contract = AuditEngagementReportResponse.model_validate(report)
     compromised_evidence = [
         item for item in report_contract.evidence_links
-        if item.current_status == "linked" and not item.document_integrity_valid
+        if item.current_status != "revoked" and not item.document_integrity_valid
     ]
     if compromised_evidence:
         raise HTTPException(
@@ -1082,7 +1082,7 @@ async def download_approved_report_pdf(
         )
     evidence_snapshot = version.snapshot.get("evidence_links") or []
     active_evidence = [
-        item for item in evidence_snapshot if item.get("current_status") == "linked"
+        item for item in evidence_snapshot if item.get("current_status") != "revoked"
     ]
     active_document_ids = [
         UUID(item["document_id"]) for item in active_evidence if item.get("document_id")
