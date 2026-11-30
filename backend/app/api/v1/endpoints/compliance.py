@@ -230,6 +230,7 @@ async def list_control_evidence(
         for evidence, document in result.all()
         if can_read_document(current_user, document)
         and document_integrity_valid(document)
+        and evidence.sha256 == document.file_sha256
     ]
 
 
@@ -366,6 +367,16 @@ async def verify_control_evidence(
         raise HTTPException(status_code=404, detail="Preuve introuvable.")
     if not document_integrity_valid(document):
         raise HTTPException(status_code=409, detail="Intégrité du document compromise ; vérification bloquée.")
+    evidence_result = await db.execute(
+        select(IsoControlEvidence)
+        .where(IsoControlEvidence.id == evidence_id)
+        .with_for_update()
+    )
+    evidence = evidence_result.scalar_one_or_none()
+    if evidence is None:
+        raise HTTPException(status_code=404, detail="Preuve introuvable.")
+    if evidence.sha256 != document.file_sha256:
+        raise HTTPException(status_code=409, detail="L'empreinte de la preuve ne correspond plus au document source.")
     result = await db.execute(
         select(IsoControlEvidence)
         .where(IsoControlEvidence.id == evidence_id)
