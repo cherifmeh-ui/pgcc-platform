@@ -465,8 +465,8 @@ La revue des références documentaires a identifié une référence historique 
 - blocage HTTP 409 de la suppression GED si un instantané de version contractuelle référence le document ;
 - verrouillage ordonné du document historique et du document de remplacement avant le verrouillage du contrat ;
 - relecture du contrat sous verrou et rejet HTTP 409 si le document courant a changé concurremment ;
-- tests unitaires de conservation et de verrouillage, plus un test d'intégration PostgreSQL couvrant un document historique différent du document courant.
+- tests unitaires de conservation, de verrouillage ordonné et de conflit concurrent ; test PostgreSQL qui exécute le vrai PATCH de remplacement puis vérifie la conservation de l'ancien document dans l'historique.
 
 **État :** implémentation et tests ajoutés ; validation CI sur le HEAD final encore attendue. La Phase 0 reste ouverte. La normalisation des références JSONB en relations SQL demeure une évolution séparée, à planifier avec migration et réconciliation des données historiques.
 
-- La suppression GED est également bloquée si un `EntityLink` générique référence le document comme source ou cible ; cette table historique ne porte pas de FK directe vers `documents`.
+- La suppression GED est également bloquée si un `EntityLink` générique référence le document comme source ou cible ; cette table historique ne porte pas de FK directe vers `documents`. Les deux orientations sont couvertes par un test PostgreSQL.
