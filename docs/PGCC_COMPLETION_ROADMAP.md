@@ -360,6 +360,24 @@ L'espace Audit intègre désormais la gestion des recommandations : sélection e
 Une API en lecture seule `GET /audits/engagements/{id}/report` assemble la mission, son périmètre, les constats, les réponses, les décisions indépendantes, les recommandations et leurs événements de suivi. Elle calcule les volumes par gravité et par statut ainsi que les recommandations en retard (hors recommandations clôturées), sans modifier les données métier. L'accès est soumis à `audits.read`. L'espace Audit présente une prévisualisation synthétique du rapport et les recommandations par constat. Des tests backend couvrent une mission vide, l'agrégation des historiques et le calcul des recommandations en retard ; le scénario navigateur couvre la génération d'un rapport avec recommandation acceptée. Le rapport est une vue consolidée de travail ; la mise en page PDF, la validation formelle, la signature et l'archivage contrôlé restent à développer.
 
 
+
+
+### Rattachement des preuves documentaires aux missions d'audit (migration 0048)
+
+La GED existante est réutilisée ; aucun second stockage documentaire n'est créé.
+
+- lien immuable entre un document GED et une mission, avec rattachement facultatif à un constat ou à une recommandation ;
+- validation serveur de l'appartenance du constat/de la recommandation à la mission ;
+- contrôle des droits de lecture documentaire et vérification du SHA-256 binaire avant rattachement ;
+- historique append-only des états `linked` / `revoked` / `linked`, avec commentaire obligatoire ;
+- unicité des rattachements actifs par document et cible, contraintes PostgreSQL et trigger de cohérence ;
+- suppression d'un document bloquée dès qu'il est référencé par un dossier d'audit, même si le rattachement a été révoqué ;
+- export consolidé et PDF enrichis des preuves, de leur empreinte, de leur état et de leur historique ; le gel d'un rapport est refusé si une preuve active est altérée, et le PDF recontrôle les fichiers sources avant émission.
+
+API : `GET/POST /audits/engagements/{id}/evidence`, `GET/POST /audits/evidence/{id}/events`.
+
+La gestion des preuves est réservée à l'administration dans la matrice RBAC initiale ; la délégation à l'équipe d'audit devra être décidée et testée avec la gouvernance CTF. Les preuves restent soumises aux classifications et droits GED existants.
+
 ### Versionnement formel et circuit de revue du rapport d'audit (30 novembre 2026)
 
 Une première brique de formalisation est ajoutée avec la migration additive `0047_audit_report_versions` :
