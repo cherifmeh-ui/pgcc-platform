@@ -27,14 +27,14 @@ def _user(role="viewer", user_id=None):
     )
 
 
-def _document(owner_id, *, doc_type="Contrat", data=b"evidence", digest=None):
+def _document(owner_id, *, doc_type="Contrat", data=b"evidence", digest="auto"):
     return SimpleNamespace(
         id=uuid4(),
         owner_id=owner_id,
         department="SSI",
         doc_type=doc_type,
         file_data=data,
-        file_sha256=digest if digest is not None else sha256(data).hexdigest(),
+        file_sha256=sha256(data).hexdigest() if digest == "auto" else digest,
     )
 
 
