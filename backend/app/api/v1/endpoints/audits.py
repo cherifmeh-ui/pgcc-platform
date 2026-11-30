@@ -29,7 +29,7 @@ from app.schemas.audit import (
     AuditRecommendationEventCreate, AuditRecommendationEventResponse,
     AuditEngagementReportResponse, AuditReportVersionResponse, AuditReportVersionDetailResponse,
     AuditReportVersionEventCreate, AuditReportVersionEventResponse,
-    AuditEvidenceLinkCreate, AuditEvidenceLinkResponse,
+    AuditEvidenceLinkCreate, AuditEvidenceLinkResponse, AuditEvidenceLinkReportResponse,
     AuditEvidenceLinkEventCreate, AuditEvidenceLinkEventResponse,
 )
 from app.services.security_logger import enqueue_audit_event
@@ -762,6 +762,47 @@ async def get_engagement_report(
     )
     scope_items = scope_result.scalars().all()
 
+    evidence_result = await db.execute(
+        select(AuditEvidenceLink, Document)
+        .join(Document, Document.id == AuditEvidenceLink.document_id)
+        .where(AuditEvidenceLink.engagement_id == engagement_id)
+        .order_by(AuditEvidenceLink.created_at, AuditEvidenceLink.id)
+    )
+    evidence_rows = evidence_result.all()
+    evidence_link_ids = [link.id for link, _document in evidence_rows]
+    evidence_events_by_link = {}
+    if evidence_link_ids:
+        evidence_event_result = await db.execute(
+            select(AuditEvidenceLinkEvent)
+            .where(AuditEvidenceLinkEvent.evidence_link_id.in_(evidence_link_ids))
+            .order_by(AuditEvidenceLinkEvent.evidence_link_id, AuditEvidenceLinkEvent.sequence_number)
+        )
+        for event in evidence_event_result.scalars().all():
+            evidence_events_by_link.setdefault(event.evidence_link_id, []).append(event)
+
+    evidence_reports = []
+    for link, document in evidence_rows:
+        link_events = evidence_events_by_link.get(link.id, [])
+        evidence_reports.append({
+            "id": link.id,
+            "engagement_id": link.engagement_id,
+            "document_id": link.document_id,
+            "finding_id": link.finding_id,
+            "recommendation_id": link.recommendation_id,
+            "rationale": link.rationale,
+            "created_by_id": link.created_by_id,
+            "created_at": link.created_at,
+            "document_title": document.title,
+            "filename": document.filename or "",
+            "doc_type": document.doc_type,
+            "file_sha256": document.file_sha256 or "",
+            "current_status": link_events[-1].status if link_events else "unknown",
+            "events": [
+                AuditEvidenceLinkEventResponse.model_validate(event).model_dump()
+                for event in link_events
+            ],
+        })
+
     finding_result = await db.execute(
         select(AuditFinding)
         .where(AuditFinding.engagement_id == engagement_id)
@@ -858,12 +899,14 @@ async def get_engagement_report(
         "engagement": engagement,
         "scope_items": scope_items,
         "findings": finding_reports,
+        "evidence_links": evidence_reports,
         "summary": {
             "findings_total": len(findings),
             "findings_by_severity": severity_counts,
             "recommendations_total": len(recommendations),
             "recommendations_by_status": recommendation_status_counts,
             "overdue_recommendations": overdue_count,
+            "evidence_links_total": len(evidence_reports),
         },
     }
 
