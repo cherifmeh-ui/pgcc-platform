@@ -609,3 +609,17 @@ Preuve : workflow `46447246590`, 5/5 jobs réussis sur le commit testé. Le job 
 
 Ce résultat ne clôt pas tous les risques d'authentification : la coordination des refresh concurrents entre onglets/appareils, les révocations administratives, le nettoyage des sessions expirées et la supervision de l'outbox doivent être évalués séparément. La preuve CI n'est pas une validation en environnement CTF.
 
+## Validation complémentaire — 30/11/2026 — HEAD e199fb4
+
+Le HEAD code e199fb4f615a1f6773ea5f12f50b680f20c7834d a obtenu 5/5 jobs réussis dans le workflow 46449880252. Le backend a exécuté 735 tests (89 ignorés) ; le job PostgreSQL, les tests navigateur multi-moteurs, le build frontend, Compose et le runtime de production ont réussi.
+
+### Nouvelles preuves
+- Refresh/logout : test de concurrence sur PostgreSQL réel, deux sessions indépendantes, absence de session active après logout, événements d'audit attendus et délai anti-interblocage.
+- RBAC : les routes métier doivent déclarer une permission explicite ; les routes /me conservent un contrôle distinct d'authentification. La matrice des permissions de routes continue de vérifier chaque permission déclarée contre les rôles connus.
+- Audit et reporting : tests HTTP confirmant la lecture des programmes d'audit par l'auditeur, le refus de création pour ce rôle, le refus de lecture pour viewer, ainsi que les droits spécifiques de génération des rapports DG.
+- IA : les exceptions de fournisseur ne sont plus exposées aux clients API ; les détails techniques restent dans les logs serveur. Tests HTTP sur les endpoints de génération et de reporting.
+- E2E Cartographie : le test de pagination attend explicitement la réception des métadonnées de page et l'activation du bouton avant de poursuivre ; les tests Playwright des trois moteurs ont réussi.
+
+### Réserves maintenues
+Cette validation CI n'est pas un pentest, une revue indépendante du diff ni une recette CTF. Les tests objet/IDOR doivent être poursuivis pour les ressources et opérations restantes. Les paramètres réels de production, les secrets et leur rotation, la topologie réseau, les sauvegardes restaurées, le RPO/RTO et la supervision restent à valider dans l'environnement CTF. La Phase 0 n'est donc pas déclarée close.
+
