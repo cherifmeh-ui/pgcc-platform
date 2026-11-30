@@ -254,6 +254,11 @@ async def verify_action_effectiveness(
         raise HTTPException(status_code=404, detail="Action non trouvée.")
     if action.status != ActionStatus.DONE:
         raise HTTPException(status_code=409, detail="La vérification d'efficacité est possible uniquement après clôture de l'action.")
+    if action.assigned_to and action.assigned_to.strip().casefold() == (current_user.email or "").strip().casefold():
+        raise HTTPException(
+            status_code=403,
+            detail="Le responsable de l'action ne peut pas vérifier lui-même son efficacité.",
+        )
     if data.evidence_document_id:
         document_result = await db.execute(select(Document).where(Document.id == data.evidence_document_id))
         document = document_result.scalar_one_or_none()
