@@ -1781,7 +1781,7 @@ async def update_supplier_contract(
         and initial_contract.document_id != proposed_document_id
         else []
     )
-    if proposed_document_id is not None or historical_document_ids:
+    if "document_id" in requested_changes and (proposed_document_id is not None or historical_document_ids):
         await _ensure_supplier_documents_linkable(
             db,
             [proposed_document_id] if proposed_document_id is not None else [],
