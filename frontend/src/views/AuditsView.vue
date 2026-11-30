@@ -140,6 +140,7 @@
           <p class="hash-value">Empreinte SHA-256 : {{ selectedReportVersion.snapshot_sha256 }}</p>
           <p v-if="!selectedReportVersion.integrity_valid" class="alert error" role="alert">L'empreinte ne correspond plus au contenu de l'instantané. Ne pas approuver ni archiver cette version.</p>
           <p v-if="auth.user?.id === selectedReportVersion.created_by_id" class="immutability-note">Vous êtes l’auteur de cette version : vous ne pouvez pas l’approuver. Un autre approbateur habilité doit intervenir.</p>
+          <p v-if="reportVersionEvents[reportVersionEvents.length - 1]?.status === 'changes_requested'" class="immutability-note">Des corrections ont été demandées. Cette version reste figée : corrigez le rapport courant puis créez une nouvelle version pour une nouvelle revue.</p>
           <button
             v-if="selectedReportVersion.integrity_valid && ['approved', 'archived'].includes(reportVersionEvents[reportVersionEvents.length - 1]?.status)"
             class="primary-button"
@@ -587,7 +588,7 @@ async function createReportVersion() {
 function reportVersionTransitions(status) {
   return ({
     submitted_for_review: ['changes_requested', 'approved', 'rejected'],
-    changes_requested: ['submitted_for_review'],
+    changes_requested: [],
     approved: ['archived'],
     rejected: [],
     archived: [],
