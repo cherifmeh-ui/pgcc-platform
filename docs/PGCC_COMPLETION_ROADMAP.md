@@ -405,3 +405,12 @@ API ajoutées : `POST/GET /audits/engagements/{id}/report-versions`, `GET /audit
 **Limites explicites :** le PDF généré n'est pas une signature électronique et ne bénéficie pas d'un scellement/horodatage de confiance. La signature électronique, le scellement qualifié, les règles d'archivage légal et le rattachement des pièces justificatives restent à traiter séparément. L'empreinte SHA-256 détecte une altération du contenu stocké si elle est recalculée et comparée ; elle ne constitue pas à elle seule une signature électronique ni une preuve de non-répudiation.
 
 **État :** code, migration, RBAC et tests ajoutés sur la branche de travail ; validation CI complète en attente. Ne pas fusionner avant réussite des contrôles et revue métier RSSI/Direction.
+
+
+## Mise à jour Phase 0 — 30 novembre 2026
+
+- Le commit `aaa52813` ajoute une matrice de tests dynamique route × permission × rôle : chaque dépendance `require_permission` déclarée dans les endpoints est exercée contre les quatre rôles connus, avec vérification des refus HTTP 403.
+- Deux exécutions CI indépendantes sur `aaa52813` ont réussi avec 5/5 jobs chacune (`46402354277`, `46402363054`).
+- Le service RAG vérifie désormais l'empreinte SHA-256 du fichier source avant toute génération d'embeddings. Une source sans binaire, sans empreinte ou dont le binaire a changé est refusée en mode fail-closed. Les documents historiques sans empreinte devront faire l'objet d'une procédure de réconciliation contrôlée ; aucun hash ne doit être inventé ni calculé rétroactivement comme preuve de l'intégrité d'origine.
+- Tests ajoutés pour les documents sans empreinte, altérés et sans binaire ; fixtures PostgreSQL ajustées avec les empreintes attendues.
+- Le HEAD de cette mise à jour doit encore obtenir ses propres résultats CI complets. Ne pas réutiliser les résultats verts de `aaa52813` comme preuve pour les commits RAG ultérieurs.
