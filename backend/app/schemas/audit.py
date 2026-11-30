@@ -184,3 +184,63 @@ class AuditFindingDecisionResponse(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class AuditRecommendationCreate(BaseModel):
+    reference: str = Field(min_length=2, max_length=50, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+    title: str = Field(min_length=3, max_length=255)
+    description: str = Field(min_length=3, max_length=20000)
+    priority: str = Field(pattern=r"^(low|moderate|high|critical)$")
+    owner_id: UUID | None = None
+    due_date: date | None = None
+    risk_id: UUID | None = None
+    action_item_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def validate_text(self):
+        for field_name in ("reference", "title", "description"):
+            if not getattr(self, field_name).strip():
+                raise ValueError(f"Le champ {field_name} ne peut pas être vide.")
+        if self.action_item_id is not None and self.risk_id is None:
+            raise ValueError("Un risque doit être associé lorsqu'une action corrective est liée.")
+        return self
+
+
+class AuditRecommendationResponse(BaseModel):
+    id: UUID
+    finding_id: UUID
+    reference: str
+    title: str
+    description: str
+    priority: str
+    owner_id: UUID | None
+    due_date: date | None
+    risk_id: UUID | None
+    action_item_id: UUID | None
+    created_by_id: UUID
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class AuditRecommendationEventCreate(BaseModel):
+    status: str = Field(pattern=r"^(accepted|rejected|in_progress|implemented|verified|closed|reopened)$")
+    comment: str = Field(min_length=3, max_length=20000)
+
+    @model_validator(mode="after")
+    def validate_comment(self):
+        if not self.comment.strip():
+            raise ValueError("Le commentaire de suivi ne peut pas être vide.")
+        return self
+
+
+class AuditRecommendationEventResponse(BaseModel):
+    id: UUID
+    recommendation_id: UUID
+    sequence_number: int
+    status: str
+    comment: str
+    created_by_id: UUID
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
