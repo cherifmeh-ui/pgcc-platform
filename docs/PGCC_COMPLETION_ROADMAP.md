@@ -142,7 +142,8 @@ La **mise en service CTF** est une acceptation distincte : recette utilisateur, 
 - confirmer les états, transitions, responsables, contributeurs, dates, dépendances et preuves ;
 - relier les actions aux risques, contrôles ISO, constats d'audit, fournisseurs et actifs ;
 - gérer retards, reports motivés, vérification indépendante et clôture ;
-- conserver l'historique append-only des décisions et changements.
+- protéger les vérifications d'efficacité par un historique append-only en base PostgreSQL (migration 0045 et test d'intégration ajoutés ; validation CI en cours) ;
+- compléter la séparation des rôles pour la vérification, la traçabilité des changements de statut et le cycle de vie sans suppression destructive.
 
 **Audits :**
 - créer le domaine dédié : programme annuel, périmètre, mission, équipe, critères, constats, niveau de gravité, preuves, recommandations, réponses, actions et clôture ;
