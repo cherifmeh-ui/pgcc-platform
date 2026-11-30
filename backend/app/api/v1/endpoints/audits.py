@@ -797,8 +797,8 @@ async def get_engagement_report(
             "document_title": document.title,
             "filename": document.filename or "",
             "doc_type": document.doc_type,
-            "file_sha256": document.file_sha256 or "",
-            "document_integrity_valid": document_integrity_valid(document),
+            "file_sha256": link.file_sha256,
+            "document_integrity_valid": document_integrity_valid(document) and document.file_sha256 == link.file_sha256,
             "current_status": link_events[-1].status if link_events else "unknown",
             "events": [
                 AuditEvidenceLinkEventResponse.model_validate(event).model_dump()
@@ -1284,8 +1284,8 @@ async def list_engagement_evidence(
             "document_title": document.title,
             "filename": document.filename or "",
             "doc_type": document.doc_type,
-            "file_sha256": document.file_sha256 or "",
-            "document_integrity_valid": document_integrity_valid(document),
+            "file_sha256": link.file_sha256,
+            "document_integrity_valid": document_integrity_valid(document) and document.file_sha256 == link.file_sha256,
             "current_status": latest_events[link.id].status if link.id in latest_events else "unknown",
         }
         for link, document in rows
@@ -1469,6 +1469,20 @@ async def add_audit_evidence_link_event(
             status_code=409,
             detail=f"Transition impossible depuis '{latest.status if latest else 'unknown'}'.",
         )
+    if payload.status == "linked":
+        document = await db.scalar(
+            select(Document).where(Document.id == link.document_id).with_for_update()
+        )
+        if (
+            document is None
+            or not can_read_document(current_user, document)
+            or not document_integrity_valid(document)
+            or document.file_sha256 != link.file_sha256
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="La preuve source a changé ou n'est plus intègre ; le rattachement ne peut pas être rétabli.",
+            )
     next_sequence = await db.scalar(
         select(func.coalesce(func.max(AuditEvidenceLinkEvent.sequence_number), 0) + 1)
         .where(AuditEvidenceLinkEvent.evidence_link_id == evidence_link_id)
