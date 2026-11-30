@@ -1011,7 +1011,21 @@ async def list_engagement_report_versions(
         .limit(limit)
         .offset(offset)
     )
-    return result.scalars().all()
+    # A report version contains a frozen copy of evidence metadata. Apply the
+    # source-document ACL to every snapshot before returning it in the listing,
+    # just as the detail and PDF endpoints do.
+    visible_versions = []
+    for version in result.scalars().all():
+        try:
+            await _ensure_report_snapshot_documents_readable(
+                db, version.snapshot, current_user
+            )
+        except HTTPException as exc:
+            if exc.status_code == 404:
+                continue
+            raise
+        visible_versions.append(version)
+    return visible_versions
 
 
 async def _ensure_report_snapshot_documents_readable(
