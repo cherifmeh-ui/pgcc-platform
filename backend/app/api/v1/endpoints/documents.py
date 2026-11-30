@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from pydantic import BaseModel, ConfigDict
 from typing import List, Optional
 import uuid
+import hashlib
 import re
 from datetime import datetime
 
