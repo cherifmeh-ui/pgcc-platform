@@ -512,3 +512,10 @@ Cette matrice résulte de la revue des modèles, des endpoints GED/fournisseurs/
 - Scénarios couverts : mise à jour d'un contact, mise à jour d'un contrat, consultation des versions contractuelles et modification des réponses d'évaluation. Chaque opération doit renvoyer 404 et les données du fournisseur propriétaire sont vérifiées inchangées.
 - Le fichier est inclus explicitement dans la commande d'intégration PostgreSQL du workflow.
 - HEAD code `dfb6a15c798c65ddf49375065b591e8e61b76bc5` : workflow `46425024282`, 5/5 jobs réussis ; intégration PostgreSQL : **79 tests passés**.
+
+
+### Tests IDOR inter-domain — actifs et missions d'audit (30/11/2026)
+
+- `test_asset_relationships_postgres.py` couvre les suppressions via un mauvais parent : relation de dépendance B–C et association risque-actif de B ne peuvent pas être supprimées sous l'URL de l'actif A ; les deux liens restent présents.
+- `test_audit_domain_postgres.py` vérifie qu'une preuve documentaire ne peut pas être rattachée à un constat appartenant à une autre mission d'audit.
+- HEAD code `7259be43a74750c34dd1e953170dec5a38b3599d` : workflow `46426894157`, 5/5 jobs réussis ; intégration PostgreSQL : **81 tests passés**.

@@ -26,7 +26,7 @@ La **mise en service CTF** est une acceptation distincte : recette utilisateur, 
 
 | Domaine | État de développement | Reste principal |
 |---|---|---|
-| Phase 0 — socle technique et sécurité | CI 5/5 verte sur le HEAD code `c2f0dabc9d1d32dfd41b6ca28b0ca8c72b350bba` ; 78 tests PostgreSQL passés | compléter les tests IDOR route × rôle × ressource et fuite de champs, la revue indépendante du diff et les preuves opérationnelles CTF |
+| Phase 0 — socle technique et sécurité | CI 5/5 verte sur le HEAD code `7259be43a74750c34dd1e953170dec5a38b3599d` ; 81 tests PostgreSQL passés | compléter les tests IDOR route × rôle × ressource et fuite de champs, la revue indépendante du diff et les preuves opérationnelles CTF |
 | Cartographie des actifs et dépendances | Avancé | règles métier CTF, référentiel des responsables, benchmark représentatif, parcours et reporting final |
 | Risques GRC | Partiel, fondations versionnées livrées | décisions de traitement, workflow d'approbation configurable, concurrence/rollback, matrice RBAC, KPI |
 | Fournisseurs / TPRM | Partiel avancé | alertes, échéances, RBAC exhaustif, KPI/rapports DG, performance, validation questionnaire et règles métier CTF |
@@ -55,13 +55,13 @@ La **mise en service CTF** est une acceptation distincte : recette utilisateur, 
 - ACL documentaire/RAG et tests de fuite de contexte.
 
 **Reste à faire :**
-- CI entièrement verte sur le HEAD code `c2f0dabc9d1d32dfd41b6ca28b0ca8c72b350bba` (30 novembre 2026), workflow `46423804939` : backend, intégration PostgreSQL, frontend, smoke production et smoke Compose (5/5 jobs) ; le job PostgreSQL a exécuté 78 tests, y compris les trois scénarios GED nouvellement ajoutés. Toute modification ultérieure doit repasser les cinq jobs sur son propre SHA ;
+- CI entièrement verte sur le HEAD code `7259be43a74750c34dd1e953170dec5a38b3599d` (30 novembre 2026), workflow `46426894157` : backend, intégration PostgreSQL, frontend, smoke production et smoke Compose (5/5 jobs) ; le job PostgreSQL a exécuté 81 tests, dont les scénarios de rétention GED et les tests IDOR fournisseurs, actifs et audits. Toute modification ultérieure doit repasser les cinq jobs sur son propre SHA ;
 - vérifier les chemins de révocation pour chaque mutation administrative et les scénarios de concurrence restants ;
 - compléter la matrice RBAC route × rôle × opération, avec tests négatifs et absence de mutation ;
 - terminer la revue indépendante du diff PR #1 et corriger tout constat bloquant/majeur ;
 - finaliser les runbooks techniques et séparer les critères de clôture technique des critères de mise en service.
 
-**État au 30/11/2026 :** le code HEAD `c2f0dabc9d1d32dfd41b6ca28b0ca8c72b350bba` a obtenu 5/5 jobs verts (workflow `46423804939`) et 78 tests PostgreSQL réussis. La matrice RBAC vérifie désormais qu'aucune route non-authentification ne peut être ajoutée sans permission explicite, puis teste chaque permission contre les rôles connus. La Phase 0 n'est toutefois pas clôturée : les tests négatifs route × rôle × ressource/IDOR et fuite de champs doivent être complétés, la revue humaine indépendante du diff reste à consigner et les preuves opérationnelles CTF (configuration réseau/secrets, sauvegarde/restauration, RPO/RTO, supervision) restent ouvertes.
+**État au 30/11/2026 :** le code HEAD `7259be43a74750c34dd1e953170dec5a38b3599d` a obtenu 5/5 jobs verts (workflow `46426894157`) et 81 tests PostgreSQL réussis. La matrice RBAC vérifie désormais qu'aucune route non-authentification ne peut être ajoutée sans permission explicite, puis teste chaque permission contre les rôles connus. La Phase 0 n'est toutefois pas clôturée : les tests négatifs route × rôle × ressource/IDOR et fuite de champs doivent être complétés, la revue humaine indépendante du diff reste à consigner et les preuves opérationnelles CTF (configuration réseau/secrets, sauvegarde/restauration, RPO/RTO, supervision) restent ouvertes.
 
 **Critère de sortie :** tous les jobs CI verts sur le HEAD exact, migrations et restauration CI démontrées, matrice d'autorisation approfondie et non-régression réussies, revue indépendante consignée. Les gates réseau/secrets/backup réels restent explicitement « à valider en recette CTF ».
 
@@ -486,3 +486,11 @@ La revue des références documentaires a identifié une référence historique 
 Le test PostgreSQL `test_supplier_nested_resource_scope_postgres.py` vérifie désormais quatre opérations sur des enfants du fournisseur B appelées sous l'URL du fournisseur A : contact, contrat, versions contractuelles et réponses d'évaluation. Les quatre retours attendus sont 404 ; les lignes du fournisseur B sont relues pour confirmer l'absence de mutation. Le workflow inclut explicitement ce test.
 
 **Validation sur HEAD code `dfb6a15c798c65ddf49375065b591e8e61b76bc5` :** workflow `46425024282`, 5/5 jobs réussis ; 79 tests PostgreSQL passés. Les contrôles route × rôle × ressource restent à étendre aux autres domaines et aux fuites de champs.
+
+
+### IDOR inter-domain — actifs et audits (30/11/2026)
+
+- Test PostgreSQL actif : une relation entre B et C et un lien risque-actif de B ne peuvent pas être supprimés sous l'URL de l'actif A ; les liens restent présents après les retours 404.
+- Test PostgreSQL audit : une preuve GED ne peut pas être rattachée à un constat appartenant à une autre mission.
+- HEAD code `7259be43a74750c34dd1e953170dec5a38b3599d` : workflow `46426894157`, 5/5 jobs verts et 81 tests PostgreSQL passés.
+- Ces contrôles augmentent la couverture IDOR ; ils ne remplacent pas encore une matrice exhaustive de toutes les ressources et tous les domaines.
