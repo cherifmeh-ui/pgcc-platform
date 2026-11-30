@@ -87,6 +87,21 @@ async def lifespan(app: FastAPI):
                 BEFORE UPDATE OR DELETE ON audit_finding_decisions
                 FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_audit_finding_decision_mutation()
             """))
+            await conn.execute(text("""
+                CREATE OR REPLACE FUNCTION pgcc_prevent_action_verification_mutation()
+                RETURNS trigger AS $action_verification$
+                BEGIN
+                    RAISE EXCEPTION 'Action effectiveness verifications are append-only'
+                        USING ERRCODE = '55000';
+                END;
+                $action_verification$ LANGUAGE plpgsql;
+            """))
+            await conn.execute(text("DROP TRIGGER IF EXISTS trg_action_verifications_append_only ON action_verifications"))
+            await conn.execute(text("""
+                CREATE TRIGGER trg_action_verifications_append_only
+                BEFORE UPDATE OR DELETE ON action_verifications
+                FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_action_verification_mutation()
+            """))
             # create_all does not manage PostgreSQL triggers; mirror the Alembic
             # append-only guards in disposable development schemas.
             await conn.execute(text("""
