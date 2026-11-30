@@ -1,4 +1,5 @@
 """Least-privilege tests for the risk-owner directory endpoint."""
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
@@ -18,7 +19,7 @@ def _db_with_owners(rows):
 @pytest.mark.asyncio
 async def test_admin_can_list_all_active_users_for_risk_assignment():
     owner_id = uuid4()
-    db = _db_with_owners([(owner_id, "Responsable CTF", "DI")])
+    db = _db_with_owners([SimpleNamespace(id=owner_id, full_name="Responsable CTF", department="DI")])
 
     response = await list_risk_owners(
         db=db, current_user=MagicMock(role="admin")
@@ -37,7 +38,7 @@ async def test_admin_can_list_all_active_users_for_risk_assignment():
 @pytest.mark.asyncio
 async def test_non_admin_directory_is_limited_to_assigned_risk_owners(role):
     owner_id = uuid4()
-    db = _db_with_owners([(owner_id, "Responsable désigné", "DI")])
+    db = _db_with_owners([SimpleNamespace(id=owner_id, full_name="Responsable désigné", department="DI")])
 
     response = await list_risk_owners(
         db=db, current_user=MagicMock(role=role)
