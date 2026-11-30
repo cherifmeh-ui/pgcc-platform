@@ -375,7 +375,7 @@ Une première brique de formalisation est ajoutée avec la migration additive `0
 - permissions distinctes de création de version et de revue, actuellement réservées au rôle administrateur en attendant validation de la matrice de délégation CTF ;
 - triggers d'immutabilité alignés entre migrations Alembic et schéma de développement.
 
-API ajoutées : `POST/GET /audits/engagements/{id}/report-versions`, `GET /audits/report-versions/{id}/events` et `POST /audits/report-versions/{id}/events`.
+API ajoutées : `POST/GET /audits/engagements/{id}/report-versions`, `GET /audits/report-versions/{id}` (recalcul et contrôle SHA-256), `GET /audits/report-versions/{id}/events` et `POST /audits/report-versions/{id}/events`.
 
 **Limites explicites :** cette tranche fournit un instantané vérifiable et un workflow serveur, pas encore un PDF signé. La génération PDF, la signature électronique, le scellement/horodatage de confiance, les règles d'archivage légal, la gestion des pièces justificatives et l'interface de revue doivent être traités séparément. L'empreinte SHA-256 détecte une altération du contenu stocké si elle est recalculée et comparée ; elle ne constitue pas à elle seule une signature électronique ni une preuve de non-répudiation.
 
