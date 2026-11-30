@@ -26,14 +26,14 @@ La **mise en service CTF** est une acceptation distincte : recette utilisateur, 
 
 | Domaine | État de développement | Reste principal |
 |---|---|---|
-| Phase 0 — socle technique et sécurité | Avancé ; dernier HEAD en attente CI | terminer les contrôles RBAC/API, revue indépendante du diff, preuves de restauration et runbooks d'exploitation |
+| Phase 0 — socle technique et sécurité | CI entièrement verte sur HEAD `b64da930` (5/5 jobs) | terminer la revue RBAC/API approfondie, les scénarios de concurrence complémentaires, la revue indépendante du diff et les runbooks d'exploitation |
 | Cartographie des actifs et dépendances | Avancé | règles métier CTF, référentiel des responsables, benchmark représentatif, parcours et reporting final |
 | Risques GRC | Partiel, fondations versionnées livrées | décisions de traitement, workflow d'approbation configurable, concurrence/rollback, matrice RBAC, KPI |
 | Fournisseurs / TPRM | Partiel avancé | alertes, échéances, RBAC exhaustif, KPI/rapports DG, performance, validation questionnaire et règles métier CTF |
 | Actions et plans de traitement | Présent, maturité à confirmer | cycle de vie complet, liens preuves/risques/audits, échéances, vérification indépendante, relances |
 | Conformité ISO | Partiel | catalogue et provenance des 93 contrôles, applicabilité, évaluations, preuves, SoA, workflow et exports |
 | Documents / GED / RAG | Partiel | recherche vectorielle exploitable, rétention, chiffrement au repos, cycle de vie, tests ACL de bout en bout et gouvernance des modèles |
-| Audits | Programmes/missions/périmètres, constats, réponses, décision indépendante et recommandations/suivi UI/API/DB implémentés ; CI de la dernière tranche en attente | preuves documentaires, rapport consolidé, clôture formelle, délégations et recette métier |
+| Audits | Programmes/missions/périmètres, constats, réponses, décisions indépendantes, recommandations, rapports versionnés, approbation, PDF contrôlé et preuves GED liées ; CI 5/5 verte sur HEAD `b64da930` | clôture formelle, délégations, enrichissement du contradictoire et recette métier |
 | Gouvernance | Partiel / domaine dédié à construire | directions/entités, propriétaires, politiques, objectifs, décisions, délégations et approbations |
 | Notifications et workflows transverses | Partiel | moteur d'échéances, notifications in-app/email, retries, préférences, anti-doublon et audit |
 | Pilotage et reporting DG/PDG | Partiel | dictionnaire KPI, tableaux consolidés, filtres/périodes, exports PDF/CSV/XLSX, traçabilité et contrôle d'accès |
@@ -55,7 +55,7 @@ La **mise en service CTF** est une acceptation distincte : recette utilisateur, 
 - ACL documentaire/RAG et tests de fuite de contexte.
 
 **Reste à faire :**
-- la CI du SHA `da72bb0` a validé les cinq jobs ; obtenir une nouvelle CI entièrement verte sur le HEAD exact après la tranche de recommandations d'audit ;
+- CI entièrement verte sur le HEAD `b64da930` (30 novembre 2026) : backend, intégration PostgreSQL, frontend avec tests navigateur multi-onglets, smoke production et smoke Compose ; toute nouvelle modification doit repasser les cinq jobs sur son propre SHA ;
 - vérifier les chemins de révocation pour chaque mutation administrative et les scénarios de concurrence restants ;
 - compléter la matrice RBAC route × rôle × opération, avec tests négatifs et absence de mutation ;
 - terminer la revue indépendante du diff PR #1 et corriger tout constat bloquant/majeur ;
@@ -217,8 +217,8 @@ La **mise en service CTF** est une acceptation distincte : recette utilisateur, 
 
 Les travaux doivent avancer sans attendre les validations métier ou infrastructure qui ne conditionnent pas le code réversible. Ordre de priorité :
 
-1. corriger l'échec Playwright actuel et obtenir une CI verte sur le nouveau HEAD ;
-2. poursuivre la revue et les contrôles techniques du socle sans fusionner prématurément ;
+1. conserver la CI verte sur le HEAD `b64da930` et relancer les cinq jobs après chaque correction ;
+2. poursuivre la revue RBAC/API, les scénarios de concurrence et les contrôles techniques du socle sans fusionner prématurément ;
 3. terminer les tranches Cartographie et TPRM qui sont proches d'une maturité fonctionnelle supérieure ;
 4. compléter le cycle GRC des risques et les plans d'action ;
 5. terminer ISO/SoA et GED/RAG ;
