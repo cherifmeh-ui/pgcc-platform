@@ -563,3 +563,20 @@ Cette réussite valide le test dans l'environnement PostgreSQL CI et les contrô
 
 **Phase 0 reste ouverte.** Les prochaines actions sont la revue ciblée des autorisations objet/IDOR et des champs retournés par les API, l'analyse exhaustive du diff PR #1, puis la mise à jour des preuves et des runbooks. Les validations d'exploitation réelles (secrets, réseau, sauvegarde restaurée, RPO/RTO et supervision) restent à réaliser dans l'environnement CTF.
 
+## Validation complémentaire — HEAD e199fb4 (30/11/2026)
+
+Le HEAD code e199fb4f615a1f6773ea5f12f50b680f20c7834d a obtenu **5/5 jobs réussis** dans le workflow GitHub Actions 46449880252 :
+- backend : **735 tests passés, 89 ignorés** ;
+- PostgreSQL : migrations, contrôle de dérive, upgrade/downgrade, backup/restore et tests d'intégration réussis ;
+- frontend : tests unitaires, tests navigateur Playwright (Chromium, Firefox, WebKit) et build réussis ;
+- Compose smoke et runtime de production réussis.
+
+Éléments inclus dans ce HEAD :
+- test PostgreSQL concurrent refresh/logout avec deux sessions indépendantes ;
+- garde-fou AST exigeant une permission explicite sur les routes métier, avec contrôle distinct de l'authentification des routes /me ;
+- tests HTTP de séparation des rôles sur les programmes d'audit et les rapports DG ;
+- suppression de la divulgation des exceptions du fournisseur IA dans les réponses de l'API, avec tests de non-régression ;
+- synchronisation explicite du test navigateur de pagination des actifs sur les métadonnées serveur et l'état activé du bouton « Suivant ».
+
+Cette preuve valide le pipeline automatisé sur ce SHA. Elle ne clôt pas la revue indépendante du diff, le pentest, la recette métier CTF ni les validations d'exploitation sur l'infrastructure réelle. **La Phase 0 reste ouverte.**
+
