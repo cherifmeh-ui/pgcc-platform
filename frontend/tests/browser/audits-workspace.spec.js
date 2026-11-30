@@ -164,6 +164,26 @@ test('audit workspace creates a program, an engagement and an immutable scope en
       body = created;
       await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(body) });
       return;
+    } else if (url.pathname === `/api/v1/audits/engagements/${engagementId}/report` && method === 'GET') {
+      const currentRecommendationStatus = recommendationEvents.length ? recommendationEvents[recommendationEvents.length - 1].status : 'open';
+      body = {
+        generated_at: '2026-11-30T10:00:00Z',
+        engagement: engagements[0],
+        scope_items: scopeItems,
+        findings: findings.map((finding) => ({
+          ...finding,
+          events: findingEvents,
+          decisions: findingDecisions,
+          recommendations: recommendations.map((recommendation) => ({ ...recommendation, events: recommendationEvents })),
+        })),
+        summary: {
+          findings_total: findings.length,
+          findings_by_severity: { low: 0, moderate: 0, high: findings.length, critical: 0 },
+          recommendations_total: recommendations.length,
+          recommendations_by_status: { open: 0, accepted: currentRecommendationStatus === 'accepted' ? recommendations.length : 0, rejected: 0, in_progress: 0, implemented: 0, verified: 0, closed: 0, reopened: 0 },
+          overdue_recommendations: 0,
+        },
+      };
     } else {
       await route.fulfill({
         status: 404,
@@ -281,4 +301,11 @@ test('audit workspace creates a program, an engagement and an immutable scope en
   await findingPanel.getByRole('button', { name: 'Enregistrer le suivi' }).click();
   await expect(findingPanel.getByText('État : Acceptée')).toBeVisible();
   await expect(findingPanel.getByText('Le plan de traitement est accepté par la direction.')).toBeVisible();
+
+  const reportPanel = page.locator('.scope-panel');
+  await reportPanel.getByRole('button', { name: 'Générer le rapport consolidé' }).click();
+  await expect(reportPanel.getByRole('heading', { name: /Rapport consolidé — CTF-AUD-M-001/ })).toBeVisible();
+  await expect(reportPanel.getByText('1', { exact: true }).first()).toBeVisible();
+  await expect(reportPanel.getByText('CTF-REC-001 — Formaliser la revue trimestrielle')).toBeVisible();
+  await expect(reportPanel.getByText(/Acceptée/).last()).toBeVisible();
 });
