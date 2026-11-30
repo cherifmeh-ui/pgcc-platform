@@ -262,6 +262,7 @@ class AuditEngagementReportSummary(BaseModel):
     recommendations_total: int
     recommendations_by_status: dict[str, int]
     overdue_recommendations: int
+    evidence_links_total: int = 0
 
 
 class AuditEngagementReportResponse(BaseModel):
@@ -269,6 +270,7 @@ class AuditEngagementReportResponse(BaseModel):
     engagement: AuditEngagementResponse
     scope_items: list[AuditScopeItemResponse]
     findings: list[AuditFindingReportResponse]
+    evidence_links: list["AuditEvidenceLinkReportResponse"] = Field(default_factory=list)
     summary: AuditEngagementReportSummary
 
 
@@ -363,3 +365,9 @@ class AuditEvidenceLinkEventResponse(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+class AuditEvidenceLinkReportResponse(AuditEvidenceLinkResponse):
+    events: list[AuditEvidenceLinkEventResponse] = Field(default_factory=list)
+
+
+AuditEngagementReportResponse.model_rebuild()
