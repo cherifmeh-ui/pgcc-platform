@@ -85,7 +85,8 @@ async def test_impact_rejects_retired_source_before_loading_dependency_graph():
 
 
 @pytest.mark.asyncio
-async def test_impact_excludes_retired_assets_from_dependency_edges():
+@pytest.mark.parametrize("role", ["viewer", "executive"])
+async def test_impact_excludes_retired_assets_from_dependency_edges(role):
     from app.api.v1.endpoints.assets import get_asset_impact
 
     source = MagicMock(
@@ -105,7 +106,7 @@ async def test_impact_excludes_retired_assets_from_dependency_edges():
     db.execute.side_effect = [source_result, relation_result, risk_result]
 
     result = await get_asset_impact(
-        asset_id=A, db=db, current_user=MagicMock(role="viewer"),
+        asset_id=A, db=db, current_user=MagicMock(role=role),
     )
 
     assert result["source"]["id"] == A
