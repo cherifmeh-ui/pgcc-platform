@@ -198,3 +198,11 @@ Les deux exécutions CI sur `aaa52813` ont réussi en 5/5 jobs. Les changements 
 - Ce lot ne modifie aucune migration PostgreSQL ni aucun modèle de schéma. La tête Alembic reste `0048_audit_evidence_links` ; la confirmer avec `alembic heads` et `alembic current` dans toute recette cible.
 - La CI couvre l'upgrade/downgrade historique, la dérive modèle/schéma et les tests de sauvegarde/restauration sur base jetable. Elle ne valide pas l'upgrade de la base CTF ni la restauration des sauvegardes de production.
 - Restent à réaliser sur infrastructure cible : sauvegarde chiffrée, récupération des clés, WAL/PITR si requis, exercice complet de restauration et mesure RPO/RTO.
+
+
+## Validation du HEAD documentaire — 30 novembre 2026
+
+- HEAD documentaire : `b2bc46dcd793857baba68fe738d2a8ff0c3daf47`.
+- Workflow `46413571133` : 5/5 jobs réussis (backend, frontend/Playwright, PostgreSQL integration, Compose smoke et production runtime smoke).
+- Cette exécution ne modifie pas le schéma et ne constitue pas une nouvelle preuve de migration sur la base CTF. La tête Alembic reste attendue à `0048_audit_evidence_links` ; confirmer `alembic heads` et `alembic current` sur le SHA candidat avant toute opération.
+- Les exercices de sauvegarde/restauration CI sur base jetable ne remplacent toujours pas la restauration chiffrée sur infrastructure cible, la récupération des clés, le contrôle WAL/PITR et la mesure RPO/RTO.
