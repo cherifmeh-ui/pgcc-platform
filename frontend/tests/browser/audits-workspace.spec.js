@@ -235,7 +235,7 @@ test('audit workspace creates a program, an engagement and an immutable scope en
   await findingPanel.getByLabel('Cause identifiée (facultatif)').fill('Absence de procédure formalisée');
   await findingPanel.getByLabel('Conséquence / risque (facultatif)').fill('Maintien possible de droits excessifs');
   await findingPanel.getByRole('button', { name: 'Enregistrer le constat' }).click();
-  await expect(findingPanel.getByText('CTF-AUD-F-001 — Revue des accès privilégiés')).toBeVisible();
+  await expect(findingPanel.locator('strong').filter({ hasText: 'CTF-AUD-F-001 — Revue des accès privilégiés' })).toBeVisible();
   await findingPanel.getByLabel('Type de réponse').selectOption('contradictory_response');
   await findingPanel.getByLabel('Réponse / observations').fill('Le périmètre de contrôle doit être précisé.');
   await findingPanel.getByRole('button', { name: "Ajouter à l'historique" }).click();
