@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import (
-    Boolean, CheckConstraint, Column, Date, DateTime, ForeignKey, Index, Integer, String, Text,
+    Boolean, CheckConstraint, Column, Date, DateTime, ForeignKey, Index, Integer, JSON, String, Text,
     text,
 )
 from sqlalchemy.dialects.postgresql import UUID
@@ -313,7 +313,7 @@ class AuditReportVersion(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     engagement_id = Column(UUID(as_uuid=True), ForeignKey("audit_engagements.id", ondelete="RESTRICT"), nullable=False)
     version_number = Column(Integer, nullable=False)
-    snapshot = Column(__import__("sqlalchemy").JSON, nullable=False)
+    snapshot = Column(JSON, nullable=False)
     snapshot_sha256 = Column(String(64), nullable=False)
     created_by_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, server_default=text("now()"))
