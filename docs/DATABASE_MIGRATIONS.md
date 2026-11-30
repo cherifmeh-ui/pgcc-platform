@@ -62,3 +62,11 @@ The initial schema uses the PostgreSQL `vector` type for document embeddings. Th
 - Le job PostgreSQL simule explicitement une base historique dont la FK action_items.risk_id est encore ON DELETE CASCADE, puis vérifie que la migration la remplace par RESTRICT.
 - Le test PostgreSQL dédié tente de supprimer un risque directement avec une action liée : l'opération est refusée et les deux lignes restent présentes.
 - La révision courante après migration est 0031_risk_action_restrict.
+
+
+## État de la chaîne et preuve CI — 30 novembre 2026
+
+- Révision Alembic courante vérifiée dans le dépôt : `0048_audit_evidence_links` (48 fichiers de révision, de `0001` à `0048`).
+- Les jobs PostgreSQL des workflows push `46441207957` et pull request `46441218143`, sur le commit `d5a52b3df5fe3a3d4cddc94ebf600759e566f11c`, ont réussi. Chacun a exécuté `alembic upgrade head`, `alembic check` (aucune dérive), les parcours d'upgrade/downgrade configurés et un dump/restore PostgreSQL vers une base fraîche.
+- Le job PostgreSQL a exécuté 85 tests avec succès dans chaque workflow. Le job backend du workflow push a exécuté 726 tests avec succès et 87 tests ignorés.
+- Cette preuve CI ne vaut pas exercice de restauration en environnement CTF. La revue du baseline transitoire, les droits de création de l'extension pgvector et la répétition opérationnelle d'une restauration avec mesure RPO/RTO restent des prérequis avant production.
