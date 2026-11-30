@@ -538,3 +538,64 @@ async def test_http_login_mfa_refresh_logout_lifecycle(monkeypatch):
             await cleanup.execute(delete(User).where(User.id == user_id))
             await cleanup.commit()
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_logout_stale_cookie_revokes_replacement_session(monkeypatch):
+    engine = create_async_engine(DATABASE_URL, pool_size=3, max_overflow=0)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    user_id = uuid.uuid4()
+    email = f"phase0-stale-logout-{user_id.hex}@example.invalid"
+    old_jti, new_jti = uuid.uuid4().hex, uuid.uuid4().hex
+    now = datetime.now(timezone.utc)
+    tokens = {
+        "old": {"sub": email, "jti": old_jti, "iat": int(now.timestamp()),
+                "exp": int((now + timedelta(days=1)).timestamp()), "type": "refresh",
+                "role": "viewer", "auth_version": 0, "mfa_enabled": False,
+                "mfa_confirmed_at": None},
+        "new": {"sub": email, "jti": new_jti, "iat": int(now.timestamp()),
+                "exp": int((now + timedelta(days=1)).timestamp()), "type": "refresh",
+                "role": "viewer", "auth_version": 0, "mfa_enabled": False,
+                "mfa_confirmed_at": None},
+    }
+    monkeypatch.setattr(auth_endpoint, "decode_token", lambda token, expected_type="access": tokens[token])
+    monkeypatch.setattr(auth_endpoint, "create_access_token", lambda **kwargs: "access")
+    monkeypatch.setattr(auth_endpoint, "create_refresh_token", lambda subject, **kwargs: "new")
+    monkeypatch.setattr(auth_endpoint, "enforce_auth_rate_limit", AsyncMock())
+    async with sessions() as db:
+        db.add(User(id=user_id, email=email, full_name="Logout race", role="viewer",
+                    password_hash="unused", must_change_password=False,
+                    is_active=True, mfa_enabled=False))
+        await db.commit()
+        db.add(RefreshTokenSession(
+            user_id=user_id,
+            token_jti_hash=hashlib.sha256(old_jti.encode()).hexdigest(),
+            expires_at=now + timedelta(days=1),
+        ))
+        await db.commit()
+
+    def request(path):
+        return Request({"type": "http", "method": "POST", "path": path,
+                        "headers": [(b"origin", b"http://localhost:5173")],
+                        "client": ("127.0.0.1", 1234), "server": ("test", 80),
+                        "scheme": "http", "query_string": b""})
+    try:
+        async with sessions() as db:
+            await auth_endpoint.refresh_tokens(
+                request=request("/auth/refresh"), response=Response(),
+                db=db, refresh_cookie="old")
+            await auth_endpoint.logout(
+                request=request("/auth/logout"), response=Response(),
+                db=db, refresh_cookie="old")
+        async with sessions() as db:
+            rows = (await db.execute(select(RefreshTokenSession).where(
+                RefreshTokenSession.user_id == user_id))).scalars().all()
+            assert len(rows) == 2
+            assert all(row.revoked_at is not None for row in rows)
+    finally:
+        async with sessions() as db:
+            await db.execute(__import__("sqlalchemy").delete(AuditOutbox).where(
+                AuditOutbox.payload["user_email"].astext == email))
+            await db.execute(__import__("sqlalchemy").delete(User).where(User.id == user_id))
+            await db.commit()
+        await engine.dispose()
