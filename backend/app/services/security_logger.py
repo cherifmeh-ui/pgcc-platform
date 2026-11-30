@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import AsyncSessionLocal
 from app.models.audit_outbox import AuditOutbox
 from app.models.security_log import SecurityLog
+from app.services.auth_rate_limiter import get_source_ip
 
 logger = logging.getLogger(__name__)
 
@@ -29,8 +30,10 @@ def utcnow() -> datetime:
 def get_client_ip(request: Optional[Request]) -> Optional[str]:
     if not request:
         return None
-    # Never trust X-Forwarded-For unless a trusted-proxy policy is configured.
-    return request.client.host if request.client else None
+    # Apply the same explicit trusted-proxy policy as authentication throttling.
+    # This records the originating client behind the production Nginx proxy
+    # without trusting caller-supplied forwarding headers from untrusted peers.
+    return get_source_ip(request)
 
 
 def get_user_agent(request: Optional[Request]) -> Optional[str]:
