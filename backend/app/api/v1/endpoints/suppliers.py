@@ -18,6 +18,7 @@ from app.utils.rbac import role_has_permission
 from app.models.document import Document
 from app.models.user import User
 from app.services.security_logger import enqueue_audit_event, log_action
+from app.services.document_access import can_read_document, document_integrity_valid
 from app.services.supplier_assessment import calculate_assessment_score, get_questionnaire_snapshot, validate_questionnaire, validate_answers
 
 router = APIRouter(prefix="/suppliers", tags=["Fournisseurs et tiers (TPRM)"])
@@ -31,6 +32,27 @@ def _supplier_allows_new_asset_link(status: str) -> bool:
 def _asset_allows_supplier_access(lifecycle_status: str, retired_at: datetime | None) -> bool:
     """Reject lifecycle statuses or markers that identify retired assets."""
     return lifecycle_status not in ("Retiré", "Décommissionné") and retired_at is None
+
+
+async def _ensure_supplier_documents_linkable(
+    db: AsyncSession,
+    document_ids: list[UUID],
+    current_user: User,
+) -> dict[UUID, Document]:
+    """Require readable, integrity-verified documents before linking them to supplier records."""
+    requested_ids = set(document_ids)
+    if not requested_ids:
+        return {}
+    result = await db.execute(select(Document).where(Document.id.in_(requested_ids)))
+    documents = {document.id: document for document in result.scalars().all()}
+    if set(documents) != requested_ids:
+        raise HTTPException(status_code=404, detail="Une ou plusieurs preuves documentaires sont introuvables")
+    for document in documents.values():
+        if not can_read_document(current_user, document):
+            raise HTTPException(status_code=404, detail="Une ou plusieurs preuves documentaires sont introuvables")
+        if not document_integrity_valid(document):
+            raise HTTPException(status_code=409, detail="Une ou plusieurs preuves documentaires ne satisfont pas au contrôle d'intégrité")
+    return documents
 
 
 Level = Literal["Faible", "Moyenne", "Élevée", "Critique"]
@@ -1689,9 +1711,7 @@ async def create_supplier_contract(
         if owner.scalar_one_or_none() is None:
             raise HTTPException(status_code=422, detail="Responsable contractuel introuvable ou inactif")
     if data.document_id is not None:
-        document = await db.execute(select(Document.id).where(Document.id == data.document_id))
-        if document.scalar_one_or_none() is None:
-            raise HTTPException(status_code=422, detail="Document contractuel introuvable")
+        await _ensure_supplier_documents_linkable(db, [data.document_id], current_user)
     contract = SupplierContract(supplier_id=supplier_id, **data.model_dump())
     db.add(contract)
     try:
@@ -1757,9 +1777,7 @@ async def update_supplier_contract(
         if owner.scalar_one_or_none() is None:
             raise HTTPException(status_code=422, detail="Responsable contractuel introuvable ou inactif")
     if changes.get("document_id") is not None:
-        document = await db.execute(select(Document.id).where(Document.id == changes["document_id"]))
-        if document.scalar_one_or_none() is None:
-            raise HTTPException(status_code=422, detail="Document contractuel introuvable")
+        await _ensure_supplier_documents_linkable(db, [changes["document_id"]], current_user)
     for field, value in changes.items():
         setattr(contract, field, value)
     try:
@@ -1911,9 +1929,7 @@ async def save_supplier_assessment_answers(
         raise HTTPException(status_code=422, detail=str(exc))
     evidence_ids = [answer["evidence_document_id"] for answer in answers if answer.get("evidence_document_id")]
     if evidence_ids:
-        docs = await db.execute(select(Document.id).where(Document.id.in_(evidence_ids)))
-        if len(docs.scalars().all()) != len(set(evidence_ids)):
-            raise HTTPException(status_code=422, detail="Une ou plusieurs preuves documentaires sont introuvables")
+        await _ensure_supplier_documents_linkable(db, evidence_ids, current_user)
     assessment.answers = answers
     try:
         await db.flush()
