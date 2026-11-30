@@ -1795,6 +1795,7 @@ async def update_supplier_contract(
             SupplierContract.id == contract_id,
             SupplierContract.supplier_id == supplier_id,
         )
+        .execution_options(populate_existing=True)
         .with_for_update()
     )
     contract = result.scalar_one_or_none()
