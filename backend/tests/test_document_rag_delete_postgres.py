@@ -180,3 +180,59 @@ async def test_rag_index_rolls_back_chunk_replacement_when_audit_enqueue_fails(m
             await cleanup.execute(delete(Document).where(Document.id == document_id))
             await cleanup.commit()
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_rag_index_rejects_tampered_source_and_preserves_existing_chunks(monkeypatch):
+    engine = create_async_engine(DATABASE_URL, pool_size=2, max_overflow=0)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    document_id = uuid4()
+    generate = AsyncMock()
+    monkeypatch.setattr(rag_service, "_generate_embeddings", generate)
+
+    try:
+        async with sessions() as setup:
+            setup.add(Document(
+                id=document_id,
+                title="Tampered RAG source",
+                doc_type="PROCEDURE",
+                filename=f"phase0-tampered-{document_id}.pdf",
+                content_text="do not embed this content",
+                file_data=b"%PDF-tampered",
+                file_sha256=hashlib.sha256(b"%PDF-original").hexdigest(),
+                file_size_kb=1,
+                mime_type="application/pdf",
+                is_indexed=False,
+            ))
+            setup.add(DocumentChunk(
+                document_id=document_id,
+                content_text="previous verified chunk",
+                embedding=[0.0] * rag_service.EMBEDDING_DIMENSIONS,
+                chunk_index=0,
+            ))
+            await setup.commit()
+
+        async with sessions() as db:
+            with pytest.raises(RuntimeError, match="Intégrité du fichier documentaire"):
+                await rag_service.RAGService.index_document(
+                    db, str(document_id), user_email="phase0@example.invalid"
+                )
+
+        generate.assert_not_awaited()
+        async with sessions() as verify:
+            document = await verify.get(Document, document_id)
+            chunks = (await verify.execute(
+                select(DocumentChunk).where(DocumentChunk.document_id == document_id)
+            )).scalars().all()
+            assert document is not None
+            assert document.is_indexed is False
+            assert len(chunks) == 1
+            assert chunks[0].content_text == "previous verified chunk"
+    finally:
+        async with sessions() as cleanup:
+            await cleanup.execute(delete(DocumentChunk).where(
+                DocumentChunk.document_id == document_id
+            ))
+            await cleanup.execute(delete(Document).where(Document.id == document_id))
+            await cleanup.commit()
+        await engine.dispose()
