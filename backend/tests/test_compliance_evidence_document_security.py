@@ -197,3 +197,70 @@ async def test_iso_evidence_create_rolls_back_when_audit_outbox_fails(monkeypatc
 
     db.rollback.assert_awaited_once()
     db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_iso_assessment_creation_is_audited_in_same_transaction(monkeypatch):
+    control = SimpleNamespace(id=7, ref_code="A.5.1")
+    assessment_id = uuid4()
+    assessment = SimpleNamespace(id=assessment_id)
+    db = AsyncMock()
+    db.add = MagicMock()
+    db.execute.side_effect = [_result(control)]
+    user = SimpleNamespace(id=uuid4(), email="rssi@example.test")
+    audit = AsyncMock()
+    monkeypatch.setattr(
+        compliance, "IsoControlAssessment",
+        lambda **kwargs: SimpleNamespace(id=assessment_id, **kwargs),
+    )
+    monkeypatch.setattr(compliance, "enqueue_audit_event", audit)
+
+    result = await compliance.create_control_assessment(
+        "A.5.1",
+        compliance.AssessmentCreate(
+            applicability="Applicable",
+            implementation_status="En cours",
+            maturity_level=2,
+            justification="Mise en œuvre partielle.",
+        ),
+        _request(), db, user,
+    )
+
+    assert result.id == assessment_id
+    db.flush.assert_awaited_once()
+    audit.assert_awaited_once()
+    assert audit.await_args.kwargs["resource"] == "iso_control_assessment"
+    db.commit.assert_awaited_once()
+    db.rollback.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_iso_assessment_creation_rolls_back_when_audit_fails(monkeypatch):
+    control = SimpleNamespace(id=7, ref_code="A.5.1")
+    db = AsyncMock()
+    db.add = MagicMock()
+    db.execute.side_effect = [_result(control)]
+    user = SimpleNamespace(id=uuid4(), email="rssi@example.test")
+    monkeypatch.setattr(
+        compliance, "IsoControlAssessment",
+        lambda **kwargs: SimpleNamespace(id=uuid4(), **kwargs),
+    )
+    monkeypatch.setattr(
+        compliance, "enqueue_audit_event",
+        AsyncMock(side_effect=RuntimeError("outbox unavailable")),
+    )
+
+    with pytest.raises(RuntimeError, match="outbox unavailable"):
+        await compliance.create_control_assessment(
+            "A.5.1",
+            compliance.AssessmentCreate(
+                applicability="Applicable",
+                implementation_status="En cours",
+                maturity_level=2,
+                justification="Mise en œuvre partielle.",
+            ),
+            _request(), db, user,
+        )
+
+    db.rollback.assert_awaited_once()
+    db.commit.assert_not_awaited()
