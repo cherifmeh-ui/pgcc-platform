@@ -291,3 +291,111 @@ async def test_audit_finding_decisions_are_append_only():
             await outer.rollback()
     finally:
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_audit_recommendations_and_follow_up_events_are_immutable():
+    from app.models.audit import AuditRecommendation, AuditRecommendationEvent
+
+    engine = create_async_engine(DATABASE_URL, pool_size=2, max_overflow=0)
+    try:
+        async with engine.connect() as connection:
+            outer = await connection.begin()
+            sessions = async_sessionmaker(
+                bind=connection,
+                expire_on_commit=False,
+                join_transaction_mode="create_savepoint",
+            )
+            marker = uuid4().hex
+            async with sessions() as session:
+                actor = User(
+                    email=f"audit-recommendation-{marker}@example.invalid",
+                    full_name="Audit recommendation integration test",
+                    role="admin",
+                    password_hash="not-used",
+                    is_active=True,
+                )
+                session.add(actor)
+                await session.flush()
+                program = AuditProgram(
+                    code=f"REC-{marker[:12]}",
+                    title="Recommendation programme fixture",
+                    created_by_id=actor.id,
+                )
+                session.add(program)
+                await session.flush()
+                engagement = AuditEngagement(
+                    program_id=program.id,
+                    reference=f"REC-M-{marker[:12]}",
+                    title="Recommendation mission fixture",
+                    created_by_id=actor.id,
+                )
+                session.add(engagement)
+                await session.flush()
+                finding = AuditFinding(
+                    engagement_id=engagement.id,
+                    reference=f"REC-F-{marker[:8]}",
+                    title="Constat de contrôle",
+                    severity="high",
+                    condition="Les revues périodiques ne sont pas documentées.",
+                    created_by_id=actor.id,
+                )
+                session.add(finding)
+                await session.flush()
+                recommendation = AuditRecommendation(
+                    finding_id=finding.id,
+                    reference=f"REC-{marker[:8]}",
+                    title="Formaliser les revues d'accès",
+                    description="Définir une revue périodique et conserver les preuves.",
+                    priority="high",
+                    owner_id=actor.id,
+                    created_by_id=actor.id,
+                )
+                session.add(recommendation)
+                await session.flush()
+                event = AuditRecommendationEvent(
+                    recommendation_id=recommendation.id,
+                    sequence_number=1,
+                    status="accepted",
+                    comment="Plan de traitement accepté.",
+                    created_by_id=actor.id,
+                )
+                session.add(event)
+                await session.flush()
+                recommendation_id = recommendation.id
+                event_id = event.id
+
+                with pytest.raises(DBAPIError, match="immutable"):
+                    async with session.begin_nested():
+                        await session.execute(
+                            update(AuditRecommendation)
+                            .where(AuditRecommendation.id == recommendation_id)
+                            .values(title="Recommandation altérée")
+                        )
+
+                with pytest.raises(DBAPIError, match="immutable"):
+                    async with session.begin_nested():
+                        await session.execute(
+                            delete(AuditRecommendation).where(
+                                AuditRecommendation.id == recommendation_id
+                            )
+                        )
+
+                with pytest.raises(DBAPIError, match="append-only"):
+                    async with session.begin_nested():
+                        await session.execute(
+                            update(AuditRecommendationEvent)
+                            .where(AuditRecommendationEvent.id == event_id)
+                            .values(comment="Historique altéré")
+                        )
+
+                with pytest.raises(DBAPIError, match="append-only"):
+                    async with session.begin_nested():
+                        await session.execute(
+                            delete(AuditRecommendationEvent).where(
+                                AuditRecommendationEvent.id == event_id
+                            )
+                        )
+            await outer.rollback()
+    finally:
+        await engine.dispose()
