@@ -392,3 +392,10 @@ Cette section actualise les constats historiques ci-dessus après les travaux de
 6. Faire relire le diff complet de la PR, les migrations jusqu'à `0048_audit_evidence_links`, les droits DB et les procédures d'exploitation par un réviseur humain indépendant.
 
 **Conclusion :** plusieurs constats techniques historiques ont été traités dans le code et couverts par des tests. La Phase 0 reste ouverte jusqu'à l'obtention des preuves opérationnelles et de la revue humaine énumérées ci-dessus.
+
+
+## Validation CI du HEAD courant — 30 novembre 2026
+
+Le commit `4909bb4b3d5a1d47231726859f4f747dd77cea98` a été validé par deux exécutions CI indépendantes (`46401276222` et `46401285510`), chacune avec 5/5 jobs réussis : backend, frontend, PostgreSQL integration, Compose smoke et production runtime smoke. La correction du test structurel de couverture d'authentification des endpoints `/me` est donc validée sur ce SHA.
+
+Cette preuve n'est pas une revue de sécurité indépendante ni un test d'intrusion. Les tests de permission par rôle et ressource, l'IDOR, la fuite de champs, la revue humaine du diff, la validation de la configuration sur recette CTF et la restauration opérationnelle restent des gates ouverts. La Phase 0 ne doit pas être déclarée close sur la seule base de la CI verte.
