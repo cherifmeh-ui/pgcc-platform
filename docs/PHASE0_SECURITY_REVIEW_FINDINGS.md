@@ -600,3 +600,12 @@ La revue a identifié une incohérence d'autorisation : le détail d'une version
 **Validation :** commit code `b2c64253c81a17814e0aa5578eb3ff0fa2c48d0b` : push `46443861594` 5/5 jobs réussis ; backend 728 tests passés (88 ignorés), PostgreSQL 86 tests passés. La PR sur le même commit est encore en attente de son job frontend au moment du relevé. Le commit courant de documentation `fb9f4ab1f9608a1feb344d0b74772e22ea8826b8` a déjà obtenu 5/5 jobs réussis sur la PR `46444398764` ; son workflow push attend encore la fin du frontend.
 
 **Limites :** la revue des projections API et du diff complet (295 fichiers) n'est pas achevée. La Phase 0 reste ouverte.
+
+## Mise à jour — 30/11/2026 — validation PostgreSQL du refresh/logout
+
+Le constat historique « PostgreSQL integration tests are required » pour le scénario refresh/logout est partiellement levé : le commit `94c00d6c0b2a08d6424e8c7f8fe2cb6556976342` ajoute `test_concurrent_refresh_and_logout_leave_no_active_replacement_session`. Ce test utilise deux sessions PostgreSQL indépendantes et appelle les endpoints réels en concurrence. Il vérifie que le logout ne laisse aucune session de refresh active, que les événements d'audit attendus sont présents et que l'opération termine dans le délai défini.
+
+Preuve : workflow `46447246590`, 5/5 jobs réussis sur le commit testé. Le job PostgreSQL a exécuté avec succès les migrations, le contrôle de dérive SQLAlchemy, le parcours d'upgrade/downgrade historique, le dump/restore et la suite d'intégration comprenant `test_refresh_rotation_postgres.py`.
+
+Ce résultat ne clôt pas tous les risques d'authentification : la coordination des refresh concurrents entre onglets/appareils, les révocations administratives, le nettoyage des sessions expirées et la supervision de l'outbox doivent être évalués séparément. La preuve CI n'est pas une validation en environnement CTF.
+
