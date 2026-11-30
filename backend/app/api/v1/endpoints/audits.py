@@ -1028,11 +1028,27 @@ async def download_approved_report_pdf(
         )
     from app.services.audit_report_pdf import render_audit_report_pdf
 
+    review_result = await db.execute(
+        select(AuditReportVersionEvent, User.full_name, User.email)
+        .join(User, User.id == AuditReportVersionEvent.created_by_id)
+        .where(AuditReportVersionEvent.report_version_id == report_version_id)
+        .order_by(AuditReportVersionEvent.sequence_number)
+    )
+    approval_events = [
+        {
+            "status": event.status,
+            "comment": event.comment,
+            "created_at": event.created_at.isoformat(),
+            "created_by": full_name or email,
+        }
+        for event, full_name, email in review_result.all()
+    ]
     pdf_content = await run_in_threadpool(
         render_audit_report_pdf,
         version.snapshot,
         version.version_number,
         version.snapshot_sha256,
+        approval_events,
     )
     engagement = version.snapshot.get("engagement") or {}
     reference = re.sub(r"[^A-Za-z0-9._-]+", "-", str(engagement.get("reference") or "audit"))
