@@ -1410,7 +1410,7 @@ async def create_engagement_evidence_link(
         "document_title": document.title,
         "filename": document.filename or "",
         "doc_type": document.doc_type,
-        "file_sha256": document.file_sha256 or "",
+        "file_sha256": link.file_sha256,
         "document_integrity_valid": True,
         "current_status": "linked",
     }
