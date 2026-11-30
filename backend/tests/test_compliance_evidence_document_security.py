@@ -164,3 +164,35 @@ async def test_iso_matrix_counts_only_readable_integrity_valid_evidence():
     assert response.evidence_count == 1
     assert response.verified_evidence_count == 1
     assert response.rows[0].evidence_count == 1
+
+
+@pytest.mark.asyncio
+async def test_iso_evidence_create_rolls_back_when_audit_outbox_fails(monkeypatch):
+    control = SimpleNamespace(id=7, ref_code="A.5.1")
+    file_bytes = b"valid procedure"
+    document = SimpleNamespace(
+        id=uuid4(), title="Procedure", filename="procedure.pdf", doc_type="PSSI",
+        owner_id=None, department=None, file_data=file_bytes,
+        file_sha256=hashlib.sha256(file_bytes).hexdigest(),
+    )
+    db = AsyncMock()
+    db.execute.side_effect = [
+        _result(control),
+        _result(document),
+        _result(None),
+    ]
+    user = SimpleNamespace(id=uuid4(), role="viewer", department=None, email="viewer@example.test")
+    monkeypatch.setattr(
+        compliance, "enqueue_audit_event",
+        AsyncMock(side_effect=RuntimeError("audit outbox unavailable")),
+    )
+
+    with pytest.raises(RuntimeError, match="audit outbox unavailable"):
+        await compliance.create_control_evidence(
+            "A.5.1",
+            compliance.EvidenceCreate(document_id=document.id),
+            _request(), db, user,
+        )
+
+    db.rollback.assert_awaited_once()
+    db.commit.assert_not_awaited()
