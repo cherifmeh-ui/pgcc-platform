@@ -537,3 +537,10 @@ Ces tests protègent les contrats ciblés contre une régression de schéma ; il
 - `test_response_schema_security.py` protège le schéma GED contre l'exposition du binaire `file_data`, le schéma d'administration contre les secrets d'authentification (hash, secret MFA, jetons de session et codes de récupération), et le schéma TokenPair contre l'exposition du refresh token dans le JSON.
 - Le profil `/me/profile` est vérifié comme projection explicite de champs de profil autorisés, sans secrets d'authentification.
 - HEAD code `85fc24fb50496d5ee9645f313f8092f4e64fc9b5` : workflow `46428307271`, 5/5 jobs réussis ; backend : **719 tests passés, 83 ignorés** ; PostgreSQL : **81 tests passés**.
+
+
+### Inventaire statique des routes et couverture RBAC
+
+Une revue statique des 140 routes déclarées dans les endpoints API a été effectuée. Les routes non liées à l'authentification exposent une dépendance `require_permission(module, action)` ; le test AST `test_rbac_route_role_matrix.py` vérifie qu'aucune route de ces fichiers ne manque de permission déclarée et exerce chaque permission découverte contre tous les rôles connus (autorisation attendue ou HTTP 403).
+
+Les fichiers `auth.py` et `me.py` sont exclus de cette règle générique : ils utilisent des mécanismes spécifiques de parcours d'authentification ou l'identité courante. Les endpoints publics d'authentification doivent conserver leurs propres protections (jetons à durée limitée, validation du cookie/origine, révocation et limitation de débit). Le test de matrice RBAC ne constitue pas une preuve d'absence d'IDOR ou de défaut d'autorisation au niveau d'un objet/tenant ; ces contrôles restent évalués séparément.
