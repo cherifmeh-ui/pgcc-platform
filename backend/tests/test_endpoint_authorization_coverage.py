@@ -35,3 +35,26 @@ def test_all_non_authentication_endpoints_have_backend_authorization_dependency(
                 if not _has_permission_dependency(node):
                     violations.append(f"{endpoint_file.name}:{node.name}")
     assert violations == [], f"Endpoints without explicit backend authorization: {violations}"
+
+
+def test_me_endpoints_always_require_authenticated_user():
+    me_file = ENDPOINTS_DIR / "me.py"
+    tree = ast.parse(me_file.read_text(encoding="utf-8"))
+    protected = {
+        node.name
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and _is_router_endpoint(node)
+        and _has_permission_dependency(node)
+    }
+    declared = {
+        node.name
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and _is_router_endpoint(node)
+    }
+    assert declared == {"my_profile", "my_permissions"}
+    assert protected == declared, (
+        "Every /me endpoint must depend on get_current_user; "
+        f"unprotected endpoints: {sorted(declared - protected)}"
+    )
