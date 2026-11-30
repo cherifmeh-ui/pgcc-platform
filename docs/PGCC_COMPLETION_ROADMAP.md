@@ -368,7 +368,8 @@ La GED existante est réutilisée ; aucun second stockage documentaire n'est cr�
 
 - lien immuable entre un document GED et une mission, avec rattachement facultatif à un constat ou à une recommandation ;
 - validation serveur de l'appartenance du constat/de la recommandation à la mission ;
-- contrôle des droits de lecture documentaire et vérification du SHA-256 binaire avant rattachement ;
+- contrôle des droits de lecture documentaire et vérification du SHA-256 binaire avant rattachement ; le digest source est copié dans le lien immuable pour détecter tout remplacement ultérieur ;
+- réactivation d'un lien révoqué uniquement si le document source correspond toujours au digest capturé ;
 - historique append-only des états `linked` / `revoked` / `linked`, avec commentaire obligatoire ;
 - unicité des rattachements actifs par document et cible, contraintes PostgreSQL et trigger de cohérence ;
 - suppression d'un document bloquée dès qu'il est référencé par un dossier d'audit, même si le rattachement a été révoqué ;
