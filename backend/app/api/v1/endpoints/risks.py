@@ -534,11 +534,14 @@ async def list_risk_owners(
     current_user: User = require_permission("risks", "read"),
 ):
     """Return minimal active-user data for assigning risk ownership."""
-    result = await db.execute(
-        select(User.id, User.full_name, User.department)
-        .where(User.is_active.is_(True))
-        .order_by(User.full_name.asc())
+    owners_query = select(User.id, User.full_name, User.department).where(
+        User.is_active.is_(True)
     )
+    # Non-admin readers only need identities already used as risk owners. The full
+    # active-user directory is needed solely by administrators assigning ownership.
+    if (current_user.role or "").strip().lower() != "admin":
+        owners_query = owners_query.join(Risk, Risk.owner_id == User.id).distinct()
+    result = await db.execute(owners_query.order_by(User.full_name.asc()))
     return [
         {"id": str(user.id), "full_name": user.full_name, "department": user.department}
         for user in result.all()
