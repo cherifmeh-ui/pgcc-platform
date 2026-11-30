@@ -479,3 +479,10 @@ La revue des références documentaires a identifié une référence historique 
 - Résultat sur le HEAD code `c2f0dabc9d1d32dfd41b6ca28b0ca8c72b350bba` : 78 tests PostgreSQL réussis ; CI complète 5/5 jobs réussis (workflow `46423804939`).
 - La matrice RBAC détecte désormais les routes API qui ne déclarent aucune permission explicite, en plus du contrôle des droits de chaque rôle.
 - **État Phase 0 :** validation CI automatisée renforcée ; clôture toujours conditionnée à la revue indépendante, au pentest, à la validation de migration sur infrastructure CTF, à la recette métier RSSI/DI et aux essais de restauration et de reprise.
+
+
+### Contrôles IDOR inter-fournisseurs — ressources enfants (30/11/2026)
+
+Le test PostgreSQL `test_supplier_nested_resource_scope_postgres.py` vérifie désormais quatre opérations sur des enfants du fournisseur B appelées sous l'URL du fournisseur A : contact, contrat, versions contractuelles et réponses d'évaluation. Les quatre retours attendus sont 404 ; les lignes du fournisseur B sont relues pour confirmer l'absence de mutation. Le workflow inclut explicitement ce test.
+
+**Validation sur HEAD code `dfb6a15c798c65ddf49375065b591e8e61b76bc5` :** workflow `46425024282`, 5/5 jobs réussis ; 79 tests PostgreSQL passés. Les contrôles route × rôle × ressource restent à étendre aux autres domaines et aux fuites de champs.

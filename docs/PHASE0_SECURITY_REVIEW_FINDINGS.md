@@ -504,3 +504,11 @@ Cette matrice résulte de la revue des modèles, des endpoints GED/fournisseurs/
 - Le workflow PostgreSQL exécute explicitement les tests `test_supplier_assessment_document_retention_postgres.py`, `test_supplier_contract_version_document_retention_postgres.py` et `test_document_entity_link_retention_postgres.py`. Sur le HEAD code `c2f0dabc9d1d32dfd41b6ca28b0ca8c72b350bba`, le job PostgreSQL a réussi avec **78 tests passés**.
 - Le test de matrice RBAC vérifie maintenant qu'aucune nouvelle route non-authentification ne peut être ajoutée sans dépendance `require_permission`, en plus de vérifier toutes les permissions contre chaque rôle.
 - CI du HEAD code `c2f0dabc9d1d32dfd41b6ca28b0ca8c72b350bba`, workflow `46423804939` : 5/5 jobs réussis (backend, PostgreSQL, frontend, Compose, runtime production).
+
+
+### Tests IDOR inter-fournisseurs — ressources enfants (30/11/2026)
+
+- Nouveau test PostgreSQL `test_supplier_nested_resource_scope_postgres.py` : un utilisateur ne peut pas manipuler via le chemin d'un fournisseur A les ressources appartenant à un fournisseur B.
+- Scénarios couverts : mise à jour d'un contact, mise à jour d'un contrat, consultation des versions contractuelles et modification des réponses d'évaluation. Chaque opération doit renvoyer 404 et les données du fournisseur propriétaire sont vérifiées inchangées.
+- Le fichier est inclus explicitement dans la commande d'intégration PostgreSQL du workflow.
+- HEAD code `dfb6a15c798c65ddf49375065b591e8e61b76bc5` : workflow `46425024282`, 5/5 jobs réussis ; intégration PostgreSQL : **79 tests passés**.
