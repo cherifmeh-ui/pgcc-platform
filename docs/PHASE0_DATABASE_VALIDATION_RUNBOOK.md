@@ -181,3 +181,11 @@ Les sections historiques ci-dessus décrivent les états observés à leurs date
 L'indexation vérifie désormais le SHA-256 du binaire documentaire avant génération des embeddings. Les tests PostgreSQL d'indexation/suppression fournissent une empreinte cohérente. Les documents historiques sans empreinte doivent être identifiés et traités via une procédure de réconciliation avec source fiable et approbation ; ne pas leur attribuer rétroactivement un hash présenté comme preuve d'intégrité passée.
 
 Les deux exécutions CI sur `aaa52813` ont réussi en 5/5 jobs. Les changements RAG des commits `3926fb36`, `9ef4618c` et suivants doivent être validés sur le HEAD exact avant clôture de ce gate.
+
+
+## Vérification CI après durcissement des ACL Audit — 30 novembre 2026
+
+- Le code au commit `966b248d47559fd69b24b5cf8f15fdde677346fd` a passé le workflow `46409590956` avec 5/5 jobs réussis : backend, frontend, intégration PostgreSQL, Compose smoke et production runtime smoke.
+- Les modifications contrôlées dans ce lot concernent les ACL des documents référencés par les snapshots de rapports d'audit, l'export PDF et l'historique des rattachements de preuves. Elles ne modifient pas le schéma PostgreSQL ni la chaîne Alembic ; la tête de migration demeure `0048_audit_evidence_links` à confirmer par `alembic heads` lors de toute nouvelle validation du code.
+- Les tests négatifs ajoutés utilisent des documents restreints et vérifient le refus d'accès. Ils ne constituent pas une validation de restauration ni une preuve de migration de production.
+- La validation de l'upgrade depuis la base CTF, les sauvegardes chiffrées, WAL/PITR, la récupération des clés, les exercices de restauration et la mesure RPO/RTO restent des opérations distinctes à réaliser et documenter sur environnement cible.
