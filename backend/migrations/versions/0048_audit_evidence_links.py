@@ -19,6 +19,7 @@ def upgrade() -> None:
         sa.Column("id", postgresql.UUID(as_uuid=True), nullable=False),
         sa.Column("engagement_id", postgresql.UUID(as_uuid=True), nullable=False),
         sa.Column("document_id", postgresql.UUID(as_uuid=True), nullable=False),
+        sa.Column("file_sha256", sa.String(length=64), nullable=False),
         sa.Column("finding_id", postgresql.UUID(as_uuid=True), nullable=True),
         sa.Column("recommendation_id", postgresql.UUID(as_uuid=True), nullable=True),
         sa.Column("rationale", sa.Text(), nullable=False),
