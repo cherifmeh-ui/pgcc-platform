@@ -586,3 +586,17 @@ Validation du commit `3f28d6d405462115670cca22c22a7ccd28a0edf7` : workflows push
 - Tests ajoutés pour les documents restreints, les empreintes invalides, les métriques de matrice et le rollback si l'outbox échoue. Les nouveaux tests d'évaluation sont soumis à CI sur les commits `86f916b` et `ede5043`.
 
 **Limites restantes :** ces contrôles ne constituent pas encore une revue exhaustive de tous les champs renvoyés par les schémas Pydantic ni de toutes les ressources d'audit. Les autorisations inter-ressources, les projections de réponse et l'examen indépendant du diff restent ouverts. La Phase 0 n'est pas clôturée.
+
+
+### Protection des instantanés et événements de revue des rapports d'audit (30/11/2026)
+
+La revue a identifié une incohérence d'autorisation : le détail d'une version de rapport appliquait l'ACL des documents sources, mais la liste des versions et les endpoints d'événements de revue ne l'appliquaient pas tous.
+
+- Les listes de versions filtrent maintenant chaque instantané selon les ACL de tous ses documents sources ; les versions contenant une référence documentaire inaccessible ne sont pas retournées.
+- La consultation des événements et toute transition de revue d'une version réappliquent le contrôle ACL avant de lire ou modifier l'historique.
+- Le contrôle partagé regroupe les lectures de métadonnées documentaires et ne charge que les colonnes nécessaires à l'ACL (identifiant, classification, propriétaire, département), pas les binaires.
+- Les tests PostgreSQL couvrent le détail, la liste des versions, la liste des événements et la tentative de transition sur une version contenant un document confidentiel.
+
+**Validation :** commit code `b2c64253c81a17814e0aa5578eb3ff0fa2c48d0b` : push `46443861594` 5/5 jobs réussis ; backend 728 tests passés (88 ignorés), PostgreSQL 86 tests passés. La PR sur le même commit est encore en attente de son job frontend au moment du relevé. Le commit courant de documentation `fb9f4ab1f9608a1feb344d0b74772e22ea8826b8` a déjà obtenu 5/5 jobs réussis sur la PR `46444398764` ; son workflow push attend encore la fin du frontend.
+
+**Limites :** la revue des projections API et du diff complet (295 fichiers) n'est pas achevée. La Phase 0 reste ouverte.
