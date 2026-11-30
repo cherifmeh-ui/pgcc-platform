@@ -113,6 +113,55 @@
         <p v-else class="empty-state">Aucun constat n'est encore rattaché à cette mission.</p>
         <p class="immutability-note">Cette vue rassemble les données historisées de la mission. Elle ne remplace pas la revue et l'approbation formelles du rapport d'audit.</p>
       </section>
+      <section class="report-version-workspace" aria-label="Versionnement et approbation du rapport">
+        <div class="panel-heading">
+          <div><h3>Versions officielles du rapport</h3><p>Instantanés figés, revue indépendante et archivage contrôlé</p></div>
+          <button v-if="canManageReportVersions" class="primary-button" type="button" :disabled="reportVersionLoading || reportLoading" @click="createReportVersion">
+            Créer une version à partir du rapport courant
+          </button>
+        </div>
+        <p class="immutability-note">Une version figée ne peut plus être modifiée. Toute correction nécessite la création d'une nouvelle version.</p>
+        <div v-if="!reportVersions.length" class="empty-state">Aucune version officielle créée pour cette mission.</div>
+        <ul v-else class="record-list">
+          <li v-for="version in reportVersions" :key="version.id">
+            <button class="record-select" type="button" :disabled="reportVersionLoading" @click="selectReportVersion(version)">
+              <span><strong>Version {{ version.version_number }}</strong><small>SHA-256 : {{ version.snapshot_sha256 }}</small></span>
+              <span class="status">Consulter</span>
+            </button>
+          </li>
+        </ul>
+        <section v-if="selectedReportVersion" class="report-version-detail">
+          <div class="panel-heading">
+            <div><h4>Version {{ selectedReportVersion.version_number }}</h4><p>Créée le {{ new Date(selectedReportVersion.created_at).toLocaleString('fr-FR') }}</p></div>
+            <span class="status" :class="selectedReportVersion.integrity_valid ? 'included' : 'excluded'">
+              {{ selectedReportVersion.integrity_valid ? 'Intégrité vérifiée' : 'ÉCHEC — empreinte différente' }}
+            </span>
+          </div>
+          <p class="hash-value">Empreinte SHA-256 : {{ selectedReportVersion.snapshot_sha256 }}</p>
+          <p v-if="!selectedReportVersion.integrity_valid" class="alert error" role="alert">L'empreinte ne correspond plus au contenu de l'instantané. Ne pas approuver ni archiver cette version.</p>
+          <h5>Historique de revue</h5>
+          <ol class="report-version-events">
+            <li v-for="event in reportVersionEvents" :key="event.id">
+              <strong>{{ reportVersionStatusLabel(event.status) }}</strong>
+              <small>{{ new Date(event.created_at).toLocaleString('fr-FR') }}</small>
+              <p>{{ event.comment }}</p>
+            </li>
+          </ol>
+          <div v-if="reportVersionEvents.length && canReviewReportVersions" class="report-version-actions">
+            <label>Commentaire de revue <textarea v-model.trim="reportVersionComment" rows="2" maxlength="20000" minlength="3" required></textarea></label>
+            <div class="panel-actions">
+              <button
+                v-for="transition in reportVersionTransitions(reportVersionEvents[reportVersionEvents.length - 1].status)"
+                :key="transition"
+                class="secondary-button"
+                type="button"
+                :disabled="reportVersionLoading || !reportVersionComment.trim() || (transition === 'approved' && !selectedReportVersion.integrity_valid)"
+                @click="addReportVersionEvent(transition)"
+              >{{ reportVersionStatusLabel(transition) }}</button>
+            </div>
+          </div>
+        </section>
+      </section>
       <form v-if="canManageScope" class="entry-form" @submit.prevent="addScopeItem">
         <div class="form-grid">
           <label>Type d'objet <input v-model.trim="scopeForm.item_type" required minlength="2" maxlength="80" placeholder="Ex. application, processus, site…" /></label>
@@ -311,6 +360,13 @@ const canManageFindings = computed(() => auth.canAccessModule('audits', 'manage_
 const canSubmitResponse = computed(() => auth.canAccessModule('audits', 'submit_response'));
 const canValidateDecision = computed(() => auth.canAccessModule('audits', 'validate_decision'));
 const canManageRecommendations = computed(() => auth.canAccessModule('audits', 'manage_recommendations'));
+const canManageReportVersions = computed(() => auth.canAccessModule('audits', 'manage_report_versions'));
+const canReviewReportVersions = computed(() => auth.canAccessModule('audits', 'review_report_versions'));
+const reportVersions = ref([]);
+const selectedReportVersion = ref(null);
+const reportVersionEvents = ref([]);
+const reportVersionLoading = ref(false);
+const reportVersionComment = ref('');
 const programs = ref([]);
 const engagements = ref([]);
 const scopeItems = ref([]);
@@ -482,6 +538,79 @@ async function createEngagement() {
     saving.value = false;
   }
 }
+async function loadReportVersions(engagementId = selectedEngagement.value?.id) {
+  if (!engagementId) return;
+  const { data } = await apiClient.get('/audits/engagements/' + engagementId + '/report-versions');
+  reportVersions.value = data;
+  if (selectedReportVersion.value && !data.some((item) => item.id === selectedReportVersion.value.id)) {
+    selectedReportVersion.value = null;
+    reportVersionEvents.value = [];
+  }
+}
+async function selectReportVersion(version) {
+  reportVersionLoading.value = true;
+  clearMessages();
+  try {
+    const [detail, events] = await Promise.all([
+      apiClient.get('/audits/report-versions/' + version.id),
+      apiClient.get('/audits/report-versions/' + version.id + '/events'),
+    ]);
+    selectedReportVersion.value = detail.data;
+    reportVersionEvents.value = events.data;
+    reportVersionComment.value = '';
+  } catch (err) {
+    error.value = err.response?.data?.detail || 'Impossible de charger cette version du rapport.';
+  } finally { reportVersionLoading.value = false; }
+}
+async function createReportVersion() {
+  if (!selectedEngagement.value) return;
+  reportVersionLoading.value = true;
+  clearMessages();
+  try {
+    const { data } = await apiClient.post('/audits/engagements/' + selectedEngagement.value.id + '/report-versions');
+    await loadReportVersions();
+    await selectReportVersion(data);
+    success.value = 'Version figée créée et soumise à revue.';
+  } catch (err) {
+    error.value = err.response?.data?.detail || 'Impossible de figer une nouvelle version du rapport.';
+  } finally { reportVersionLoading.value = false; }
+}
+function reportVersionTransitions(status) {
+  return ({
+    submitted_for_review: ['changes_requested', 'approved', 'rejected'],
+    changes_requested: ['submitted_for_review'],
+    approved: ['archived'],
+    rejected: [],
+    archived: [],
+  })[status] || [];
+}
+function reportVersionStatusLabel(status) {
+  return ({
+    submitted_for_review: 'Soumise à revue',
+    changes_requested: 'Corrections demandées',
+    approved: 'Approuvée',
+    rejected: 'Rejetée',
+    archived: 'Archivée',
+  })[status] || status;
+}
+async function addReportVersionEvent(status) {
+  if (!selectedReportVersion.value || !reportVersionComment.value.trim()) return;
+  reportVersionLoading.value = true;
+  clearMessages();
+  try {
+    const { data } = await apiClient.post(
+      '/audits/report-versions/' + selectedReportVersion.value.id + '/events',
+      { status, comment: reportVersionComment.value.trim() },
+    );
+    reportVersionEvents.value = [...reportVersionEvents.value, data];
+    reportVersionComment.value = '';
+    success.value = 'État de revue enregistré dans l’historique immuable.';
+    await loadReportVersions();
+    await selectReportVersion(selectedReportVersion.value);
+  } catch (err) {
+    error.value = err.response?.data?.detail || 'Impossible d’enregistrer cette étape de revue.';
+  } finally { reportVersionLoading.value = false; }
+}
 async function loadEngagementReport() {
   if (!selectedEngagement.value) return;
   reportLoading.value = true;
@@ -505,7 +634,7 @@ async function selectEngagement(engagement) {
   recommendationEvents.value = {};
   clearMessages();
   try {
-    await Promise.all([loadScope(engagement.id), loadFindings(engagement.id)]);
+    await Promise.all([loadScope(engagement.id), loadFindings(engagement.id), loadReportVersions(engagement.id)]);
   } catch (err) {
     error.value = err.response?.data?.detail || 'Impossible de charger le périmètre ou les constats de cette mission.';
   }
@@ -669,7 +798,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .record-select { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: .7rem; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; padding: 0; }
 .record-list li.selected { background: #f5f3ff; border-radius: 7px; padding-inline: .6rem; }
 .scope-panel { margin-top: 1rem; }
-.finding-section { border-top: 1px solid #e2e8f0; margin-top: 1.3rem; padding-top: 1.2rem; }
+.report-version-workspace { border-top: 1px solid #e2e8f0; margin: 1.2rem 0; padding-top: 1.2rem; }\n.report-version-detail { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1rem; margin-top: .8rem; }\n.hash-value { color: #64748b; font-size: .72rem; overflow-wrap: anywhere; }\n.report-version-events { display: grid; gap: .6rem; padding-left: 1.2rem; }\n.report-version-events li { padding: .5rem 0; border-bottom: 1px solid #e2e8f0; }\n.report-version-events small { display: block; color: #64748b; }\n.report-version-events p { margin: .2rem 0; font-size: .84rem; }\n.report-version-actions { display: grid; gap: .7rem; margin-top: .8rem; }\n.panel-actions { display: flex; flex-wrap: wrap; gap: .5rem; }\n.finding-section { border-top: 1px solid #e2e8f0; margin-top: 1.3rem; padding-top: 1.2rem; }
 .finding-item { align-items: flex-start !important; }
 .recommendation-section { border-top: 1px solid #e2e8f0; margin-top: 1.2rem; padding-top: 1.2rem; }
 .recommendation-item { align-items: flex-start !important; }
