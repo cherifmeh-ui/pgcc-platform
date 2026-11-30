@@ -39,6 +39,7 @@ PERMISSIONS: dict[str, dict[str, list[str]]] = {
         "create": [Role.ADMIN.value],
         "update": [Role.ADMIN.value],
         "close": [Role.ADMIN.value, Role.EXECUTIVE.value],
+        "verify_effectiveness": [Role.ADMIN.value],
         "delete": [Role.ADMIN.value],
     },
     
