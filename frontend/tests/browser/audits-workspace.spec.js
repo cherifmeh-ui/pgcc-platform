@@ -171,18 +171,19 @@ test('audit workspace creates a program, an engagement and an immutable scope en
       body = reportVersions;
     } else if (url.pathname === `/api/v1/audits/engagements/${engagementId}/report-versions` && method === 'POST') {
       reportVersionPayload = request.postDataJSON() || {};
+      const versionNumber = reportVersions.length + 1;
       const created = {
-        id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0020',
+        id: versionNumber === 1 ? 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0020' : 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0023',
         engagement_id: engagementId,
-        version_number: 1,
+        version_number: versionNumber,
         snapshot: { engagement: { reference: 'CTF-AUD-M-001' }, findings: [] },
         snapshot_sha256: 'a'.repeat(64),
         created_by_id: 'audit-e2e-admin',
         created_at: '2026-11-30T10:30:00Z',
       };
-      reportVersions = [created];
+      reportVersions = [...reportVersions, created];
       reportVersionEvents = [{
-        id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0021',
+        id: versionNumber === 1 ? 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0021' : 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0024',
         report_version_id: created.id,
         sequence_number: 1,
         status: 'submitted_for_review',
@@ -193,11 +194,13 @@ test('audit workspace creates a program, an engagement and an immutable scope en
       body = created;
       await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(body) });
       return;
-    } else if (url.pathname === '/api/v1/audits/report-versions/f3a50b48-0a17-4c4b-93d2-7f1b0a0a0020' && method === 'GET') {
-      body = { ...reportVersions[0], integrity_valid: true };
-    } else if (url.pathname === '/api/v1/audits/report-versions/f3a50b48-0a17-4c4b-93d2-7f1b0a0a0020/events' && method === 'GET') {
+    } else if (url.pathname.startsWith('/api/v1/audits/report-versions/') && method === 'GET') {
+      const versionId = url.pathname.split('/').pop();
+      const version = reportVersions.find((item) => item.id === versionId);
+      body = { ...version, integrity_valid: true };
+    } else if (url.pathname.startsWith('/api/v1/audits/report-versions/') && url.pathname.endsWith('/events') && method === 'GET') {
       body = reportVersionEvents;
-    } else if (url.pathname === '/api/v1/audits/report-versions/f3a50b48-0a17-4c4b-93d2-7f1b0a0a0020/events' && method === 'POST') {
+    } else if (url.pathname.startsWith('/api/v1/audits/report-versions/') && url.pathname.endsWith('/events') && method === 'POST') {
       const payload = request.postDataJSON();
       const created = {
         id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0022',
@@ -365,7 +368,10 @@ test('audit workspace creates a program, an engagement and an immutable scope en
   await versionPanel.getByLabel('Commentaire de revue').fill('Préciser les preuves avant approbation.');
   await versionPanel.getByRole('button', { name: 'Corrections demandées' }).click();
   await expect(versionPanel.locator('.report-version-events').getByText('Corrections demandées', { exact: true })).toBeVisible();
-  await versionPanel.getByLabel('Commentaire de revue').fill('Corrections intégrées, nouvelle soumission.');
-  await versionPanel.getByRole('button', { name: 'Soumise à revue' }).last().click();
-  await expect(versionPanel.getByText('Soumise à revue').last()).toBeVisible();
+  await expect(versionPanel.getByRole('button', { name: 'Soumise à revue' })).toHaveCount(0);
+  await expect(versionPanel.getByText(/Cette version reste figée/)).toBeVisible();
+  await versionPanel.getByRole('button', { name: 'Créer une version à partir du rapport courant' }).click();
+  await expect(versionPanel.locator('.report-version-detail').getByRole('heading', { name: 'Version 2' })).toBeVisible();
+  await expect(versionPanel.locator('.report-version-events').getByText('Soumise à revue', { exact: true })).toBeVisible();
+  await expect(versionPanel.getByRole('button', { name: 'Approuvée' })).toBeDisabled();
 });
