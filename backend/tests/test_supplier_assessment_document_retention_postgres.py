@@ -1,8 +1,9 @@
 """PostgreSQL regression test for supplier assessment evidence retention."""
 from __future__ import annotations
 
+import hashlib
 import os
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -11,6 +12,7 @@ from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.api.v1.endpoints.documents import delete_document
+from app.api.v1.endpoints.suppliers import AssessmentAnswer, SupplierAssessmentAnswers, save_supplier_assessment_answers
 from app.models.document import Document
 from app.models.supplier import Supplier, SupplierAssessment
 from app.models.user import User
@@ -37,7 +39,7 @@ def _request() -> Request:
 
 
 @pytest.mark.asyncio
-async def test_ged_delete_is_blocked_by_jsonb_supplier_assessment_evidence():
+async def test_ged_delete_is_blocked_by_jsonb_supplier_assessment_evidence(monkeypatch):
     engine = create_async_engine(DATABASE_URL, pool_size=3, max_overflow=0)
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     actor_id = uuid4()
@@ -69,7 +71,7 @@ async def test_ged_delete_is_blocked_by_jsonb_supplier_assessment_evidence():
                 doc_type="CONTRAT",
                 filename=f"phase0-supplier-evidence-{actor_id.hex}.pdf",
                 file_data=b"%PDF-1.7 test",
-                file_sha256="0" * 64,
+                file_sha256=hashlib.sha256(b"%PDF-1.7 test").hexdigest(),
             )
             setup.add_all([actor, supplier, document])
             await setup.flush()
@@ -78,17 +80,50 @@ async def test_ged_delete_is_blocked_by_jsonb_supplier_assessment_evidence():
                 assessment_type="Initiale",
                 scope="Validation de la sécurité du fournisseur",
                 questionnaire_version="phase0-test-v1",
-                questionnaire_snapshot=[],
-                answers=[{
-                    "question_id": "evidence",
-                    "score": 5,
-                    "comment": "Preuve conservée",
-                    "evidence_document_id": str(document_id),
+                questionnaire_snapshot=[{
+                    "id": "evidence",
+                    "label": "Preuve documentaire",
+                    "weight": 1,
+                    "max_score": 5,
+                    "required": True,
                 }],
+                answers=[],
                 assessed_by_id=actor_id,
             )
             setup.add(assessment)
             await setup.commit()
+
+        monkeypatch.setattr(
+            "app.api.v1.endpoints.suppliers.enqueue_audit_event",
+            AsyncMock(),
+        )
+        async with sessions() as db:
+            actor = await db.get(User, actor_id)
+            saved = await save_supplier_assessment_answers(
+                supplier.id,
+                assessment.id,
+                SupplierAssessmentAnswers(answers=[
+                    AssessmentAnswer(
+                        question_id="evidence",
+                        score=5,
+                        comment="Preuve conservée",
+                        evidence_document_id=document_id,
+                    )
+                ]),
+                request=Request({
+                    "type": "http",
+                    "method": "PUT",
+                    "path": f"/suppliers/{supplier.id}/assessments/{assessment.id}/answers",
+                    "headers": [(b"user-agent", b"phase0-supplier-evidence-postgres-test")],
+                    "client": ("127.0.0.1", 12345),
+                    "server": ("localhost", 80),
+                    "scheme": "http",
+                    "query_string": b"",
+                }),
+                db=db,
+                current_user=actor,
+            )
+            assert saved.answers[0]["evidence_document_id"] == str(document_id)
 
         async with sessions() as db:
             actor = await db.get(User, actor_id)
