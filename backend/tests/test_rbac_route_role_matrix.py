@@ -57,13 +57,22 @@ def _permission_pairs(endpoint) -> set[tuple[str, str]]:
 
 def _route_permission_inventory():
     inventory = []
+    missing_permissions = []
     for endpoint_file in sorted(ENDPOINTS_DIR.glob("*.py")):
         if endpoint_file.name in AUTHENTICATION_ONLY_FILES:
             continue
         tree = ast.parse(endpoint_file.read_text(encoding="utf-8"))
         for endpoint in _router_endpoints(tree):
-            for module, action in _permission_pairs(endpoint):
+            pairs = _permission_pairs(endpoint)
+            if not pairs:
+                missing_permissions.append(f"{endpoint_file.name}:{endpoint.name}")
+                continue
+            for module, action in pairs:
                 inventory.append((endpoint_file.name, endpoint.name, module, action))
+    assert not missing_permissions, (
+        "Every non-authentication API route must declare an explicit require_permission dependency; "
+        f"missing: {', '.join(missing_permissions)}"
+    )
     return inventory
 
 
