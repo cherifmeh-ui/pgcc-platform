@@ -76,6 +76,8 @@ async def test_supplier_link_accepts_readable_document_with_valid_digest():
 
     assert result == {document.id: document}
     db.execute.assert_awaited_once()
+    statement = db.execute.await_args.args[0]
+    assert statement._for_update_arg is not None  # Prevent a link/delete race on the same GED row.
 
 
 @pytest.mark.asyncio
