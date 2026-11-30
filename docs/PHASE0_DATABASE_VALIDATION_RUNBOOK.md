@@ -174,3 +174,10 @@ Les sections historiques ci-dessus décrivent les états observés à leurs date
 - Chaque exécution a validé les cinq jobs : backend, frontend, intégration PostgreSQL, smoke Docker Compose et smoke du runtime de production (5/5).
 - Cette preuve confirme le HEAD courant de la branche au moment de la vérification. Elle ne remplace pas un exercice de restauration sur l'infrastructure cible CTF, ni la validation d'une sauvegarde chiffrée/offsite/immutable, des clés, du WAL/PITR et des objectifs RPO/RTO.
 - La tête Alembic déclarée dans le runbook reste `0048_audit_evidence_links`; elle doit être vérifiée par `alembic heads` sur tout nouveau SHA avant opération.
+
+
+## Contrôle d'intégrité RAG — 30 novembre 2026
+
+L'indexation vérifie désormais le SHA-256 du binaire documentaire avant génération des embeddings. Les tests PostgreSQL d'indexation/suppression fournissent une empreinte cohérente. Les documents historiques sans empreinte doivent être identifiés et traités via une procédure de réconciliation avec source fiable et approbation ; ne pas leur attribuer rétroactivement un hash présenté comme preuve d'intégrité passée.
+
+Les deux exécutions CI sur `aaa52813` ont réussi en 5/5 jobs. Les changements RAG des commits `3926fb36`, `9ef4618c` et suivants doivent être validés sur le HEAD exact avant clôture de ce gate.
