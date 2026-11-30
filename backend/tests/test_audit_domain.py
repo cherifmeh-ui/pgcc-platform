@@ -474,7 +474,7 @@ async def test_audit_engagement_report_returns_empty_mission_summary():
     empty_result.scalars.return_value.all.return_value = []
     db = Mock()
     db.scalar = AsyncMock(return_value=engagement)
-    db.execute = AsyncMock(side_effect=[empty_result, empty_result])
+    db.execute = AsyncMock(side_effect=[empty_result, empty_result, empty_result])
     actor = User(
         id=uuid4(),
         email="auditor@example.invalid",
@@ -502,7 +502,9 @@ async def test_audit_engagement_report_returns_empty_mission_summary():
             "implemented": 0, "verified": 0, "closed": 0, "reopened": 0,
         },
         "overdue_recommendations": 0,
+        "evidence_links_total": 0,
     }
+    assert report["evidence_links"] == []
     assert report["generated_at"].tzinfo is not None
 
 
@@ -553,7 +555,7 @@ async def test_audit_engagement_report_consolidates_recommendations_and_overdue_
     db = Mock()
     db.scalar = AsyncMock(return_value=engagement)
     db.execute = AsyncMock(side_effect=[
-        result([]), result([finding]), result([response]), result([]),
+        result([]), result([]), result([finding]), result([response]), result([]),
         result([recommendation]), result([recommendation_event]),
     ])
     actor = User(
@@ -570,6 +572,8 @@ async def test_audit_engagement_report_consolidates_recommendations_and_overdue_
     assert report["summary"]["recommendations_total"] == 1
     assert report["summary"]["recommendations_by_status"]["in_progress"] == 1
     assert report["summary"]["overdue_recommendations"] == 1
+    assert report["summary"]["evidence_links_total"] == 0
+    assert report["evidence_links"] == []
     assert report["findings"][0]["events"][0]["sequence_number"] == 1
     assert report["findings"][0]["recommendations"][0]["events"][0]["status"] == "in_progress"
 
