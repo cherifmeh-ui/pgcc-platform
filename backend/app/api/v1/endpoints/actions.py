@@ -16,6 +16,7 @@ from app.models.iso_control_assessment import IsoControlAssessment
 from app.models.action_verification import ActionVerification
 from app.models.document import Document
 from app.models.user import User
+from app.services.document_access import can_read_document, document_integrity_valid
 from app.services.security_logger import enqueue_audit_event, log_action  # log_action retained for patch compatibility
 from app.services.action_lifecycle import validate_action_transition
 
@@ -234,7 +235,20 @@ async def list_action_verifications(
         .where(ActionVerification.action_id == action_id)
         .order_by(ActionVerification.verified_at.desc())
     )
-    return result.scalars().all()
+    verifications = result.scalars().all()
+    evidence_ids = {item.evidence_document_id for item in verifications if item.evidence_document_id}
+    if evidence_ids:
+        documents_result = await db.execute(
+            select(Document).where(Document.id.in_(evidence_ids))
+        )
+        documents = {document.id: document for document in documents_result.scalars().all()}
+        # Do not disclose even the existence of a restricted evidence link to
+        # callers who cannot read its source document.
+        for document_id in evidence_ids:
+            document = documents.get(document_id)
+            if document is None or not can_read_document(current_user, document):
+                raise HTTPException(status_code=404, detail="Historique de vérification non trouvé.")
+    return verifications
 
 
 @router.post("/{action_id}/verifications", response_model=ActionVerificationResponse, status_code=status.HTTP_201_CREATED)
@@ -262,10 +276,13 @@ async def verify_action_effectiveness(
     if data.evidence_document_id:
         document_result = await db.execute(select(Document).where(Document.id == data.evidence_document_id))
         document = document_result.scalar_one_or_none()
-        if document is None:
+        if document is None or not can_read_document(current_user, document):
             raise HTTPException(status_code=404, detail="Document de preuve introuvable.")
-        if not document.file_data:
-            raise HTTPException(status_code=422, detail="Le document ne possède pas de fichier source.")
+        if not document_integrity_valid(document):
+            raise HTTPException(
+                status_code=409,
+                detail="Le document de preuve est absent ou son intégrité SHA-256 n'est pas valide.",
+            )
     verification = ActionVerification(
         action_id=action.id,
         verified_by_id=current_user.id,
