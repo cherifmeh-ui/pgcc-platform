@@ -630,3 +630,10 @@ Cette validation CI n'est pas un pentest, une revue indépendante du diff ni une
 - HEAD code 2887341dd47da88fff2e8fe8b875b01e76fcb174 : workflow 46451044211, 5/5 jobs réussis ; backend 737 passés / 89 ignorés ; PostgreSQL 87 passés.
 - La roadmap et la revue de sécurité ont été actualisées. La revue indépendante, le pentest et la recette opérationnelle CTF restent ouverts.
 
+## Synchronisation E2E Cartographie — 30/11/2026
+
+- Le scénario Playwright de gestion des relations d'actifs déclenchait auparavant la fermeture de la modale avant la fin des requêtes GET de rechargement, ce qui provoquait une intermittence Firefox.
+- Le test attend maintenant les réponses des mutations et les rechargements fournisseurs, risques, liste des risques et relations avant de poursuivre.
+- HEAD code dab14279bff84f4d00d5f0bcc91dfd6f792b156f : workflow 46452122320, 5/5 jobs réussis ; backend 737 passés / 89 ignorés, PostgreSQL 87 passés, frontend/Playwright, Compose et runtime production réussis.
+- Le test confirme la stabilité du parcours automatisé ; il ne constitue pas une validation fonctionnelle de la Cartographie sur des données réelles CTF.
+
