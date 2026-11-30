@@ -15,6 +15,9 @@ test('audit workspace creates a program, an engagement and an immutable scope en
   let recommendations = [];
   let recommendationEvents = [];
   let recommendationPayload = null;
+  let reportVersions = [];
+  let reportVersionEvents = [];
+  let reportVersionPayload = null;
 
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request();
@@ -33,7 +36,7 @@ test('audit workspace creates a program, an engagement and an immutable scope en
         },
       };
     } else if (url.pathname === '/api/v1/me/permissions' && method === 'GET') {
-      body = { permissions: { audits: ['read', 'create', 'manage_scope', 'manage_findings', 'submit_response', 'validate_decision', 'manage_recommendations'], dashboard: ['read'] } };
+      body = { permissions: { audits: ['read', 'create', 'manage_scope', 'manage_findings', 'submit_response', 'validate_decision', 'manage_recommendations', 'manage_report_versions', 'review_report_versions'], dashboard: ['read'] } };
     } else if (url.pathname === '/api/v1/actions/assignees' && method === 'GET') {
       body = [{ id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0010', email: 'owner@example.invalid', full_name: 'Responsable métier', department: 'DI' }];
     } else if (url.pathname === '/api/v1/risks/' && method === 'GET') {
@@ -161,6 +164,50 @@ test('audit workspace creates a program, an engagement and an immutable scope en
         created_at: '2026-11-29T09:10:00Z',
       };
       scopeItems = [created];
+      body = created;
+      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(body) });
+      return;
+    } else if (url.pathname === `/api/v1/audits/engagements/${engagementId}/report-versions` && method === 'GET') {
+      body = reportVersions;
+    } else if (url.pathname === `/api/v1/audits/engagements/${engagementId}/report-versions` && method === 'POST') {
+      reportVersionPayload = request.postDataJSON() || {};
+      const created = {
+        id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0020',
+        engagement_id: engagementId,
+        version_number: 1,
+        snapshot: { engagement: { reference: 'CTF-AUD-M-001' }, findings: [] },
+        snapshot_sha256: 'a'.repeat(64),
+        created_by_id: 'audit-e2e-admin',
+        created_at: '2026-11-30T10:30:00Z',
+      };
+      reportVersions = [created];
+      reportVersionEvents = [{
+        id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0021',
+        report_version_id: created.id,
+        sequence_number: 1,
+        status: 'submitted_for_review',
+        comment: 'Version figée et soumise à revue indépendante.',
+        created_by_id: 'audit-e2e-admin',
+        created_at: '2026-11-30T10:30:00Z',
+      }];
+      body = created;
+      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(body) });
+      return;
+    } else if (url.pathname === '/api/v1/audits/report-versions/f3a50b48-0a17-4c4b-93d2-7f1b0a0a0020' && method === 'GET') {
+      body = { ...reportVersions[0], integrity_valid: true };
+    } else if (url.pathname === '/api/v1/audits/report-versions/f3a50b48-0a17-4c4b-93d2-7f1b0a0a0020/events' && method === 'GET') {
+      body = reportVersionEvents;
+    } else if (url.pathname === '/api/v1/audits/report-versions/f3a50b48-0a17-4c4b-93d2-7f1b0a0a0020/events' && method === 'POST') {
+      const payload = request.postDataJSON();
+      const created = {
+        id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0022',
+        report_version_id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0020',
+        sequence_number: reportVersionEvents.length + 1,
+        ...payload,
+        created_by_id: 'audit-e2e-admin',
+        created_at: '2026-11-30T10:35:00Z',
+      };
+      reportVersionEvents = [...reportVersionEvents, created];
       body = created;
       await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(body) });
       return;
@@ -308,4 +355,16 @@ test('audit workspace creates a program, an engagement and an immutable scope en
   await expect(reportPanel.getByText('1', { exact: true }).first()).toBeVisible();
   await expect(reportPanel.getByText('CTF-REC-001 — Formaliser la revue trimestrielle', { exact: true })).toBeVisible();
   await expect(reportPanel.getByText(/Acceptée/).last()).toBeVisible();
+
+  const versionPanel = reportPanel.locator('.report-version-workspace');
+  await versionPanel.getByRole('button', { name: 'Créer une version à partir du rapport courant' }).click();
+  await expect(versionPanel.getByText('Version 1', { exact: true })).toBeVisible();
+  await expect(versionPanel.getByText('Intégrité vérifiée')).toBeVisible();
+  await expect(versionPanel.getByText('Soumise à revue')).toBeVisible();
+  await versionPanel.getByLabel('Commentaire de revue').fill('Préciser les preuves avant approbation.');
+  await versionPanel.getByRole('button', { name: 'Corrections demandées' }).click();
+  await expect(versionPanel.getByText('Corrections demandées')).toBeVisible();
+  await versionPanel.getByLabel('Commentaire de revue').fill('Corrections intégrées, nouvelle soumission.');
+  await versionPanel.getByRole('button', { name: 'Soumise à revue' }).last().click();
+  await expect(versionPanel.getByText('Soumise à revue').last()).toBeVisible();
 });
