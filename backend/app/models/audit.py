@@ -374,6 +374,7 @@ class AuditEvidenceLink(Base):
     document_id = Column(
         UUID(as_uuid=True), ForeignKey("documents.id", ondelete="RESTRICT"), nullable=False
     )
+    file_sha256 = Column(String(64), nullable=False)
     finding_id = Column(
         UUID(as_uuid=True), ForeignKey("audit_findings.id", ondelete="RESTRICT"), nullable=True
     )
