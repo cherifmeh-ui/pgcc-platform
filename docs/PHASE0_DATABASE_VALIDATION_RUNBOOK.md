@@ -189,3 +189,12 @@ Les deux exécutions CI sur `aaa52813` ont réussi en 5/5 jobs. Les changements 
 - Les modifications contrôlées dans ce lot concernent les ACL des documents référencés par les snapshots de rapports d'audit, l'export PDF et l'historique des rattachements de preuves. Elles ne modifient pas le schéma PostgreSQL ni la chaîne Alembic ; la tête de migration demeure `0048_audit_evidence_links` à confirmer par `alembic heads` lors de toute nouvelle validation du code.
 - Les tests négatifs ajoutés utilisent des documents restreints et vérifient le refus d'accès. Ils ne constituent pas une validation de restauration ni une preuve de migration de production.
 - La validation de l'upgrade depuis la base CTF, les sauvegardes chiffrées, WAL/PITR, la récupération des clés, les exercices de restauration et la mesure RPO/RTO restent des opérations distinctes à réaliser et documenter sur environnement cible.
+
+
+## Validation CI après durcissement des preuves Actions — 30 novembre 2026
+
+- HEAD `ace9f0a8afd8e697f50e8dc8c571585b5802e62e`, workflow `46412966728` : 5/5 jobs réussis (backend, frontend, PostgreSQL integration, Compose smoke, production runtime smoke).
+- Les tests backend affichent 710 réussis et 77 ignorés ; les tests d'intégration PostgreSQL affichent 75 réussis.
+- Ce lot ne modifie aucune migration PostgreSQL ni aucun modèle de schéma. La tête Alembic reste `0048_audit_evidence_links` ; la confirmer avec `alembic heads` et `alembic current` dans toute recette cible.
+- La CI couvre l'upgrade/downgrade historique, la dérive modèle/schéma et les tests de sauvegarde/restauration sur base jetable. Elle ne valide pas l'upgrade de la base CTF ni la restauration des sauvegardes de production.
+- Restent à réaliser sur infrastructure cible : sauvegarde chiffrée, récupération des clés, WAL/PITR si requis, exercice complet de restauration et mesure RPO/RTO.
