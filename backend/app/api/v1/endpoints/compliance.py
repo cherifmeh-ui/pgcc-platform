@@ -19,6 +19,7 @@ from app.models.iso_control_assessment import IsoControlAssessment
 from app.models.iso_control_evidence import IsoControlEvidence
 from app.models.document import Document
 from app.services.security_logger import log_action
+from app.services.document_access import can_read_document, document_integrity_valid
 
 router = APIRouter(prefix="/compliance", tags=["Conformité ISO"])
 
@@ -222,7 +223,14 @@ async def list_control_evidence(
         .where(IsoControlEvidence.control_id == control.id)
         .order_by(IsoControlEvidence.created_at.desc())
     )
-    return [evidence_response(evidence, document) for evidence, document in result.all()]
+    # Do not disclose metadata for documents the caller cannot read or whose
+    # persisted bytes no longer match their SHA-256 integrity marker.
+    return [
+        evidence_response(evidence, document)
+        for evidence, document in result.all()
+        if can_read_document(current_user, document)
+        and document_integrity_valid(document)
+    ]
 
 
 @router.post("/controls/{ref_code}/evidence", response_model=EvidenceResponse, status_code=201)
@@ -237,10 +245,19 @@ async def create_control_evidence(
     control = control_result.scalar_one_or_none()
     if control is None:
         raise HTTPException(status_code=404, detail="Contrôle ISO introuvable.")
-    document_result = await db.execute(select(Document).where(Document.id == payload.document_id))
+    document_result = await db.execute(
+        select(Document).where(Document.id == payload.document_id).with_for_update()
+    )
     document = document_result.scalar_one_or_none()
     if document is None:
         raise HTTPException(status_code=404, detail="Document introuvable.")
+    if not can_read_document(current_user, document):
+        raise HTTPException(status_code=404, detail="Document introuvable.")
+    if not document_integrity_valid(document):
+        raise HTTPException(
+            status_code=409,
+            detail="Intégrité du document compromise ou non vérifiable ; association de preuve bloquée.",
+        )
     if not document.file_data:
         raise HTTPException(status_code=422, detail="Le document ne possède pas de fichier source.")
     if payload.assessment_id:
@@ -293,8 +310,23 @@ async def delete_control_evidence(
     db: AsyncSession = Depends(get_db),
     current_user: User = require_permission("iso27002", "update"),
 ):
+    reference = await db.execute(
+        select(IsoControlEvidence.document_id).where(IsoControlEvidence.id == evidence_id)
+    )
+    document_id_value = reference.scalar_one_or_none()
+    if document_id_value is None:
+        raise HTTPException(status_code=404, detail="Preuve introuvable.")
+    # Keep the same parent-before-child lock order as GED document deletion.
+    document_result = await db.execute(
+        select(Document).where(Document.id == document_id_value).with_for_update()
+    )
+    document = document_result.scalar_one_or_none()
+    if document is None or not can_read_document(current_user, document):
+        raise HTTPException(status_code=404, detail="Preuve introuvable.")
     result = await db.execute(
-        select(IsoControlEvidence).where(IsoControlEvidence.id == evidence_id)
+        select(IsoControlEvidence)
+        .where(IsoControlEvidence.id == evidence_id)
+        .with_for_update()
     )
     evidence = result.scalar_one_or_none()
     if evidence is None:
@@ -320,15 +352,28 @@ async def verify_control_evidence(
 ):
     if payload.verification_status not in {"Verified", "Rejected", "Pending"}:
         raise HTTPException(status_code=422, detail="Statut de vérification invalide.")
-    result = await db.execute(
-        select(IsoControlEvidence, Document)
-        .join(Document, Document.id == IsoControlEvidence.document_id)
-        .where(IsoControlEvidence.id == evidence_id)
+    reference = await db.execute(
+        select(IsoControlEvidence.document_id).where(IsoControlEvidence.id == evidence_id)
     )
-    row = result.one_or_none()
-    if row is None:
+    document_id = reference.scalar_one_or_none()
+    if document_id is None:
         raise HTTPException(status_code=404, detail="Preuve introuvable.")
-    evidence, document = row
+    document_result = await db.execute(
+        select(Document).where(Document.id == document_id).with_for_update()
+    )
+    document = document_result.scalar_one_or_none()
+    if document is None or not can_read_document(current_user, document):
+        raise HTTPException(status_code=404, detail="Preuve introuvable.")
+    if not document_integrity_valid(document):
+        raise HTTPException(status_code=409, detail="Intégrité du document compromise ; vérification bloquée.")
+    result = await db.execute(
+        select(IsoControlEvidence)
+        .where(IsoControlEvidence.id == evidence_id)
+        .with_for_update()
+    )
+    evidence = result.scalar_one_or_none()
+    if evidence is None:
+        raise HTTPException(status_code=404, detail="Preuve introuvable.")
     evidence.verification_status = payload.verification_status
     evidence.verified_by_id = current_user.id if payload.verification_status != "Pending" else None
     evidence.verified_at = datetime.now(timezone.utc) if payload.verification_status != "Pending" else None
