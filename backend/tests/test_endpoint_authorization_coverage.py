@@ -30,6 +30,14 @@ def _has_permission_dependency(node: ast.FunctionDef | ast.AsyncFunctionDef) -> 
     return False
 
 
+def _has_authenticated_user_dependency(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    for default in node.args.defaults + [d for d in node.args.kw_defaults if d is not None]:
+        for child in ast.walk(default):
+            if isinstance(child, ast.Name) and child.id == "get_current_user":
+                return True
+    return False
+
+
 def test_all_non_authentication_endpoints_have_backend_authorization_dependency():
     violations = []
     for endpoint_file in ENDPOINTS_DIR.glob("*.py"):
@@ -54,7 +62,7 @@ def test_me_endpoints_always_require_authenticated_user():
         for node in ast.walk(tree)
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
         and _is_router_endpoint(node)
-        and _has_permission_dependency(node)
+        and _has_authenticated_user_dependency(node)
     }
     declared = {
         node.name
