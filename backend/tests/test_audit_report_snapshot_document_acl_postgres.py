@@ -1,0 +1,137 @@
+"""PostgreSQL regression for document ACLs in immutable audit report snapshots."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from uuid import uuid4
+
+import pytest
+from fastapi import HTTPException
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.api.v1.endpoints.audits import get_report_version
+from app.models.audit import AuditEngagement, AuditReportVersion
+from app.models.document import Document
+from app.models.user import User
+
+DATABASE_URL = os.getenv("PGCC_INTEGRATION_DATABASE_URL")
+pytestmark = pytest.mark.skipif(
+    not DATABASE_URL,
+    reason="PGCC_INTEGRATION_DATABASE_URL not configured; requires migrated PostgreSQL",
+)
+
+
+@pytest.mark.asyncio
+async def test_audit_report_snapshot_enforces_source_document_acl():
+    """A frozen report must not disclose restricted document metadata to a viewer."""
+    engine = create_async_engine(DATABASE_URL, pool_size=2, max_overflow=0)
+    try:
+        async with engine.connect() as connection:
+            outer = await connection.begin()
+            sessions = async_sessionmaker(
+                bind=connection,
+                expire_on_commit=False,
+                join_transaction_mode="create_savepoint",
+            )
+            marker = uuid4().hex
+            async with sessions() as session:
+                creator = User(
+                    email=f"audit-snapshot-acl-{marker}@example.invalid",
+                    full_name="Audit snapshot ACL test",
+                    role="admin",
+                    password_hash="not-used",
+                    is_active=True,
+                )
+                viewer = User(
+                    email=f"audit-snapshot-viewer-{marker}@example.invalid",
+                    full_name="Audit snapshot viewer",
+                    role="viewer",
+                    password_hash="not-used",
+                    is_active=True,
+                )
+                session.add_all([creator, viewer])
+                await session.flush()
+
+                engagement = AuditEngagement(
+                    reference=f"AUD-SNAP-{marker[:10]}",
+                    title="Mission de test ACL instantané",
+                    created_by_id=creator.id,
+                )
+                session.add(engagement)
+                await session.flush()
+
+                restricted_bytes = b"%PDF-1.7 restricted audit contract"
+                internal_bytes = b"%PDF-1.7 internal audit procedure"
+                restricted = Document(
+                    title="Contrat confidentiel",
+                    doc_type="CONTRAT",
+                    filename=f"audit-snapshot-restricted-{marker}.pdf",
+                    file_data=restricted_bytes,
+                    file_sha256=hashlib.sha256(restricted_bytes).hexdigest(),
+                    file_size_kb=1,
+                    mime_type="application/pdf",
+                    is_indexed=False,
+                )
+                internal = Document(
+                    title="Procedure interne",
+                    doc_type="PROCEDURE",
+                    filename=f"audit-snapshot-internal-{marker}.pdf",
+                    file_data=internal_bytes,
+                    file_sha256=hashlib.sha256(internal_bytes).hexdigest(),
+                    file_size_kb=1,
+                    mime_type="application/pdf",
+                    is_indexed=False,
+                )
+                session.add_all([restricted, internal])
+                await session.flush()
+
+                restricted_snapshot = {
+                    "evidence_links": [{"document_id": str(restricted.id)}]
+                }
+                internal_snapshot = {
+                    "evidence_links": [{"document_id": str(internal.id)}]
+                }
+
+                def digest(snapshot: dict) -> str:
+                    canonical = json.dumps(
+                        snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+                    )
+                    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+                restricted_version = AuditReportVersion(
+                    engagement_id=engagement.id,
+                    version_number=1,
+                    snapshot=restricted_snapshot,
+                    snapshot_sha256=digest(restricted_snapshot),
+                    created_by_id=creator.id,
+                )
+                internal_version = AuditReportVersion(
+                    engagement_id=engagement.id,
+                    version_number=2,
+                    snapshot=internal_snapshot,
+                    snapshot_sha256=digest(internal_snapshot),
+                    created_by_id=creator.id,
+                )
+                session.add_all([restricted_version, internal_version])
+                await session.flush()
+
+                with pytest.raises(HTTPException) as denied:
+                    await get_report_version(
+                        restricted_version.id,
+                        db=session,
+                        current_user=viewer,
+                    )
+                assert denied.value.status_code == 404
+
+                allowed = await get_report_version(
+                    internal_version.id,
+                    db=session,
+                    current_user=viewer,
+                )
+                assert allowed["integrity_valid"] is True
+                assert allowed["snapshot"]["evidence_links"][0]["document_id"] == str(internal.id)
+
+            await outer.rollback()
+    finally:
+        await engine.dispose()
