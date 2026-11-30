@@ -413,10 +413,19 @@ async def get_compliance_matrix(
         action_query = await db.execute(select(ActionItem))
         actions = action_query.scalars().all()
 
-        evidence_query = await db.execute(select(IsoControlEvidence))
+        evidence_query = await db.execute(
+            select(IsoControlEvidence, Document)
+            .join(Document, Document.id == IsoControlEvidence.document_id)
+        )
         evidence_by_control = {}
         now_utc = datetime.now(timezone.utc)
-        for evidence in evidence_query.scalars().all():
+        for evidence, document in evidence_query.all():
+            if (
+                not can_read_document(current_user, document)
+                or not document_integrity_valid(document)
+                or evidence.sha256 != document.file_sha256
+            ):
+                continue
             metrics = evidence_by_control.setdefault(evidence.control_id, {"count": 0, "verified": 0, "expired": 0})
             metrics["count"] += 1
             if evidence.verification_status == "Verified":
