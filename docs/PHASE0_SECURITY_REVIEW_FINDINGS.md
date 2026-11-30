@@ -434,3 +434,19 @@ Le test dynamique route × permission × rôle est également ajouté ; ses deux
 **Preuve CI :** HEAD `ace9f0a8afd8e697f50e8dc8c571585b5802e62e`, workflow `46412966728`, 5/5 jobs réussis. Backend : 710 passés, 77 ignorés ; PostgreSQL : 75 passés ; navigateur réel, frontend, Compose et runtime production : réussis.
 
 **Risques résiduels :** la revue n'est pas une analyse exhaustive IDOR de chaque ressource ni une revue complète des champs exposés par toutes les réponses API. La revue humaine indépendante, les tests d'intrusion, la recette CTF, la réconciliation contrôlée des documents historiques sans empreinte et les exercices opérationnels de restauration restent obligatoires. La Phase 0 reste ouverte.
+
+
+## Revue ciblée des relations imbriquées — 30 novembre 2026
+
+Une revue statique ciblée des routes imbriquées Fournisseurs et Cartographie a été réalisée sur le HEAD `b2bc46dcd793857baba68fe738d2a8ff0c3daf47` :
+
+- Les opérations sur demandes d'accès, revues, contacts et évaluations fournisseurs recherchent les ressources enfants avec leur identifiant **et** le `supplier_id` du chemin. Les revues et décisions contrôlent en plus les rôles métier : le demandeur ne peut approuver sa demande, l'évaluateur ne peut valider sa propre évaluation, et le demandeur/approbateur initial ne peut effectuer la revue périodique.
+- La modification des réponses d'évaluation est limitée à l'évaluateur désigné et à l'état brouillon ; la validation exige une évaluation soumise et une identité distincte.
+- La suppression d'une relation d'actifs vérifie que l'identifiant de relation appartient bien à l'actif indiqué dans le chemin. La création verrouille les deux actifs et sérialise les créations de dépendances avant le contrôle de cycle.
+- Les tests PostgreSQL existants couvrent notamment la portée fournisseur/actif des demandes d'accès, le cycle d'accès fournisseur, la concurrence et les opérations de relation d'actifs.
+
+**Portée de cette revue :** échantillonnage statique ciblé et lecture des tests existants ; ce n'est pas encore une preuve exhaustive d'absence d'IDOR sur toutes les routes ni une revue complète des champs exposés. Aucun défaut exploitable n'a été confirmé dans les parcours examinés. La suite consiste à automatiser des tests négatifs parent/enfant pour les autres ressources imbriquées et à examiner les schémas de réponse et les exports de chaque domaine.
+
+## Validation documentaire du HEAD — 30 novembre 2026
+
+Le HEAD documentaire `b2bc46dcd793857baba68fe738d2a8ff0c3daf47` a passé le workflow `46413571133` avec **5/5 jobs réussis** : backend, PostgreSQL integration, frontend (dont Playwright réel), Compose smoke et production runtime smoke. Cette preuve valide le SHA documentaire exact ; elle ne remplace pas les gates de revue indépendante, de test d'intrusion et de recette CTF.
