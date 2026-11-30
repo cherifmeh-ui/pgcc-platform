@@ -42,8 +42,15 @@ async def _ensure_supplier_documents_linkable(
     lock_document_ids: list[UUID] | None = None,
 ) -> dict[UUID, Document]:
     """Require readable, integrity-verified documents and lock historical references being superseded."""
-    requested_ids = set(document_ids)
-    lock_ids = requested_ids | set(lock_document_ids or [])
+    try:
+        # Assessment answers are serialized to JSON before this helper is called,
+        # so their UUID values arrive as strings. Normalize both inputs before
+        # building SQL predicates or comparing the locked rows.
+        requested_ids = {UUID(str(document_id)) for document_id in document_ids}
+        historical_ids = {UUID(str(document_id)) for document_id in (lock_document_ids or [])}
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise HTTPException(status_code=422, detail="Identifiant de preuve documentaire invalide") from exc
+    lock_ids = requested_ids | historical_ids
     if not lock_ids:
         return {}
     # Lock all involved GED rows in a stable order. This serializes both new links
@@ -57,7 +64,7 @@ async def _ensure_supplier_documents_linkable(
     documents = {document.id: document for document in result.scalars().all()}
     if (set(documents) & requested_ids) != requested_ids:
         raise HTTPException(status_code=404, detail="Une ou plusieurs preuves documentaires sont introuvables")
-    if (set(documents) & set(lock_document_ids or [])) != set(lock_document_ids or []):
+    if (set(documents) & historical_ids) != historical_ids:
         raise HTTPException(status_code=409, detail="Le document historique du contrat est introuvable ; modification refusée pour préserver la traçabilité.")
     for document_id in requested_ids:
         document = documents[document_id]
