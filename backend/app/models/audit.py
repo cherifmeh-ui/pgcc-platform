@@ -298,3 +298,42 @@ class AuditRecommendationEvent(Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
     )
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, server_default=text("now()"))
+
+
+class AuditReportVersion(Base):
+    """Immutable, content-addressed snapshot of a consolidated audit report."""
+    __tablename__ = "audit_report_versions"
+    __table_args__ = (
+        CheckConstraint("version_number > 0", name="ck_audit_report_versions_number_positive"),
+        CheckConstraint("length(snapshot_sha256) = 64", name="ck_audit_report_versions_sha256_length"),
+        Index("uq_audit_report_versions_engagement_number", "engagement_id", "version_number", unique=True),
+        Index("ix_audit_report_versions_engagement_created", "engagement_id", "created_at"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    engagement_id = Column(UUID(as_uuid=True), ForeignKey("audit_engagements.id", ondelete="RESTRICT"), nullable=False)
+    version_number = Column(Integer, nullable=False)
+    snapshot = Column(__import__("sqlalchemy").JSON, nullable=False)
+    snapshot_sha256 = Column(String(64), nullable=False)
+    created_by_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, server_default=text("now()"))
+
+
+class AuditReportVersionEvent(Base):
+    """Append-only review, approval and archival events for an immutable report snapshot."""
+    __tablename__ = "audit_report_version_events"
+    __table_args__ = (
+        CheckConstraint("sequence_number > 0", name="ck_audit_report_version_events_sequence_positive"),
+        CheckConstraint("status IN ('submitted_for_review', 'changes_requested', 'approved', 'rejected', 'archived')", name="ck_audit_report_version_events_status"),
+        CheckConstraint("btrim(comment) <> ''", name="ck_audit_report_version_events_comment_nonblank"),
+        Index("uq_audit_report_version_events_version_sequence", "report_version_id", "sequence_number", unique=True),
+        Index("ix_audit_report_version_events_version_created", "report_version_id", "created_at"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    report_version_id = Column(UUID(as_uuid=True), ForeignKey("audit_report_versions.id", ondelete="RESTRICT"), nullable=False)
+    sequence_number = Column(Integer, nullable=False)
+    status = Column(String(30), nullable=False)
+    comment = Column(Text, nullable=False)
+    created_by_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, server_default=text("now()"))
