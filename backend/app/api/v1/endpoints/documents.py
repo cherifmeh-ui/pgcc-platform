@@ -287,8 +287,13 @@ async def trigger_indexation(
     # Vérifier existence
     result = await db.execute(select(Document).where(Document.id == uid))
     doc = result.scalar_one_or_none()
-    if not doc:
+    if not doc or not can_read_document(current_user, doc):
         raise HTTPException(status_code=404, detail="Document introuvable")
+    if not document_integrity_valid(doc):
+        raise HTTPException(
+            status_code=409,
+            detail="Intégrité du fichier documentaire compromise ou non vérifiable ; indexation bloquée.",
+        )
         
     if doc.is_indexed:
          return {"message": "Document déjà indexé.", "status": "completed"}
