@@ -506,3 +506,5 @@ Le test PostgreSQL `test_supplier_nested_resource_scope_postgres.py` vérifie d�
 Les tests `test_response_schema_security.py` vérifient que le schéma GED n'expose pas le contenu binaire, que la réponse d'administration ne révèle pas les secrets d'authentification, que le refresh token reste hors du corps JSON et que `/me/profile` ne retourne qu'une projection de profil explicite.
 
 **Validation sur HEAD code `85fc24fb50496d5ee9645f313f8092f4e64fc9b5` :** workflow `46428307271`, 5/5 jobs verts ; 719 tests backend passés (83 ignorés), 81 tests PostgreSQL passés.
+
+- Revue statique des 140 routes API et vérification du périmètre du test AST RBAC route × rôle ; la preuve RBAC reste distincte des contrôles IDOR par ressource.
