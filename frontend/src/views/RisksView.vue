@@ -137,13 +137,8 @@
             <label>Responsable du risque</label>
             <select v-model="formData.owner_id"><option value="">Non attribué</option><option v-for="owner in riskOwners" :key="owner.id" :value="owner.id">{{ owner.full_name }}{{ owner.department ? " — " + owner.department : "" }}</option></select>
 
-            <label>Statut</label>
-            <select v-model="formData.status">
-              <option>Ouvert</option>
-              <option>En traitement</option>
-              <option>Traité</option>
-              <option>Accepté</option>
-            </select>
+            <p v-if="editingRisk" class="lifecycle-note">Statut actuel : <strong>{{ editingRisk.status }}</strong>. Les changements de statut doivent être enregistrés dans « Évaluations et historique » avec un motif ; l’acceptation formelle suit une décision de gouvernance distincte.</p>
+            <p v-else class="lifecycle-note">Le risque sera créé au statut « Ouvert ». Les transitions ultérieures sont enregistrées dans « Évaluations et historique » avec un motif.
 
             <label>Plan de traitement (synthèse rapide)</label>
             <textarea v-model="formData.treatment_plan" rows="3" placeholder="Mesures correctives prévues..."></textarea>
@@ -457,6 +452,9 @@ async function saveRisk() {
   try {
     // Nettoyage du payload : owner_id vide → null (le backend attend UUID ou null, pas "")
     const payload = { ...formData };
+    // Status is intentionally excluded: creation starts open and changes go through the lifecycle API.
+    delete payload.status;
+    delete payload.status_change_reason;
     if (!payload.owner_id || !payload.owner_id.trim()) {
       payload.owner_id = null;
     }
