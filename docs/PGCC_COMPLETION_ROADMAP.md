@@ -414,3 +414,17 @@ API ajoutées : `POST/GET /audits/engagements/{id}/report-versions`, `GET /audit
 - Le service RAG vérifie désormais l'empreinte SHA-256 du fichier source avant toute génération d'embeddings. Une source sans binaire, sans empreinte ou dont le binaire a changé est refusée en mode fail-closed. Les documents historiques sans empreinte devront faire l'objet d'une procédure de réconciliation contrôlée ; aucun hash ne doit être inventé ni calculé rétroactivement comme preuve de l'intégrité d'origine.
 - Tests ajoutés pour les documents sans empreinte, altérés et sans binaire ; fixtures PostgreSQL ajustées avec les empreintes attendues.
 - Le HEAD de cette mise à jour doit encore obtenir ses propres résultats CI complets. Ne pas réutiliser les résultats verts de `aaa52813` comme preuve pour les commits RAG ultérieurs.
+
+
+### Revue ACL Audit et Fournisseurs — 30 novembre 2026
+
+- Les endpoints de consultation d'une version de rapport et de téléchargement PDF réappliquent désormais les ACL des documents référencés dans l'instantané immuable. Un snapshot de rapport ne constitue pas un mécanisme de contournement des permissions GED.
+- L'historique des événements d'un rattachement de preuve vérifie également les droits de lecture du document source avant de retourner les événements.
+- Les identifiants documentaires mal formés dans un snapshot sont refusés ; un document absent ou non lisible est masqué par une réponse 404.
+- Trois tests de non-régression couvrent la consultation du snapshot, le téléchargement PDF et l'historique d'une preuve avec document restreint.
+- Le répertoire des propriétaires de risques est minimisé pour les rôles non administrateurs : seules les identités déjà propriétaires d'un risque sont retournées. L'administrateur conserve la liste active nécessaire à l'affectation.
+- La liaison de documents aux contrats et évaluations fournisseurs contrôle l'ACL et l'intégrité SHA-256 du document source.
+
+Preuve CI du HEAD 966b248d47559fd69b24b5cf8f15fdde677346fd : workflow 46409590956, 5/5 jobs réussis (backend, frontend, PostgreSQL integration, Compose smoke, production runtime smoke). Deux exécutions précédentes sur les commits intermédiaires 8365f0f2 et 9490050e ont également réussi 5/5 (46409494098, 46409573367). Ces résultats couvrent le code testé, mais ne remplacent pas la revue humaine indépendante ni la recette CTF.
+
+État : ces contrôles de sécurité sont implémentés et couverts par CI ; Phase 0 reste ouverte jusqu'à la clôture des gates opérationnels et de revue humaine décrits dans les sections de risques.
