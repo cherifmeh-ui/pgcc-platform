@@ -468,3 +468,5 @@ La revue des références documentaires a identifié une référence historique 
 - tests unitaires de conservation et de verrouillage, plus un test d'intégration PostgreSQL couvrant un document historique différent du document courant.
 
 **État :** implémentation et tests ajoutés ; validation CI sur le HEAD final encore attendue. La Phase 0 reste ouverte. La normalisation des références JSONB en relations SQL demeure une évolution séparée, à planifier avec migration et réconciliation des données historiques.
+
+- La suppression GED est également bloquée si un `EntityLink` générique référence le document comme source ou cible ; cette table historique ne porte pas de FK directe vers `documents`.
