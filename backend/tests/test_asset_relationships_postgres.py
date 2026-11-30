@@ -698,25 +698,29 @@ async def test_asset_child_relationships_cannot_be_deleted_through_another_asset
         risk_level=9,
         status="Ouvert",
     )
-    relationship = AssetRelationship(
-        source_asset_id=asset_b.id,
-        target_asset_id=asset_c.id,
-        relationship_type="depends_on",
-        created_by="phase0-idor@example.invalid",
-    )
-    risk_link = AssetRiskLink(
-        asset_id=asset_b.id,
-        risk_id=risk.id,
-        relationship_context="Belongs to asset B",
-        created_by="phase0-idor@example.invalid",
-    )
+    relationship = None
+    risk_link = None
     monkeypatch.setattr(
         "app.api.v1.endpoints.assets.enqueue_audit_event",
         AsyncMock(),
     )
     try:
         async with sessions() as setup:
-            setup.add_all([asset_a, asset_b, asset_c, risk, relationship, risk_link])
+            setup.add_all([asset_a, asset_b, asset_c, risk])
+            await setup.flush()
+            relationship = AssetRelationship(
+                source_asset_id=asset_b.id,
+                target_asset_id=asset_c.id,
+                relationship_type="depends_on",
+                created_by="phase0-idor@example.invalid",
+            )
+            risk_link = AssetRiskLink(
+                asset_id=asset_b.id,
+                risk_id=risk.id,
+                relationship_context="Belongs to asset B",
+                created_by="phase0-idor@example.invalid",
+            )
+            setup.add_all([relationship, risk_link])
             await setup.commit()
 
         async with sessions() as db:
@@ -743,8 +747,8 @@ async def test_asset_child_relationships_cannot_be_deleted_through_another_asset
             await db.rollback()
 
         async with sessions() as verify:
-            assert await verify.get(AssetRelationship, relationship.id) is not None
-            assert await verify.get(AssetRiskLink, risk_link.id) is not None
+            assert relationship is not None and await verify.get(AssetRelationship, relationship.id) is not None
+            assert risk_link is not None and await verify.get(AssetRiskLink, risk_link.id) is not None
     finally:
         async with sessions() as cleanup:
             await cleanup.execute(
