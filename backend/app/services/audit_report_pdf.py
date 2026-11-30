@@ -147,6 +147,8 @@ def render_audit_report_pdf(snapshot: dict, version_number: int, digest: str, ap
         ))
         story.append(Paragraph(f"Justification : {_text(evidence.get('rationale'))}", styles["BodySmall"]))
         story.append(Paragraph(f"SHA-256 du fichier : {_text(evidence.get('file_sha256'))}", styles["Meta"]))
+        integrity_label = "Vérifiée" if evidence.get("document_integrity_valid") else "INVALIDE — preuve à contrôler"
+        story.append(Paragraph(f"Intégrité binaire : {_text(integrity_label)}", styles["Meta"]))
         for event in evidence.get("events") or []:
             story.append(Paragraph(
                 f"Historique — {_text(event.get('status'))} : {_text(event.get('comment'))}",
