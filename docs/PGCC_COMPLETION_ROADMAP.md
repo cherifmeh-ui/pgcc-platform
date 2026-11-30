@@ -350,3 +350,7 @@ Une migration additive `0046_audit_recommendations` introduit le suivi des recom
 **État : implémentation backend committée, validation CI en attente.** L'interface utilisateur de gestion des recommandations, le rapport d'audit consolidé et les exports formels restent à réaliser. Le rattachement à un risque et à une action est facultatif ; aucune création automatique de risque ou d'action n'est effectuée afin d'éviter les doublons et les effets métier implicites.
 
 La migration attendue par le workflow est désormais `0046_audit_recommendations`. La branche reste isolée ; aucun merge vers `main` n'est autorisé à ce stade.
+
+
+### Interface métier — recommandations d'audit
+L'espace Audit intègre désormais la gestion des recommandations : sélection explicite du constat source, priorité, échéance, responsable actif, risque associé et action corrective existante. Les listes de risques, actions et responsables sont alimentées par les API existantes ; l'interface filtre les actions sur le risque sélectionné. L'historique des transitions est consultable et les choix d'état proposés dans l'interface respectent le graphe de transitions serveur. Le scénario Playwright couvre la création d'une recommandation liée à un constat, à un responsable, à un risque et à une action, puis l'enregistrement de son acceptation. La validation E2E reste en attente du workflow sur le HEAD courant.
