@@ -18,6 +18,7 @@ from app.models.audit import AuditEvidenceLink
 from app.models.document_chunk import DocumentChunk
 from app.models.iso_control_evidence import IsoControlEvidence
 from app.models.supplier import SupplierAssessment, SupplierContractVersion
+from app.models.entity_link import EntityLink, EntityType
 from app.services.antivirus import scan_document_bytes, AntivirusUnavailable, MalwareDetected
 from app.services.isolated_parser_client import extract_document_text, ParserUnavailable, ParserRejected
 from app.models.user import User
@@ -262,6 +263,27 @@ async def delete_document(
         raise HTTPException(
             status_code=409,
             detail="Ce document est référencé dans un dossier d'audit. Son historique probant interdit sa suppression.",
+        )
+    entity_link_result = await db.execute(
+        select(EntityLink.id)
+        .where(
+            or_(
+                and_(
+                    EntityLink.source_type == EntityType.DOCUMENT,
+                    EntityLink.source_id == doc.id,
+                ),
+                and_(
+                    EntityLink.target_type == EntityType.DOCUMENT,
+                    EntityLink.target_id == doc.id,
+                ),
+            )
+        )
+        .limit(1)
+    )
+    if entity_link_result.scalar_one_or_none() is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Ce document est référencé par une relation inter-entités. Son historique ne peut pas être supprimé.",
         )
     # Delete child rows in SQL before the parent. Using ORM delete() for each
     # chunk and then deleting the parent can race with the database ON DELETE
