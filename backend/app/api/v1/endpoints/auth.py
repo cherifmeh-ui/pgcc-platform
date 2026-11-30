@@ -811,6 +811,12 @@ async def logout(
     if session is None:
         _clear_refresh_cookie(response)
         return None
+    # A repeated logout (or a session revoked by an account-policy change)
+    # remains idempotent. Only a token explicitly replaced by rotation needs
+    # family-wide revocation to close the concurrent refresh/logout race.
+    if session.revoked_at is not None and session.replaced_by_jti_hash is None:
+        _clear_refresh_cookie(response)
+        return None
 
     try:
         now = _now()
