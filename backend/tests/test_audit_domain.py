@@ -828,7 +828,14 @@ def test_audit_report_pdf_renderer_creates_readable_pdf_bytes():
             }],
         }],
     }
-    pdf = render_audit_report_pdf(snapshot, 3, "a" * 64)
+    pdf = render_audit_report_pdf(
+        snapshot, 3, "a" * 64,
+        [{
+            "status": "approved", "comment": "Approuvé après revue indépendante.",
+            "created_at": "2026-11-30T12:00:00+00:00",
+            "created_by": "Auditeur indépendant",
+        }],
+    )
     assert pdf.startswith(b"%PDF-")
     assert len(pdf) > 1200
 
@@ -884,6 +891,14 @@ async def test_audit_report_pdf_requires_approval_and_valid_integrity(monkeypatc
         "app.services.audit_report_pdf.render_audit_report_pdf",
         lambda *_args: b"%PDF-1.4 test",
     )
+    approved_event = SimpleNamespace(
+        status="approved", sequence_number=2, comment="Approbation indépendante.",
+        created_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
+        created_by_id=uuid4(),
+    )
+    db.execute = AsyncMock(return_value=Mock(all=Mock(return_value=[
+        (approved_event, "Auditeur indépendant", "reviewer@example.invalid")
+    ])))
     response = await audits.download_approved_report_pdf(
         report_version_id=version.id, db=db, current_user=actor
     )
