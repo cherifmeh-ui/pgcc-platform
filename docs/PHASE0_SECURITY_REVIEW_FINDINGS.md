@@ -464,3 +464,14 @@ Correctif appliqué :
 **Validation :** HEAD `c5bb5e00e2495ed83e1bf19d25faf946bdd3fc58`, workflows `46415150399` et `46415161765` : 5/5 jobs réussis chacun. La couverture de ces exécutions comprend backend, PostgreSQL, frontend/Playwright, Compose et runtime de production.
 
 **Limite connue :** la recherche JSONB protège la forme actuelle des réponses contenant `evidence_document_id` sous forme de chaîne. Une normalisation relationnelle avec table d'association et FK serait préférable à moyen terme pour garantir l'intégrité référentielle au niveau PostgreSQL, après étude de migration et compatibilité des données historiques. La Phase 0 reste ouverte.
+
+
+## GED evidence retention — supplier contract version snapshots (2026-11-30)
+
+- Source review found that `SupplierContractVersion.snapshot.document_id` stores the historical contract document reference as a JSONB string. The live `SupplierContract.document_id` foreign key only protects the currently attached document; replacing or clearing that field could otherwise leave an old version snapshot pointing to a deleted GED record.
+- GED deletion now rejects documents referenced by supplier contract version snapshots (HTTP 409), in addition to current supplier assessment JSONB evidence, ISO evidence, and audit evidence links.
+- Contract updates now lock both the replacement document and the superseded historical document in a stable document-ID order before locking the contract row. The contract row is then re-read under lock; if its document reference changed concurrently, the update fails with HTTP 409 and requires a reload.
+- This lock order is intentional: GED deletion locks the document before PostgreSQL checks restrictive foreign keys on the live supplier contract. Locking the contract first and then the document would create a possible deadlock with concurrent deletion.
+- Regression coverage added: unit tests for deletion refusal and ordered document locking, plus a PostgreSQL integration test that creates a live contract pointing to a new document while its immutable version snapshot retains an older document.
+- CI for the new commits is pending. This control must not be considered validated until backend and PostgreSQL integration jobs pass on the exact resulting HEAD.
+- Structural follow-up: consider a normalized relational document-reference table for historical contract/assessment evidence. Do not remove the JSONB compatibility until historical snapshots have been migrated and reconciled.
