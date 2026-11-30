@@ -5,7 +5,6 @@ import hashlib
 import json
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from fastapi.encoders import jsonable_encoder
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -884,7 +883,8 @@ async def create_engagement_report_version(
     report = await get_engagement_report(
         engagement_id=engagement_id, db=db, current_user=current_user
     )
-    snapshot = jsonable_encoder(report)
+    report_contract = AuditEngagementReportResponse.model_validate(report)
+    snapshot = report_contract.model_dump(mode="json")
     canonical_snapshot = json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     digest = hashlib.sha256(canonical_snapshot.encode("utf-8")).hexdigest()
     next_version = await db.scalar(
