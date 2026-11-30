@@ -455,3 +455,16 @@ Preuve du HEAD documentaire `b2bc46dcd793857baba68fe738d2a8ff0c3daf47` : workflo
 Le chemin de suppression documentaire protège maintenant les références `evidence_document_id` stockées dans `SupplierAssessment.answers` (JSONB) : suppression refusée en HTTP 409 tant que la preuve est référencée. Le rattachement des preuves verrouille les lignes documentaires pour éviter la course avec une suppression concurrente. Deux tests de non-régression couvrent le refus de suppression et le verrouillage au rattachement.
 
 Validation du HEAD `c5bb5e00e2495ed83e1bf19d25faf946bdd3fc58` : workflows `46415150399` et `46415161765`, chacun 5/5 jobs réussis. À moyen terme, étudier la migration du champ JSONB vers une table d'association avec FK, après analyse de compatibilité et des données historiques. Ce correctif ne clôt pas la Phase 0.
+
+
+## Follow-up GED — rétention des documents dans les versions contractuelles fournisseurs (30/11/2026)
+
+La revue des références documentaires a identifié une référence historique supplémentaire : `SupplierContractVersion.snapshot.document_id` conserve l'identifiant du document attaché à chaque version contractuelle, même après remplacement du document sur le contrat courant.
+
+**Correction livrée sur la branche de stabilisation :**
+- blocage HTTP 409 de la suppression GED si un instantané de version contractuelle référence le document ;
+- verrouillage ordonné du document historique et du document de remplacement avant le verrouillage du contrat ;
+- relecture du contrat sous verrou et rejet HTTP 409 si le document courant a changé concurremment ;
+- tests unitaires de conservation et de verrouillage, plus un test d'intégration PostgreSQL couvrant un document historique différent du document courant.
+
+**État :** implémentation et tests ajoutés ; validation CI sur le HEAD final encore attendue. La Phase 0 reste ouverte. La normalisation des références JSONB en relations SQL demeure une évolution séparée, à planifier avec migration et réconciliation des données historiques.
