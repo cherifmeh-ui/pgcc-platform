@@ -1132,7 +1132,7 @@ async def test_audit_engagement_report_includes_documentary_evidence_and_integri
     link = SimpleNamespace(
         id=link_id, engagement_id=engagement_id, document_id=document_id,
         finding_id=None, recommendation_id=None, rationale="Référentiel applicable",
-        created_by_id=uuid4(), created_at=now,
+        file_sha256=document.file_sha256, created_by_id=uuid4(), created_at=now,
     )
     event = SimpleNamespace(
         id=uuid4(), evidence_link_id=link_id, sequence_number=1, status="linked",
