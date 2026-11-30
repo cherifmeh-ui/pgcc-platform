@@ -171,6 +171,67 @@
           </div>
         </section>
       </section>
+      <section class="evidence-workspace">
+        <div class="panel-heading">
+          <div><h3>Pièces justificatives</h3><p>Documents contrôlés rattachés à la mission, aux constats ou aux recommandations</p></div>
+          <span class="count">{{ auditEvidence.length }}</span>
+        </div>
+        <form v-if="canManageEvidence" class="entry-form" @submit.prevent="createEvidenceLink">
+          <label>Document contrôlé
+            <select v-model="evidenceForm.document_id" required>
+              <option value="">Sélectionner un document de la GED</option>
+              <option v-for="document in evidenceDocuments" :key="document.id" :value="document.id">
+                {{ document.title }} — {{ document.filename }} ({{ document.doc_type }})
+              </option>
+            </select>
+          </label>
+          <div class="form-grid">
+            <label>Constat (facultatif)
+              <select v-model="evidenceForm.finding_id" @change="evidenceForm.recommendation_id = ''">
+                <option value="">Niveau mission</option>
+                <option v-for="finding in findings" :key="finding.id" :value="finding.id">{{ finding.reference }} — {{ finding.title }}</option>
+              </select>
+            </label>
+            <label>Recommandation (facultatif)
+              <select v-model="evidenceForm.recommendation_id" @change="evidenceForm.finding_id = ''">
+                <option value="">Aucune recommandation</option>
+                <option v-for="recommendation in Object.values(findingRecommendations).flat()" :key="recommendation.id" :value="recommendation.id">
+                  {{ recommendation.reference }} — {{ recommendation.title }}
+                </option>
+              </select>
+            </label>
+          </div>
+          <label>Justification du rattachement
+            <textarea v-model.trim="evidenceForm.rationale" required minlength="3" maxlength="10000" rows="2"></textarea>
+          </label>
+          <button class="primary-button" type="submit" :disabled="saving || evidenceLoading || !evidenceForm.document_id || !evidenceForm.rationale.trim()">Rattacher la preuve</button>
+        </form>
+        <div v-if="evidenceLoading" class="empty-state">Chargement des pièces justificatives…</div>
+        <div v-else-if="!auditEvidence.length" class="empty-state">Aucune pièce justificative rattachée à cette mission.</div>
+        <ul v-else class="record-list">
+          <li v-for="link in auditEvidence" :key="link.id" class="evidence-item">
+            <div>
+              <strong>{{ link.document_title }} — {{ link.filename }}</strong>
+              <small>{{ link.doc_type }} · {{ link.finding_id ? 'Rattaché à un constat' : link.recommendation_id ? 'Rattaché à une recommandation' : 'Rattaché à la mission' }}</small>
+              <small>{{ link.rationale }}</small>
+              <small>SHA-256 : {{ link.file_sha256 }}</small>
+              <small :class="link.document_integrity_valid ? 'integrity-ok' : 'integrity-error'">
+                {{ link.document_integrity_valid ? 'Intégrité binaire vérifiée' : 'ALERTE : intégrité binaire invalide' }}
+              </small>
+              <div v-for="event in evidenceEvents[link.id] || []" :key="event.id" class="finding-event">
+                <small>{{ event.status === 'revoked' ? 'Rattachement révoqué' : 'Rattachement actif' }} · {{ new Date(event.created_at).toLocaleString('fr-FR') }}</small>
+                <p>{{ event.comment }}</p>
+              </div>
+            </div>
+            <div class="evidence-actions">
+              <span class="status" :class="link.current_status === 'linked' ? 'included' : 'excluded'">{{ link.current_status === 'linked' ? 'Active' : 'Révoquée' }}</span>
+              <button v-if="canManageEvidence && link.current_status === 'linked'" class="secondary-button" type="button" :disabled="evidenceLoading" @click="updateEvidenceLink(link, 'revoked')">Révoquer</button>
+              <button v-else-if="canManageEvidence && link.current_status === 'revoked'" class="secondary-button" type="button" :disabled="evidenceLoading" @click="updateEvidenceLink(link, 'linked')">Rétablir</button>
+            </div>
+          </li>
+        </ul>
+        <p class="immutability-note">Le lien et son historique ne sont jamais supprimés. Le retrait est tracé ; le document source reste conservé dans la GED tant qu'il est référencé par un dossier d'audit.</p>
+      </section>
       <form v-if="canManageScope" class="entry-form" @submit.prevent="addScopeItem">
         <div class="form-grid">
           <label>Type d'objet <input v-model.trim="scopeForm.item_type" required minlength="2" maxlength="80" placeholder="Ex. application, processus, site…" /></label>
@@ -371,12 +432,18 @@ const canValidateDecision = computed(() => auth.canAccessModule('audits', 'valid
 const canManageRecommendations = computed(() => auth.canAccessModule('audits', 'manage_recommendations'));
 const canManageReportVersions = computed(() => auth.canAccessModule('audits', 'manage_report_versions'));
 const canReviewReportVersions = computed(() => auth.canAccessModule('audits', 'review_report_versions'));
+const canManageEvidence = computed(() => auth.canAccessModule('audits', 'manage_evidence'));
+const auditEvidence = ref([]);
+const evidenceDocuments = ref([]);
+const evidenceEvents = ref({});
+const evidenceLoading = ref(false);
 const reportVersions = ref([]);
 const selectedReportVersion = ref(null);
 const reportVersionEvents = ref([]);
 const reportVersionLoading = ref(false);
 const reportPdfLoading = ref(false);
 const reportVersionComment = ref('');
+const evidenceForm = reactive({ document_id: '', finding_id: '', recommendation_id: '', rationale: '' });
 const programs = ref([]);
 const engagements = ref([]);
 const scopeItems = ref([]);
@@ -457,6 +524,63 @@ async function loadScope(id) {
     scopeLoading.value = false;
   }
 }
+async function loadEvidenceDocuments() {
+  if (!canManageEvidence.value) return;
+  const { data } = await apiClient.get('/documents/');
+  evidenceDocuments.value = data;
+}
+async function loadEvidenceEvents(linkId) {
+  const { data } = await apiClient.get('/audits/evidence/' + linkId + '/events');
+  evidenceEvents.value = { ...evidenceEvents.value, [linkId]: data };
+}
+async function loadEngagementEvidence(engagementId = selectedEngagement.value?.id) {
+  if (!engagementId) return;
+  evidenceLoading.value = true;
+  try {
+    const { data } = await apiClient.get('/audits/engagements/' + engagementId + '/evidence');
+    auditEvidence.value = data;
+    await Promise.all(data.map((item) => loadEvidenceEvents(item.id)));
+  } finally { evidenceLoading.value = false; }
+}
+async function createEvidenceLink() {
+  if (!selectedEngagement.value || !evidenceForm.document_id || !evidenceForm.rationale.trim()) return;
+  clearMessages();
+  evidenceLoading.value = true;
+  saving.value = true;
+  try {
+    await apiClient.post('/audits/engagements/' + selectedEngagement.value.id + '/evidence', {
+      document_id: evidenceForm.document_id,
+      finding_id: cleanOptional(evidenceForm.finding_id),
+      recommendation_id: cleanOptional(evidenceForm.recommendation_id),
+      rationale: evidenceForm.rationale.trim(),
+    });
+    Object.assign(evidenceForm, { document_id: '', finding_id: '', recommendation_id: '', rationale: '' });
+    success.value = 'Pièce justificative rattachée et historisée.';
+    await loadEngagementEvidence();
+  } catch (err) {
+    error.value = err.response?.data?.detail || 'Impossible de rattacher cette pièce justificative.';
+  } finally {
+    saving.value = false;
+    evidenceLoading.value = false;
+  }
+}
+async function updateEvidenceLink(link, status) {
+  const comment = window.prompt(status === 'revoked' ? 'Motif du retrait de cette preuve :' : 'Motif du rétablissement de cette preuve :');
+  if (!comment?.trim()) return;
+  clearMessages();
+  evidenceLoading.value = true;
+  try {
+    const { data } = await apiClient.post('/audits/evidence/' + link.id + '/events', {
+      status,
+      comment: comment.trim(),
+    });
+    evidenceEvents.value = { ...evidenceEvents.value, [link.id]: [...(evidenceEvents.value[link.id] || []), data] };
+    auditEvidence.value = auditEvidence.value.map((item) => item.id === link.id ? { ...item, current_status: data.status } : item);
+    success.value = status === 'revoked' ? 'Rattachement révoqué ; historique conservé.' : 'Rattachement réactivé ; historique conservé.';
+  } catch (err) {
+    error.value = err.response?.data?.detail || 'Impossible de modifier l’état du rattachement.';
+  } finally { evidenceLoading.value = false; }
+}
 async function loadRecommendationOptions() {
   if (!canManageRecommendations.value) return;
   const results = await Promise.allSettled([apiClient.get('/actions/assignees'), apiClient.get('/risks/'), apiClient.get('/actions/')]);
@@ -498,8 +622,8 @@ async function reload() {
   clearMessages();
   loading.value = true;
   try {
-    await Promise.all([loadPrograms(), loadEngagements(), loadRecommendationOptions()]);
-    if (selectedEngagement.value) await Promise.all([loadScope(selectedEngagement.value.id), loadFindings(selectedEngagement.value.id)]);
+    await Promise.all([loadPrograms(), loadEngagements(), loadRecommendationOptions(), loadEvidenceDocuments()]);
+    if (selectedEngagement.value) await Promise.all([loadScope(selectedEngagement.value.id), loadFindings(selectedEngagement.value.id), loadEngagementEvidence(selectedEngagement.value.id)]);
   } catch (err) {
     error.value = err.response?.data?.detail || 'Impossible de charger les données du domaine Audit.';
   } finally {
@@ -668,7 +792,7 @@ async function selectEngagement(engagement) {
   recommendationEvents.value = {};
   clearMessages();
   try {
-    await Promise.all([loadScope(engagement.id), loadFindings(engagement.id), loadReportVersions(engagement.id)]);
+    await Promise.all([loadScope(engagement.id), loadFindings(engagement.id), loadReportVersions(engagement.id), loadEngagementEvidence(engagement.id)]);
   } catch (err) {
     error.value = err.response?.data?.detail || 'Impossible de charger le périmètre ou les constats de cette mission.';
   }
@@ -832,7 +956,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .record-select { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: .7rem; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; padding: 0; }
 .record-list li.selected { background: #f5f3ff; border-radius: 7px; padding-inline: .6rem; }
 .scope-panel { margin-top: 1rem; }
-.report-version-workspace { border-top: 1px solid #e2e8f0; margin: 1.2rem 0; padding-top: 1.2rem; }\n.report-version-detail { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1rem; margin-top: .8rem; }\n.hash-value { color: #64748b; font-size: .72rem; overflow-wrap: anywhere; }\n.report-version-events { display: grid; gap: .6rem; padding-left: 1.2rem; }\n.report-version-events li { padding: .5rem 0; border-bottom: 1px solid #e2e8f0; }\n.report-version-events small { display: block; color: #64748b; }\n.report-version-events p { margin: .2rem 0; font-size: .84rem; }\n.report-version-actions { display: grid; gap: .7rem; margin-top: .8rem; }\n.panel-actions { display: flex; flex-wrap: wrap; gap: .5rem; }\n.finding-section { border-top: 1px solid #e2e8f0; margin-top: 1.3rem; padding-top: 1.2rem; }
+.report-version-workspace { border-top: 1px solid #e2e8f0; margin: 1.2rem 0; padding-top: 1.2rem; }\n.report-version-detail { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1rem; margin-top: .8rem; }\n.hash-value { color: #64748b; font-size: .72rem; overflow-wrap: anywhere; }\n.report-version-events { display: grid; gap: .6rem; padding-left: 1.2rem; }\n.report-version-events li { padding: .5rem 0; border-bottom: 1px solid #e2e8f0; }\n.report-version-events small { display: block; color: #64748b; }\n.report-version-events p { margin: .2rem 0; font-size: .84rem; }\n.report-version-actions { display: grid; gap: .7rem; margin-top: .8rem; }\n.panel-actions { display: flex; flex-wrap: wrap; gap: .5rem; }\n.evidence-workspace { border-top: 1px solid #e2e8f0; margin: 1.2rem 0; padding-top: 1.2rem; }\n.evidence-item { align-items: flex-start !important; }\n.evidence-actions { display: grid; gap: .45rem; justify-items: end; }\n.integrity-ok { color: #166534 !important; }\n.integrity-error { color: #991b1b !important; font-weight: 700; }\n.finding-section { border-top: 1px solid #e2e8f0; margin-top: 1.3rem; padding-top: 1.2rem; }
 .finding-item { align-items: flex-start !important; }
 .recommendation-section { border-top: 1px solid #e2e8f0; margin-top: 1.2rem; padding-top: 1.2rem; }
 .recommendation-item { align-items: flex-start !important; }
