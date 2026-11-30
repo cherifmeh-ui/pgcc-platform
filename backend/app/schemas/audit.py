@@ -244,3 +244,29 @@ class AuditRecommendationEventResponse(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class AuditRecommendationReportResponse(AuditRecommendationResponse):
+    events: list[AuditRecommendationEventResponse] = Field(default_factory=list)
+
+
+class AuditFindingReportResponse(AuditFindingResponse):
+    events: list[AuditFindingEventResponse] = Field(default_factory=list)
+    decisions: list[AuditFindingDecisionResponse] = Field(default_factory=list)
+    recommendations: list[AuditRecommendationReportResponse] = Field(default_factory=list)
+
+
+class AuditEngagementReportSummary(BaseModel):
+    findings_total: int
+    findings_by_severity: dict[str, int]
+    recommendations_total: int
+    recommendations_by_status: dict[str, int]
+    overdue_recommendations: int
+
+
+class AuditEngagementReportResponse(BaseModel):
+    generated_at: datetime
+    engagement: AuditEngagementResponse
+    scope_items: list[AuditScopeItemResponse]
+    findings: list[AuditFindingReportResponse]
+    summary: AuditEngagementReportSummary
