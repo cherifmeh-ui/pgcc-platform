@@ -24,6 +24,6 @@ def test_risk_creation_rejects_formal_acceptance_status():
         RiskCreate(ref="RISK-003", title="Accepted risk", status="Accepté")
 
 
-def test_treated_risk_creation_requires_a_plan():
-    with pytest.raises(ValidationError, match="plan"):
+def test_treated_risk_cannot_be_created_outside_lifecycle():
+    with pytest.raises(ValidationError, match="status"):
         RiskCreate(ref="RISK-004", title="Treated risk", status="Traité")
