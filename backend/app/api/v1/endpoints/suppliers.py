@@ -36,10 +36,10 @@ def _asset_allows_supplier_access(lifecycle_status: str, retired_at: datetime | 
 
 async def _ensure_supplier_documents_linkable(
     db: AsyncSession,
-    document_ids: list[UUID],
+    document_ids: list[UUID | str],
     current_user: User,
     *,
-    lock_document_ids: list[UUID] | None = None,
+    lock_document_ids: list[UUID | str] | None = None,
 ) -> dict[UUID, Document]:
     """Require readable, integrity-verified documents and lock historical references being superseded."""
     try:
