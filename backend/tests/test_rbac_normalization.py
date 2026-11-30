@@ -179,3 +179,47 @@ async def test_require_role_rejects_unknown_and_empty_roles():
     with pytest.raises(HTTPException) as exc:
         await dependency(current_user=User())
     assert exc.value.status_code == 403
+
+
+def test_rbac_matrix_contains_only_known_roles_and_explicit_nonempty_actions():
+    from app.utils.rbac import PERMISSIONS, Role
+
+    known_roles = {role.value for role in Role}
+    assert known_roles == {"admin", "executive", "auditor", "viewer"}
+    assert PERMISSIONS
+    for module, actions in PERMISSIONS.items():
+        assert module and module == module.strip().lower()
+        assert actions, f"{module} must define at least one action"
+        for action, allowed_roles in actions.items():
+            assert action and action == action.strip().lower()
+            assert allowed_roles, f"{module}.{action} must not be implicitly open or unusable"
+            assert len(allowed_roles) == len(set(allowed_roles)), (
+                f"Duplicate role in permission {module}.{action}"
+            )
+            assert set(allowed_roles) <= known_roles, (
+                f"Unknown role in permission {module}.{action}"
+            )
+
+
+@pytest.mark.parametrize(
+    ("module", "action", "expected_roles"),
+    [
+        ("users", "manage", {"admin"}),
+        ("pam", "read", {"admin"}),
+        ("settings", "update", {"admin"}),
+        ("security_log", "read", {"admin", "auditor"}),
+        ("audits", "manage_evidence", {"admin"}),
+        ("audits", "review_report_versions", {"admin"}),
+        ("suppliers", "manage_contracts", {"admin"}),
+        ("reports", "generate", {"admin", "executive"}),
+    ],
+)
+def test_sensitive_rbac_permissions_have_explicit_least_privilege(
+    module, action, expected_roles
+):
+    from app.utils.rbac import Role
+
+    for role in Role:
+        assert role_has_permission(role.value, module, action) is (
+            role.value in expected_roles
+        )
