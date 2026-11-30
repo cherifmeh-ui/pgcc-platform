@@ -367,3 +367,28 @@ Le test Chromium utilise deux pages du même contexte et un cookie HttpOnly part
 ### Analyse approfondie — perte de réponse après commit (28/11/2026)
 
 Le serveur ne peut pas distinguer une répétition légitime après perte de Set-Cookie d'un rejeu malveillant sur la seule base de l'ancien refresh JWT. Un simple délai de grâce affaiblirait la détection de rejeu. Le stockage du successeur en clair est exclu ; une récupération idempotente impliquerait une réponse chiffrée temporaire, une clé dédiée gérée, un identifiant d'opération lié à l'ancien token et une coordination multi-onglets. Aucune modification backend n'a été faite avant revue de menace et de gestion des clés. Voir docs/REFRESH_ROTATION_RECOVERY_DESIGN.md.
+
+
+## Réévaluation des constats — 30 novembre 2026
+
+Cette section actualise les constats historiques ci-dessus après les travaux de stabilisation. Les observations initiales restent conservées comme historique ; elles ne doivent pas être interprétées comme l'état du code actuel sans vérification.
+
+### Contrôles désormais implémentés dans la branche
+
+- **Documents et RAG :** classification restrictive par défaut ; ACL commune appliquée à la liste, à l'aperçu, au téléchargement et au contexte IA ; portée viewer filtrée en SQL avant chargement des binaires ; vérification SHA-256 avant téléchargement et injection dans le prompt ; contenu documentaire sérialisé comme donnée non fiable, avec instruction explicite contre le prompt injection.
+- **Dépôt documentaire :** limite de taille, nom normalisé, contrôle de signature, antivirus obligatoire avec refus fermé si indisponible, extraction via service de parsing isolé ; le profil de production sépare le parseur et limite ses réseaux. La revue runtime de ces frontières reste à réaliser en environnement de recette.
+- **RAG :** les sources inaccessibles ou dont l'empreinte est invalide sont exclues avant construction du prompt. Les contrôles doivent encore être complétés par une validation opérationnelle des volumes, des délais et de la disponibilité du service.
+- **Sessions :** rotation persistée avec verrouillage du compte et de la session, détection de rejeu, révocation des sessions actives en cas de rejeu, journalisation transactionnelle et tests PostgreSQL de concurrence sur l'endpoint réel. Le comportement multi-onglets est couvert par tests navigateur ; il reste à vérifier sur les navigateurs et conditions réseau représentatifs de la CTF.
+- **RBAC :** tests d'invariants de la matrice, refus par défaut, vérification des rôles sensibles, couverture structurelle des dépendances d'autorisation et contrôle explicite de l'authentification sur les endpoints `/me`.
+- **Audit :** rapports versionnés et approuvés, export PDF soumis à contrôle d'accès et journalisation, liens de preuves GED avec empreinte initiale et historique append-only ; la suppression des documents référencés est bloquée.
+
+### Risques et preuves encore ouverts
+
+1. La CI verte ne constitue pas un test d'intrusion, une revue humaine indépendante ni une recette métier CTF.
+2. Les tests AST de couverture des dépendances ne prouvent pas à eux seuls l'absence d'IDOR, la justesse de chaque permission ni l'absence de fuite de champs. Étendre les tests négatifs route × rôle × ressource et la revue des réponses API.
+3. Réaliser une revue de configuration effective des réseaux, conteneurs, parseur, ClamAV, secrets et certificats sur une recette représentative.
+4. Exécuter un exercice de sauvegarde/restauration chiffrée sur infrastructure cible isolée ; valider la récupération des clés, WAL/PITR si requis, et mesurer les RPO/RTO. La CI sur base jetable ne remplace pas cette preuve.
+5. Vérifier la rétention, l'archivage, la supervision et les alertes de l'outbox/journaux d'audit, y compris les scénarios de panne du collecteur.
+6. Faire relire le diff complet de la PR, les migrations jusqu'à `0048_audit_evidence_links`, les droits DB et les procédures d'exploitation par un réviseur humain indépendant.
+
+**Conclusion :** plusieurs constats techniques historiques ont été traités dans le code et couverts par des tests. La Phase 0 reste ouverte jusqu'à l'obtention des preuves opérationnelles et de la revue humaine énumérées ci-dessus.
