@@ -131,3 +131,53 @@ async def test_impact_excludes_retired_assets_from_dependency_edges(role):
     bound_values = str(db.execute.await_args_list[1].args[0].compile().params.values())
     assert "Retiré" in bound_values
     assert "Décommissionné" in bound_values
+
+@pytest.mark.asyncio
+async def test_auditor_impact_includes_supplier_sections_only_after_permission_check():
+    from app.api.v1.endpoints.assets import get_asset_impact
+
+    source = MagicMock(
+        id=A, reference="AST-AUDIT", name="Actif audité",
+        lifecycle_status="Actif", retired_at=None,
+    )
+    source_result = MagicMock()
+    source_result.scalar_one_or_none.return_value = source
+    relation_result = MagicMock()
+    relation_result.all.return_value = []
+    supplier_links_result = MagicMock()
+    supplier_links_result.all.return_value = []
+    authorizations_result = MagicMock()
+    authorizations_result.all.return_value = []
+    risks_result = MagicMock()
+    risks_result.all.return_value = []
+    db = AsyncMock()
+    db.execute.side_effect = [
+        source_result,
+        relation_result,
+        supplier_links_result,
+        authorizations_result,
+        risks_result,
+    ]
+
+    result = await get_asset_impact(
+        asset_id=A,
+        db=db,
+        current_user=MagicMock(role="auditor"),
+    )
+
+    assert result["supplier_access_available"] is True
+    assert result["supplier_summary"] == {
+        "total_suppliers": 0,
+        "active_relationships": 0,
+        "declared_privileged_relationships": 0,
+        "declared_data_access_relationships": 0,
+        "active_authorizations": 0,
+        "authorized_privileged_access": 0,
+        "authorized_data_access": 0,
+    }
+    assert db.execute.await_count == 5
+    supplier_query = str(db.execute.await_args_list[2].args[0]).lower()
+    authorization_query = str(db.execute.await_args_list[3].args[0]).lower()
+    assert "supplier_asset_links" in supplier_query
+    assert "supplier_access_requests" in authorization_query
+
