@@ -1222,3 +1222,85 @@ async def test_approved_pdf_is_blocked_when_linked_document_changes_after_snapsh
         )
     assert error.value.status_code == 409
     assert "preuve documentaire active" in error.value.detail
+
+
+@pytest.mark.asyncio
+async def test_report_snapshot_does_not_bypass_restricted_document_acl(monkeypatch):
+    from types import SimpleNamespace
+    from app.api.v1.endpoints import audits
+    from app.models.user import User
+
+    document_id = uuid4()
+    version = SimpleNamespace(
+        id=uuid4(),
+        engagement_id=uuid4(),
+        version_number=1,
+        snapshot={"evidence_links": [{"document_id": str(document_id)}]},
+        snapshot_sha256="not-relevant-to-this-access-check",
+        created_by_id=uuid4(),
+        created_at=None,
+    )
+    document = SimpleNamespace(id=document_id)
+    rows = Mock()
+    rows.scalars.return_value.all.return_value = [document]
+    db = Mock()
+    db.scalar = AsyncMock(return_value=version)
+    db.execute = AsyncMock(return_value=rows)
+    actor = User(
+        id=uuid4(),
+        email="auditor@example.invalid",
+        full_name="Auditor",
+        role="auditor",
+        password_hash="not-used",
+        is_active=True,
+    )
+    monkeypatch.setattr(audits, "can_read_document", lambda _user, _document: False)
+
+    with pytest.raises(HTTPException) as error:
+        await audits.get_report_version(
+            report_version_id=version.id,
+            db=db,
+            current_user=actor,
+        )
+
+    assert error.value.status_code == 404
+    db.execute.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_report_pdf_does_not_bypass_restricted_document_acl(monkeypatch):
+    from types import SimpleNamespace
+    from app.api.v1.endpoints import audits
+    from app.models.user import User
+
+    document_id = uuid4()
+    version = SimpleNamespace(
+        id=uuid4(),
+        snapshot={"evidence_links": [{"document_id": str(document_id)}]},
+    )
+    document = SimpleNamespace(id=document_id)
+    rows = Mock()
+    rows.scalars.return_value.all.return_value = [document]
+    db = Mock()
+    db.scalar = AsyncMock(return_value=version)
+    db.execute = AsyncMock(return_value=rows)
+    actor = User(
+        id=uuid4(),
+        email="auditor@example.invalid",
+        full_name="Auditor",
+        role="auditor",
+        password_hash="not-used",
+        is_active=True,
+    )
+    monkeypatch.setattr(audits, "can_read_document", lambda _user, _document: False)
+
+    with pytest.raises(HTTPException) as error:
+        await audits.download_approved_report_pdf(
+            report_version_id=version.id,
+            request=None,
+            db=db,
+            current_user=actor,
+        )
+
+    assert error.value.status_code == 404
+    db.execute.assert_awaited_once()
