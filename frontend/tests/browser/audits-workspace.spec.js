@@ -365,6 +365,7 @@ test('audit workspace creates a program, an engagement and an immutable scope en
   await expect(versionPanel.getByText('Intégrité vérifiée')).toBeVisible();
   await expect(versionPanel.locator('.report-version-events').getByText('Soumise à revue', { exact: true })).toBeVisible();
   await expect(versionPanel.getByRole('button', { name: 'Approuvée' })).toBeDisabled();
+  await expect(versionPanel.getByRole('button', { name: 'Télécharger le PDF approuvé' })).toHaveCount(0);
   await versionPanel.getByLabel('Commentaire de revue').fill('Préciser les preuves avant approbation.');
   await versionPanel.getByRole('button', { name: 'Corrections demandées' }).click();
   await expect(versionPanel.locator('.report-version-events').getByText('Corrections demandées', { exact: true })).toBeVisible();
