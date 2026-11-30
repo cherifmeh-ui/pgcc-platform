@@ -470,3 +470,12 @@ La revue des références documentaires a identifié une référence historique 
 **État :** implémentation et tests ajoutés ; validation CI sur le HEAD final encore attendue. La Phase 0 reste ouverte. La normalisation des références JSONB en relations SQL demeure une évolution séparée, à planifier avec migration et réconciliation des données historiques.
 
 - La suppression GED est également bloquée si un `EntityLink` générique référence le document comme source ou cible ; cette table historique ne porte pas de FK directe vers `documents`. Les deux orientations sont couvertes par un test PostgreSQL.
+
+
+## Stabilisation — preuve documentaire fournisseur et couverture RBAC (30/11/2026)
+
+- Correction d'un défaut de type découvert par le test PostgreSQL réel : les identifiants UUID d'évidence sont sérialisés en chaînes dans les réponses d'évaluation ; le helper GED convertit désormais les deux formats avant contrôle d'accès, d'intégrité et verrouillage.
+- Le pipeline PostgreSQL inclut explicitement les trois scénarios de rétention : preuves d'évaluation fournisseur, versions contractuelles historiques et relations génériques `EntityLink`.
+- Résultat sur le HEAD code `c2f0dabc9d1d32dfd41b6ca28b0ca8c72b350bba` : 78 tests PostgreSQL réussis ; CI complète 5/5 jobs réussis (workflow `46423804939`).
+- La matrice RBAC détecte désormais les routes API qui ne déclarent aucune permission explicite, en plus du contrôle des droits de chaque rôle.
+- **État Phase 0 :** validation CI automatisée renforcée ; clôture toujours conditionnée à la revue indépendante, au pentest, à la validation de migration sur infrastructure CTF, à la recette métier RSSI/DI et aux essais de restauration et de reprise.

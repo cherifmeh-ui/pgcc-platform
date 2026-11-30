@@ -495,3 +495,12 @@ Correctif appliqué :
 Les instantanés de rapports d'audit conservent également les références documentaires des preuves ; leur association source reste matérialisée par `AuditEvidenceLink`, dont la FK restrictive protège le document. La révocation d'une preuve ajoute un événement d'historique et ne supprime pas l'association source.
 
 Cette matrice résulte de la revue des modèles, des endpoints GED/fournisseurs/audits/actions et des services associés. Elle n'est pas une preuve d'absence de références introduites par des intégrations externes ou des écritures SQL hors application.
+
+
+### Contrôles complémentaires — preuves fournisseurs et couverture RBAC (30/11/2026)
+
+- Le test PostgreSQL de conservation des preuves fournisseur exécute désormais le véritable endpoint de mise à jour des réponses. Il a révélé que les UUID de preuves sont sérialisés en chaînes dans le JSON des réponses ; le helper de liaison normalise maintenant les UUID/chaînes avant la recherche et le verrouillage GED.
+- Le test de remplacement contractuel valide le PATCH réel, la création d'une nouvelle version immuable et la conservation de l'ancien document. Le nettoyage du fixture utilise `SET LOCAL session_replication_role = replica` uniquement dans la transaction de teardown du rôle PostgreSQL de test ; aucun mécanisme applicatif ou de production ne désactive les triggers.
+- Le workflow PostgreSQL exécute explicitement les tests `test_supplier_assessment_document_retention_postgres.py`, `test_supplier_contract_version_document_retention_postgres.py` et `test_document_entity_link_retention_postgres.py`. Sur le HEAD code `c2f0dabc9d1d32dfd41b6ca28b0ca8c72b350bba`, le job PostgreSQL a réussi avec **78 tests passés**.
+- Le test de matrice RBAC vérifie maintenant qu'aucune nouvelle route non-authentification ne peut être ajoutée sans dépendance `require_permission`, en plus de vérifier toutes les permissions contre chaque rôle.
+- CI du HEAD code `c2f0dabc9d1d32dfd41b6ca28b0ca8c72b350bba`, workflow `46423804939` : 5/5 jobs réussis (backend, PostgreSQL, frontend, Compose, runtime production).
