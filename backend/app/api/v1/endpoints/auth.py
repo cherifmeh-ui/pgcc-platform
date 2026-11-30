@@ -765,7 +765,7 @@ async def logout(
     db: AsyncSession = Depends(get_db),
     refresh_cookie: Annotated[str | None, Cookie(alias=REFRESH_COOKIE_NAME)] = None,
 ):
-    """Revoke the presented refresh session, audit it, and clear its cookie."""
+    """Revoke the presented refresh session without racing token rotation."""
     _require_trusted_cookie_origin(request)
     refresh_token = refresh_cookie
     if not refresh_token:
@@ -778,24 +778,63 @@ async def logout(
         return None
 
     token_hash = _refresh_jti_hash(data)
+
+    # Discover the owner without locking the session. Refresh rotation always
+    # locks User before RefreshTokenSession; logout must use the same order.
     result = await db.execute(
+        select(RefreshTokenSession).where(
+            RefreshTokenSession.token_jti_hash == token_hash
+        )
+    )
+    candidate = result.scalar_one_or_none()
+    if candidate is None:
+        _clear_refresh_cookie(response)
+        return None
+
+    user_result = await db.execute(
+        select(User).where(User.id == candidate.user_id).with_for_update()
+    )
+    user = user_result.scalar_one_or_none()
+    if user is None:
+        _clear_refresh_cookie(response)
+        return None
+
+    # Re-read under lock after acquiring the user lock. If a concurrent refresh
+    # already replaced this cookie, revoke all remaining sessions so logout
+    # cannot leave the newly rotated cookie authenticated in the browser.
+    locked_result = await db.execute(
         select(RefreshTokenSession)
         .where(RefreshTokenSession.token_jti_hash == token_hash)
         .with_for_update()
     )
-    session = result.scalar_one_or_none()
-    if session is None or session.revoked_at is not None:
+    session = locked_result.scalar_one_or_none()
+    if session is None:
         _clear_refresh_cookie(response)
         return None
 
-    user_result = await db.execute(select(User.email).where(User.id == session.user_id))
-    user_email = user_result.scalar_one_or_none()
     try:
-        session.revoked_at = _now()
+        now = _now()
+        if session.revoked_at is not None:
+            await db.execute(
+                update(RefreshTokenSession)
+                .where(
+                    RefreshTokenSession.user_id == user.id,
+                    RefreshTokenSession.revoked_at.is_(None),
+                )
+                .values(revoked_at=now)
+            )
+            details = (
+                "Logout received for a refresh token already rotated or revoked; "
+                "all remaining user refresh sessions were revoked."
+            )
+        else:
+            session.revoked_at = now
+            details = "Refresh session revoked by logout."
+
         await enqueue_audit_event(
-            db, user_email=user_email, action="REFRESH_SESSION_LOGOUT",
+            db, user_email=user.email, action="REFRESH_SESSION_LOGOUT",
             resource="auth", resource_id=str(session.id),
-            details="Refresh session revoked by logout.",
+            details=details,
             event_type="AUTH", request=request,
         )
         await db.commit()
