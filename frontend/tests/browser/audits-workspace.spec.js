@@ -346,7 +346,7 @@ test('audit workspace creates a program, an engagement and an immutable scope en
   await scopePanel.getByLabel("Type d'objet").fill('application');
   await scopePanel.getByLabel('Référence (facultative)').fill('APP-ERP');
   await scopePanel.getByLabel('Description').fill('Application ERP');
-  await scopePanel.getByLabel('Justification').fill('Application incluse dans le périmètre');
+  await scopePanel.getByRole('textbox', { name: 'Justification', exact: true }).fill('Application incluse dans le périmètre');
   await scopePanel.getByRole('button', { name: 'Ajouter au périmètre' }).click();
   await expect(scopePanel.getByText('Application ERP')).toBeVisible();
   await expect(scopePanel.getByText('Inclus', { exact: true })).toBeVisible();
