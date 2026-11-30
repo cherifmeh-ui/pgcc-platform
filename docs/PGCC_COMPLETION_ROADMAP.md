@@ -547,3 +547,19 @@ Validation du commit `3f28d6d405462115670cca22c22a7ccd28a0edf7` : workflows push
 - Le commit documentation courant `fb9f4ab1f9608a1feb344d0b74772e22ea8826b8` a obtenu 5/5 jobs sur la PR `46444398764`.
 
 **État Phase 0 :** ouverte. La revue des schémas de réponse et du diff complet reste à terminer ; la recette métier et les exercices opérationnels CTF restent distincts des validations CI. PR #1 toujours Draft ; `main` inchangée.
+
+## Mise à jour de validation — 30/11/2026 — commit 94c00d6
+
+Le commit `94c00d6c0b2a08d6424e8c7f8fe2cb6556976342` ajoute un test PostgreSQL d'intégration qui met en concurrence les endpoints réels de refresh et de logout, au moyen de deux sessions SQLAlchemy indépendantes. Le test vérifie l'absence de session active après le logout, les événements d'audit attendus et l'absence de blocage (timeout).
+
+Le workflow GitHub Actions `46447246590` est terminé avec **5/5 jobs réussis** sur ce SHA :
+- backend (compilation et tests unitaires) ;
+- PostgreSQL (migrations, contrôle de dérive, upgrade/downgrade historique, sauvegarde/restauration et tests d'intégration) ;
+- frontend ;
+- smoke Compose ;
+- smoke runtime de production.
+
+Cette réussite valide le test dans l'environnement PostgreSQL CI et les contrôles exécutés par ce workflow. Elle ne vaut ni pentest indépendant, ni validation de la configuration de production CTF, ni recette métier.
+
+**Phase 0 reste ouverte.** Les prochaines actions sont la revue ciblée des autorisations objet/IDOR et des champs retournés par les API, l'analyse exhaustive du diff PR #1, puis la mise à jour des preuves et des runbooks. Les validations d'exploitation réelles (secrets, réseau, sauvegarde restaurée, RPO/RTO et supervision) restent à réaliser dans l'environnement CTF.
+
