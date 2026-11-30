@@ -138,7 +138,7 @@
             <select v-model="formData.owner_id"><option value="">Non attribué</option><option v-for="owner in riskOwners" :key="owner.id" :value="owner.id">{{ owner.full_name }}{{ owner.department ? " — " + owner.department : "" }}</option></select>
 
             <p v-if="editingRisk" class="lifecycle-note">Statut actuel : <strong>{{ editingRisk.status }}</strong>. Les changements de statut doivent être enregistrés dans « Évaluations et historique » avec un motif ; l’acceptation formelle suit une décision de gouvernance distincte.</p>
-            <p v-else class="lifecycle-note">Le risque sera créé au statut « Ouvert ». Les transitions ultérieures sont enregistrées dans « Évaluations et historique » avec un motif.
+            <p v-else class="lifecycle-note">Le risque sera créé au statut « Ouvert ». Les transitions ultérieures sont enregistrées dans « Évaluations et historique » avec un motif.</p>
 
             <label>Plan de traitement (synthèse rapide)</label>
             <textarea v-model="formData.treatment_plan" rows="3" placeholder="Mesures correctives prévues..."></textarea>
