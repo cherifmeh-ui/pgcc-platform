@@ -264,7 +264,7 @@ async def test_status_transition_rejects_same_status_and_missing_treatment_plan(
 
 
 @pytest.mark.asyncio
-async def test_legacy_status_update_records_provenance_without_breaking_contract(monkeypatch):
+async def test_legacy_status_update_is_rejected_and_requires_lifecycle_endpoint(monkeypatch):
     from app.api.v1.endpoints import risks
 
     db = AsyncMock()
@@ -277,23 +277,22 @@ async def test_legacy_status_update_records_provenance_without_breaking_contract
     monkeypatch.setattr(risks, "enqueue_audit_event", audit)
     actor = MagicMock(id=uuid4(), email="rssi@example.invalid")
 
-    response = await update_risk(
-        risk.id,
-        RiskUpdate(
-            status="Traité", treatment_plan="Plan exécuté",
-            status_change_reason="Mesures réalisées et vérifiées",
-        ),
-        MagicMock(), db, actor,
-    )
+    with pytest.raises(HTTPException) as exc:
+        await update_risk(
+            risk.id,
+            RiskUpdate(
+                status="Accepté",
+                treatment_plan="Décision approuvée",
+                status_change_reason="Décision de gouvernance",
+            ),
+            MagicMock(), db, actor,
+        )
 
-    event = db.add.call_args.args[0]
-    assert response.status == "Traité"
-    assert event.from_status == "Ouvert"
-    assert event.to_status == "Traité"
-    assert event.reason == "Mesures réalisées et vérifiées"
-    assert event.source_kind == "legacy_api"
-    db.commit.assert_awaited_once()
-    audit.assert_awaited_once()
+    assert exc.value.status_code == 409
+    assert risk.status == "Ouvert"
+    db.add.assert_not_called()
+    db.commit.assert_not_awaited()
+    audit.assert_not_awaited()
 
 
 @pytest.mark.asyncio
