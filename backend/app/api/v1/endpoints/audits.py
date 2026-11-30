@@ -1014,6 +1014,31 @@ async def list_engagement_report_versions(
     return result.scalars().all()
 
 
+async def _ensure_report_snapshot_documents_readable(
+    db: AsyncSession,
+    snapshot: dict,
+    current_user: User,
+) -> None:
+    """Prevent report snapshots from bypassing the source-document ACL."""
+    document_ids: set[UUID] = set()
+    for evidence in snapshot.get("evidence_links") or []:
+        raw_document_id = evidence.get("document_id")
+        if not raw_document_id:
+            continue
+        try:
+            document_ids.add(UUID(str(raw_document_id)))
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=409, detail="Référence documentaire invalide dans l'instantané du rapport.") from exc
+    if not document_ids:
+        return
+    result = await db.execute(select(Document).where(Document.id.in_(document_ids)))
+    documents = {document.id: document for document in result.scalars().all()}
+    if set(documents) != document_ids or any(
+        not can_read_document(current_user, document) for document in documents.values()
+    ):
+        raise HTTPException(status_code=404, detail="Version de rapport introuvable.")
+
+
 @router.get(
     "/report-versions/{report_version_id}",
     response_model=AuditReportVersionDetailResponse,
@@ -1029,6 +1054,7 @@ async def get_report_version(
     )
     if version is None:
         raise HTTPException(status_code=404, detail="Version de rapport introuvable.")
+    await _ensure_report_snapshot_documents_readable(db, version.snapshot, current_user)
     canonical_snapshot = json.dumps(
         version.snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     )
@@ -1061,6 +1087,7 @@ async def download_approved_report_pdf(
     )
     if version is None:
         raise HTTPException(status_code=404, detail="Version de rapport introuvable.")
+    await _ensure_report_snapshot_documents_readable(db, version.snapshot, current_user)
     latest_event = await db.scalar(
         select(AuditReportVersionEvent)
         .where(AuditReportVersionEvent.report_version_id == report_version_id)
