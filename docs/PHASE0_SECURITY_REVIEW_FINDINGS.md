@@ -567,3 +567,22 @@ La revue du cycle de vie a identifié deux voies de contournement de l'historiqu
 Le test PostgreSQL `test_concurrent_status_transitions_are_serialized_by_postgres_row_lock` exécute deux transitions identiques simultanées sur le même risque via l'endpoint applicatif réel. Il vérifie qu'une seule requête réussit, que l'autre reçoit HTTP 409, que le statut final est cohérent et qu'un seul événement append-only est enregistré.
 
 Validation du commit `3f28d6d405462115670cca22c22a7ccd28a0edf7` : workflows push `46436979291` et pull request `46436991024`, chacun 5/5 jobs réussis (backend, frontend/Playwright, PostgreSQL, Compose et runtime production). Cette preuve porte sur ce SHA ; les gates opérationnelles CTF et la revue humaine indépendante restent ouvertes.
+
+
+### Authentification et conformité ISO — revue complémentaire (30/11/2026)
+
+**Rotation / logout des refresh tokens**
+- L'endpoint logout respecte le même ordre de verrouillage que la rotation : utilisateur, puis session ; il relit la session après acquisition du verrou utilisateur.
+- Un ancien cookie dont la session a été remplacée par une rotation déclenche la révocation des sessions encore actives de l'utilisateur afin d'éviter de laisser la session renouvelée authentifiée dans le navigateur.
+- Un logout répété sur une session révoquée sans lien de remplacement reste idempotent.
+- Un test PostgreSQL couvre le cas rotation puis logout avec l'ancien cookie ; un test unitaire protège l'idempotence.
+- Validation du commit précédent `d5a52b3` : push `46441207957` et pull request `46441218143`, tous deux 5/5 jobs réussis. Le job backend du push rapporte 726 tests passés et 87 ignorés ; PostgreSQL rapporte 85 tests passés.
+
+**Preuves et évaluations ISO 27002**
+- Consultation des preuves : filtrage par ACL documentaire, validité SHA-256 du fichier et concordance entre l'empreinte enregistrée sur la preuve et celle du document.
+- Création, vérification et suppression des associations de preuves : vérification ACL/intégrité et événement d'audit inséré dans la même transaction métier via l'outbox.
+- Matrice ISO : les indicateurs de preuves ne comptabilisent que les documents lisibles et intègres dont l'empreinte correspond à celle de la preuve.
+- Évaluations ISO : la création est maintenant journalisée transactionnellement dans l'outbox ; si l'audit échoue, la création est annulée.
+- Tests ajoutés pour les documents restreints, les empreintes invalides, les métriques de matrice et le rollback si l'outbox échoue. Les nouveaux tests d'évaluation sont soumis à CI sur les commits `86f916b` et `ede5043`.
+
+**Limites restantes :** ces contrôles ne constituent pas encore une revue exhaustive de tous les champs renvoyés par les schémas Pydantic ni de toutes les ressources d'audit. Les autorisations inter-ressources, les projections de réponse et l'examen indépendant du diff restent ouverts. La Phase 0 n'est pas clôturée.
