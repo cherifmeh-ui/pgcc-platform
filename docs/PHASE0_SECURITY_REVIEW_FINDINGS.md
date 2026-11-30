@@ -623,3 +623,10 @@ Le HEAD code e199fb4f615a1f6773ea5f12f50b680f20c7834d a obtenu 5/5 jobs réussis
 ### Réserves maintenues
 Cette validation CI n'est pas un pentest, une revue indépendante du diff ni une recette CTF. Les tests objet/IDOR doivent être poursuivis pour les ressources et opérations restantes. Les paramètres réels de production, les secrets et leur rotation, la topologie réseau, les sauvegardes restaurées, le RPO/RTO et la supervision restent à valider dans l'environnement CTF. La Phase 0 n'est donc pas déclarée close.
 
+## Revue des permissions de l'analyse d'impact Cartographie — 30/11/2026
+
+- Le contrôle de visibilité des données fournisseurs dans l'analyse d'impact des actifs est désormais testé selon les rôles : viewer et executive ne déclenchent pas les requêtes fournisseurs ; auditor, autorisé par suppliers.read_assets, peut charger les relations fournisseurs et les autorisations actives.
+- Le test vérifie aussi la présence du résumé fournisseur uniquement lorsque le rôle dispose de la permission.
+- HEAD code 2887341dd47da88fff2e8fe8b875b01e76fcb174 : workflow 46451044211, 5/5 jobs réussis ; backend 737 passés / 89 ignorés ; PostgreSQL 87 passés.
+- La roadmap et la revue de sécurité ont été actualisées. La revue indépendante, le pentest et la recette opérationnelle CTF restent ouverts.
+
