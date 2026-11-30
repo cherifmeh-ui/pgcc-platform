@@ -21,6 +21,12 @@ def _has_permission_dependency(node: ast.FunctionDef | ast.AsyncFunctionDef) -> 
             if isinstance(child, ast.Call) and isinstance(child.func, ast.Name):
                 if child.func.id in {"require_permission", "require_role", "get_current_user"}:
                     return True
+            # FastAPI dependencies are commonly declared as Depends(get_current_user):
+            # the dependency itself is an ast.Name, not a function call.
+            if isinstance(child, ast.Name) and child.id in {
+                "require_permission", "require_role", "get_current_user"
+            }:
+                return True
     return False
 
 
