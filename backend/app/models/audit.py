@@ -337,3 +337,78 @@ class AuditReportVersionEvent(Base):
     comment = Column(Text, nullable=False)
     created_by_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, server_default=text("now()"))
+
+
+class AuditEvidenceLink(Base):
+    """Immutable association between a controlled document and an audit record."""
+    __tablename__ = "audit_evidence_links"
+    __table_args__ = (
+        CheckConstraint(
+            "finding_id IS NULL OR recommendation_id IS NULL",
+            name="ck_audit_evidence_links_single_target",
+        ),
+        CheckConstraint("btrim(rationale) <> ''", name="ck_audit_evidence_links_rationale_nonblank"),
+        Index(
+            "uq_audit_evidence_links_finding",
+            "document_id", "engagement_id", "finding_id",
+            unique=True, postgresql_where=text("finding_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_audit_evidence_links_recommendation",
+            "document_id", "engagement_id", "recommendation_id",
+            unique=True, postgresql_where=text("recommendation_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_audit_evidence_links_engagement",
+            "document_id", "engagement_id",
+            unique=True,
+            postgresql_where=text("finding_id IS NULL AND recommendation_id IS NULL"),
+        ),
+        Index("ix_audit_evidence_links_engagement", "engagement_id", "created_at"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    engagement_id = Column(
+        UUID(as_uuid=True), ForeignKey("audit_engagements.id", ondelete="RESTRICT"), nullable=False
+    )
+    document_id = Column(
+        UUID(as_uuid=True), ForeignKey("documents.id", ondelete="RESTRICT"), nullable=False
+    )
+    finding_id = Column(
+        UUID(as_uuid=True), ForeignKey("audit_findings.id", ondelete="RESTRICT"), nullable=True
+    )
+    recommendation_id = Column(
+        UUID(as_uuid=True), ForeignKey("audit_recommendations.id", ondelete="RESTRICT"), nullable=True
+    )
+    rationale = Column(Text, nullable=False)
+    created_by_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, server_default=text("now()"))
+
+
+class AuditEvidenceLinkEvent(Base):
+    """Append-only history for linking and revoking audit evidence."""
+    __tablename__ = "audit_evidence_link_events"
+    __table_args__ = (
+        CheckConstraint("sequence_number > 0", name="ck_audit_evidence_link_events_sequence_positive"),
+        CheckConstraint("status IN ('linked', 'revoked')", name="ck_audit_evidence_link_events_status"),
+        CheckConstraint("btrim(comment) <> ''", name="ck_audit_evidence_link_events_comment_nonblank"),
+        Index(
+            "uq_audit_evidence_link_events_sequence",
+            "evidence_link_id", "sequence_number", unique=True,
+        ),
+        Index("ix_audit_evidence_link_events_created", "evidence_link_id", "created_at"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    evidence_link_id = Column(
+        UUID(as_uuid=True), ForeignKey("audit_evidence_links.id", ondelete="RESTRICT"), nullable=False
+    )
+    sequence_number = Column(Integer, nullable=False)
+    status = Column(String(20), nullable=False)
+    comment = Column(Text, nullable=False)
+    created_by_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, server_default=text("now()"))
