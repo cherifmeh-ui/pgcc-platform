@@ -1098,7 +1098,7 @@ async def add_report_version_event(
     current_state = latest.status if latest is not None else None
     transitions = {
         "submitted_for_review": {"changes_requested", "approved", "rejected"},
-        "changes_requested": {"submitted_for_review"},
+        "changes_requested": set(),
         "approved": {"archived"},
         "rejected": set(),
         "archived": set(),
@@ -1107,8 +1107,6 @@ async def add_report_version_event(
         raise HTTPException(status_code=409, detail=f"Transition impossible depuis '{current_state}'.")
     if payload.status == "approved" and current_user.id == version.created_by_id:
         raise HTTPException(status_code=403, detail="L'approbateur doit être différent de l'auteur de la version.")
-    if payload.status == "submitted_for_review" and current_user.id != version.created_by_id:
-        raise HTTPException(status_code=403, detail="Seul l'auteur peut soumettre à nouveau une version après corrections.")
     next_sequence = await db.scalar(
         select(func.coalesce(func.max(AuditReportVersionEvent.sequence_number), 0) + 1)
         .where(AuditReportVersionEvent.report_version_id == report_version_id)
