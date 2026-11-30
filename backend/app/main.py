@@ -186,6 +186,68 @@ async def lifespan(app: FastAPI):
                 BEFORE UPDATE OR DELETE ON audit_report_version_events
                 FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_audit_report_version_event_mutation()
             """))
+            await conn.execute(text("""
+                CREATE OR REPLACE FUNCTION pgcc_validate_audit_evidence_link_target()
+                RETURNS trigger AS $evidence_target$
+                DECLARE target_engagement_id uuid;
+                BEGIN
+                    IF NEW.finding_id IS NOT NULL THEN
+                        SELECT engagement_id INTO target_engagement_id
+                        FROM audit_findings WHERE id = NEW.finding_id;
+                        IF target_engagement_id IS NULL OR target_engagement_id IS DISTINCT FROM NEW.engagement_id THEN
+                            RAISE EXCEPTION 'Evidence finding must belong to the linked engagement'
+                                USING ERRCODE = '23514';
+                        END IF;
+                    ELSIF NEW.recommendation_id IS NOT NULL THEN
+                        SELECT f.engagement_id INTO target_engagement_id
+                        FROM audit_recommendations r
+                        JOIN audit_findings f ON f.id = r.finding_id
+                        WHERE r.id = NEW.recommendation_id;
+                        IF target_engagement_id IS NULL OR target_engagement_id IS DISTINCT FROM NEW.engagement_id THEN
+                            RAISE EXCEPTION 'Evidence recommendation must belong to the linked engagement'
+                                USING ERRCODE = '23514';
+                        END IF;
+                    END IF;
+                    RETURN NEW;
+                END;
+                $evidence_target$ LANGUAGE plpgsql;
+            """))
+            await conn.execute(text("DROP TRIGGER IF EXISTS trg_audit_evidence_links_target_consistency ON audit_evidence_links"))
+            await conn.execute(text("""
+                CREATE TRIGGER trg_audit_evidence_links_target_consistency
+                BEFORE INSERT ON audit_evidence_links
+                FOR EACH ROW EXECUTE FUNCTION pgcc_validate_audit_evidence_link_target()
+            """))
+            await conn.execute(text("""
+                CREATE OR REPLACE FUNCTION pgcc_prevent_audit_evidence_link_mutation()
+                RETURNS trigger AS $evidence_link$
+                BEGIN
+                    RAISE EXCEPTION 'Audit evidence links are immutable; revoke through an event'
+                        USING ERRCODE = '55000';
+                END;
+                $evidence_link$ LANGUAGE plpgsql;
+            """))
+            await conn.execute(text("DROP TRIGGER IF EXISTS trg_audit_evidence_links_immutable ON audit_evidence_links"))
+            await conn.execute(text("""
+                CREATE TRIGGER trg_audit_evidence_links_immutable
+                BEFORE UPDATE OR DELETE ON audit_evidence_links
+                FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_audit_evidence_link_mutation()
+            """))
+            await conn.execute(text("""
+                CREATE OR REPLACE FUNCTION pgcc_prevent_audit_evidence_link_event_mutation()
+                RETURNS trigger AS $evidence_event$
+                BEGIN
+                    RAISE EXCEPTION 'Audit evidence link events are append-only'
+                        USING ERRCODE = '55000';
+                END;
+                $evidence_event$ LANGUAGE plpgsql;
+            """))
+            await conn.execute(text("DROP TRIGGER IF EXISTS trg_audit_evidence_link_events_append_only ON audit_evidence_link_events"))
+            await conn.execute(text("""
+                CREATE TRIGGER trg_audit_evidence_link_events_append_only
+                BEFORE UPDATE OR DELETE ON audit_evidence_link_events
+                FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_audit_evidence_link_event_mutation()
+            """))
             # create_all does not manage PostgreSQL triggers; mirror the Alembic
             # append-only guards in disposable development schemas.
             await conn.execute(text("""
