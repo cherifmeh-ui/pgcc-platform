@@ -206,3 +206,14 @@ Les deux exécutions CI sur `aaa52813` ont réussi en 5/5 jobs. Les changements 
 - Workflow `46413571133` : 5/5 jobs réussis (backend, frontend/Playwright, PostgreSQL integration, Compose smoke et production runtime smoke).
 - Cette exécution ne modifie pas le schéma et ne constitue pas une nouvelle preuve de migration sur la base CTF. La tête Alembic reste attendue à `0048_audit_evidence_links` ; confirmer `alembic heads` et `alembic current` sur le SHA candidat avant toute opération.
 - Les exercices de sauvegarde/restauration CI sur base jetable ne remplacent toujours pas la restauration chiffrée sur infrastructure cible, la récupération des clés, le contrôle WAL/PITR et la mesure RPO/RTO.
+
+
+## Preuve CI actualisée — HEAD code `85fc24fb50496d5ee9645f313f8092f4e64fc9b5` — 30 novembre 2026
+
+- Workflow `46428307271` : 5/5 jobs réussis (backend, frontend/Playwright, intégration PostgreSQL, Compose smoke et runtime production smoke).
+- Tests backend : **719 passés, 83 ignorés**. Tests PostgreSQL d'intégration : **81 passés**.
+- Les contrôles PostgreSQL ont inclus l'application des migrations, la dérive modèles/schéma, le parcours de montée depuis une base héritée, le downgrade ciblé et le backup/restore sur base CI jetable.
+- Les tests IDOR ajoutés couvrent des ressources enfants fournisseurs, actifs et missions d'audit ; les tests GED couvrent les preuves d'évaluation, les instantanés contractuels et les relations génériques.
+- Aucun changement de migration n'est inclus dans ce lot de tests de sécurité ; confirmer néanmoins `alembic heads` et `alembic current` sur le SHA exact avant toute opération de recette.
+
+**Gates CTF toujours ouverts :** sauvegarde chiffrée et externalisée de l'environnement cible, récupération et rotation des clés, WAL/PITR selon l'architecture retenue, restauration complète sur environnement isolé représentatif, vérification fonctionnelle/intégrité après restauration, mesure RPO/RTO et procès-verbal signé par DBA/exploitation/RSSI. La CI ne constitue pas une preuve de ces opérations réelles.
