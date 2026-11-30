@@ -369,7 +369,7 @@ Une première brique de formalisation est ajoutée avec la migration additive `0
 - empreinte SHA-256 calculée sur une sérialisation JSON canonique, conservée avec l'instantané pour permettre les contrôles ultérieurs d'intégrité ;
 - version du rapport immuable au niveau PostgreSQL ; toute correction doit produire une nouvelle version ;
 - historique append-only des étapes `submitted_for_review`, `changes_requested`, `approved`, `rejected` et `archived` ;
-- approbation interdite à l'auteur de la version : un compte distinct doit approuver ; archivage autorisé uniquement après approbation ;
+- approbation interdite à l'auteur de la version : un compte distinct doit approuver ; archivage autorisé uniquement après approbation ; une demande de corrections clôt le cycle de cette version, et les corrections doivent être figées dans une nouvelle version plutôt que de resoumettre un instantané inchangé ;
 - événements de création et de changement d'état consignés dans l'outbox d'audit ;
 - tests PostgreSQL d'intégration ajoutés pour vérifier le refus réel des UPDATE/DELETE sur les versions et les événements, en complément des tests de contrats, du hash canonique et de l'indépendance de l'approbateur ;
 - permissions distinctes de création de version et de revue, actuellement réservées au rôle administrateur en attendant validation de la matrice de délégation CTF ;
