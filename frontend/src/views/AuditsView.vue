@@ -98,7 +98,18 @@
           <div><strong>{{ reportData.summary.findings_by_severity.critical }}</strong><small>Critiques</small></div>
           <div><strong>{{ reportData.summary.recommendations_total }}</strong><small>Recommandations</small></div>
           <div><strong>{{ reportData.summary.overdue_recommendations }}</strong><small>En retard</small></div>
+          <div><strong>{{ reportData.summary.evidence_links_total || 0 }}</strong><small>Preuves documentaires</small></div>
         </div>
+        <section v-if="reportData.evidence_links?.length" class="report-findings">
+          <h4>Pièces justificatives</h4>
+          <article v-for="evidence in reportData.evidence_links" :key="evidence.id" class="report-finding">
+            <strong>{{ evidence.document_title }} — {{ evidence.filename }}</strong>
+            <small>{{ evidence.doc_type }} · {{ evidence.current_status === 'linked' ? 'Rattachement actif' : 'Rattachement révoqué' }}</small>
+            <small :class="evidence.document_integrity_valid ? 'integrity-ok' : 'integrity-error'">
+              {{ evidence.document_integrity_valid ? 'Intégrité vérifiée' : 'Intégrité invalide' }}
+            </small>
+          </article>
+        </section>
         <div v-if="reportData.findings.length" class="report-findings">
           <article v-for="finding in reportData.findings" :key="finding.id" class="report-finding">
             <strong>{{ finding.reference }} — {{ finding.title }}</strong>
