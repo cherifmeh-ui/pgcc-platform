@@ -1,4 +1,4 @@
-"""Endpoint authorization coverage: require explicit backend protection."""
+"""Endpoint authorization coverage: require explicit module/role authorization."""
 import ast
 from pathlib import Path
 
@@ -19,12 +19,12 @@ def _has_permission_dependency(node: ast.FunctionDef | ast.AsyncFunctionDef) -> 
     for default in node.args.defaults + [d for d in node.args.kw_defaults if d is not None]:
         for child in ast.walk(default):
             if isinstance(child, ast.Call) and isinstance(child.func, ast.Name):
-                if child.func.id in {"require_permission", "require_role", "get_current_user"}:
+                if child.func.id in {"require_permission", "require_role"}:
                     return True
-            # FastAPI dependencies are commonly declared as Depends(get_current_user):
-            # the dependency itself is an ast.Name, not a function call.
+            # Authentication alone is not authorization: every business
+            # endpoint must declare an explicit module permission or role.
             if isinstance(child, ast.Name) and child.id in {
-                "require_permission", "require_role", "get_current_user"
+                "require_permission", "require_role"
             }:
                 return True
     return False
@@ -40,7 +40,10 @@ def test_all_non_authentication_endpoints_have_backend_authorization_dependency(
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and _is_router_endpoint(node):
                 if not _has_permission_dependency(node):
                     violations.append(f"{endpoint_file.name}:{node.name}")
-    assert violations == [], f"Endpoints without explicit backend authorization: {violations}"
+    assert violations == [], (
+        "Business endpoints must declare require_permission(...) or "
+        f"require_role(...); missing explicit authorization: {violations}"
+    )
 
 
 def test_me_endpoints_always_require_authenticated_user():
