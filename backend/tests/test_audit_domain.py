@@ -1111,3 +1111,60 @@ async def test_audit_evidence_link_revocation_is_append_only(monkeypatch):
     assert event.status == "revoked"
     assert created_event.sequence_number == 2
     db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_audit_engagement_report_includes_documentary_evidence_and_integrity():
+    import hashlib
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from app.api.v1.endpoints import audits
+    from app.models.user import User
+
+    now = datetime.now(timezone.utc)
+    engagement_id, document_id, link_id = uuid4(), uuid4(), uuid4()
+    raw = b"evidence report fixture"
+    document = SimpleNamespace(
+        id=document_id, title="PSSI CTF", filename="pssi.pdf", doc_type="PSSI",
+        file_data=raw, file_sha256=hashlib.sha256(raw).hexdigest(),
+    )
+    link = SimpleNamespace(
+        id=link_id, engagement_id=engagement_id, document_id=document_id,
+        finding_id=None, recommendation_id=None, rationale="Référentiel applicable",
+        created_by_id=uuid4(), created_at=now,
+    )
+    event = SimpleNamespace(
+        id=uuid4(), evidence_link_id=link_id, sequence_number=1, status="linked",
+        comment="Preuve vérifiée et rattachée.", created_by_id=uuid4(), created_at=now,
+    )
+    engagement = SimpleNamespace(
+        id=engagement_id, program_id=None, reference="AUD-EVID-REPORT",
+        title="Audit avec preuves", audit_type="Interne", objectives=None, criteria=None,
+        methodology=None, planned_start=None, planned_end=None, lead_auditor_id=None,
+        created_by_id=uuid4(), status="in_progress", created_at=now, updated_at=now,
+    )
+
+    def scalar_result(items):
+        result = Mock()
+        result.scalars.return_value.all.return_value = items
+        return result
+
+    evidence_result = Mock()
+    evidence_result.all.return_value = [(link, document)]
+    db = Mock()
+    db.scalar = AsyncMock(return_value=engagement)
+    db.execute = AsyncMock(side_effect=[
+        scalar_result([]), evidence_result, scalar_result([event]), scalar_result([]),
+    ])
+    actor = User(
+        id=uuid4(), email="auditor@example.invalid", full_name="Auditor",
+        role="auditor", password_hash="not-used", is_active=True,
+    )
+
+    report = await audits.get_engagement_report(
+        engagement_id=engagement_id, db=db, current_user=actor
+    )
+    assert report["summary"]["evidence_links_total"] == 1
+    assert report["evidence_links"][0]["document_title"] == "PSSI CTF"
+    assert report["evidence_links"][0]["document_integrity_valid"] is True
+    assert report["evidence_links"][0]["events"][0]["status"] == "linked"
