@@ -572,3 +572,115 @@ async def test_audit_engagement_report_consolidates_recommendations_and_overdue_
     assert report["summary"]["overdue_recommendations"] == 1
     assert report["findings"][0]["events"][0]["sequence_number"] == 1
     assert report["findings"][0]["recommendations"][0]["events"][0]["status"] == "in_progress"
+
+
+def test_audit_report_version_contracts_permissions_and_migration():
+    from app.schemas.audit import AuditReportVersionEventCreate
+    from pydantic import ValidationError
+
+    assert AuditReportVersionEventCreate(
+        status="approved", comment="Rapport relu et approuvé."
+    ).status == "approved"
+    with pytest.raises(ValidationError):
+        AuditReportVersionEventCreate(status="approved", comment="   ")
+    with pytest.raises(ValidationError):
+        AuditReportVersionEventCreate(status="pending", comment="État inconnu.")
+
+    assert role_has_permission("admin", "audits", "manage_report_versions")
+    assert role_has_permission("admin", "audits", "review_report_versions")
+    assert not role_has_permission("auditor", "audits", "manage_report_versions")
+    assert not role_has_permission("auditor", "audits", "review_report_versions")
+
+    migration = (ROOT / "migrations" / "versions" / "0047_audit_report_versions.py").read_text(encoding="utf-8")
+    model = (ROOT / "app" / "models" / "audit.py").read_text(encoding="utf-8")
+    endpoint = (ROOT / "app" / "api" / "v1" / "endpoints" / "audits.py").read_text(encoding="utf-8")
+    main = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
+    workflow = (ROOT / ".." / ".github" / "workflows" / "backend-checks.yml").read_text(encoding="utf-8")
+    ast.parse(migration)
+    assert 'revision = "0047_audit_report_versions"' in migration
+    assert 'down_revision = "0046_audit_recommendations"' in migration
+    assert "JSONB" in migration
+    assert "trg_audit_report_versions_immutable" in migration
+    assert "trg_audit_report_version_events_append_only" in migration
+    assert "class AuditReportVersion(Base)" in model
+    assert "class AuditReportVersionEvent(Base)" in model
+    assert "snapshot_sha256" in endpoint
+    assert "report_contract = AuditEngagementReportResponse.model_validate(report)" in endpoint
+    assert "L'approbateur doit être différent de l'auteur" in endpoint
+    assert "trg_audit_report_versions_immutable" in main
+    assert "trg_audit_report_version_events_append_only" in main
+    assert '0047_audit_report_versions' in workflow
+
+
+@pytest.mark.asyncio
+async def test_audit_report_approval_requires_independent_reviewer(monkeypatch):
+    from types import SimpleNamespace
+    from app.api.v1.endpoints import audits
+    from app.models.user import User
+    from app.schemas.audit import AuditReportVersionEventCreate
+
+    author_id = uuid4()
+    version_id = uuid4()
+    version = SimpleNamespace(id=version_id, version_number=1, created_by_id=author_id)
+    submitted = SimpleNamespace(status="submitted_for_review", sequence_number=1)
+    actor = User(
+        id=author_id, email="author@example.invalid", full_name="Author",
+        role="admin", password_hash="not-used", is_active=True,
+    )
+    db = Mock()
+    db.scalar = AsyncMock(side_effect=[version, submitted])
+    db.add = Mock()
+    db.commit = AsyncMock()
+
+    with pytest.raises(HTTPException) as error:
+        await audits.add_report_version_event(
+            report_version_id=version_id,
+            payload=AuditReportVersionEventCreate(
+                status="approved", comment="Approbation du rapport."
+            ),
+            request=None,
+            db=db,
+            current_user=actor,
+        )
+    assert error.value.status_code == 403
+    assert "différent de l'auteur" in error.value.detail
+    db.add.assert_not_called()
+    db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_audit_report_can_be_approved_by_an_independent_reviewer(monkeypatch):
+    from types import SimpleNamespace
+    from app.api.v1.endpoints import audits
+    from app.models.user import User
+    from app.schemas.audit import AuditReportVersionEventCreate
+
+    version_id = uuid4()
+    version = SimpleNamespace(id=version_id, version_number=2, created_by_id=uuid4())
+    submitted = SimpleNamespace(status="submitted_for_review", sequence_number=1)
+    reviewer = User(
+        id=uuid4(), email="reviewer@example.invalid", full_name="Reviewer",
+        role="admin", password_hash="not-used", is_active=True,
+    )
+    db = Mock()
+    db.scalar = AsyncMock(side_effect=[version, submitted, 2])
+    db.add = Mock()
+    db.flush = AsyncMock()
+    db.commit = AsyncMock()
+    db.refresh = AsyncMock()
+    db.rollback = AsyncMock()
+    monkeypatch.setattr(audits, "enqueue_audit_event", AsyncMock())
+
+    result = await audits.add_report_version_event(
+        report_version_id=version_id,
+        payload=AuditReportVersionEventCreate(
+            status="approved", comment="Rapport contrôlé et approuvé indépendamment."
+        ),
+        request=None,
+        db=db,
+        current_user=reviewer,
+    )
+    assert result.report_version_id == version_id
+    assert result.sequence_number == 2
+    assert result.status == "approved"
+    db.commit.assert_awaited_once()
