@@ -1468,10 +1468,13 @@ async def list_audit_evidence_link_events(
     db: AsyncSession = Depends(get_db),
     current_user: User = require_permission("audits", "read"),
 ):
-    exists = await db.scalar(
-        select(AuditEvidenceLink.id).where(AuditEvidenceLink.id == evidence_link_id)
+    link_result = await db.execute(
+        select(AuditEvidenceLink, Document)
+        .join(Document, Document.id == AuditEvidenceLink.document_id)
+        .where(AuditEvidenceLink.id == evidence_link_id)
     )
-    if exists is None:
+    link_row = link_result.first()
+    if link_row is None or not can_read_document(current_user, link_row[1]):
         raise HTTPException(status_code=404, detail="Rattachement de preuve introuvable.")
     result = await db.execute(
         select(AuditEvidenceLinkEvent)
