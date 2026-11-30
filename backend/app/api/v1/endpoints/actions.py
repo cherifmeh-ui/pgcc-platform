@@ -248,7 +248,13 @@ async def list_action_verifications(
         # callers who cannot read its source document.
         for document_id in evidence_ids:
             document = documents.get(document_id)
-            if document is None or not can_read_document(current_user, document):
+            if (
+                document is None
+                or not can_read_document(current_user, document)
+                or not document_integrity_valid(document)
+            ):
+                # A verification history is not proof of effectiveness when
+                # its linked evidence is missing or no longer matches SHA-256.
                 raise HTTPException(status_code=404, detail="Historique de vérification non trouvé.")
     return verifications
 
