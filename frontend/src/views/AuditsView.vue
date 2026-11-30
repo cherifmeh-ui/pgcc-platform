@@ -235,7 +235,7 @@
               </div>
             </div>
             <div class="evidence-actions">
-              <span class="status" :class="link.current_status === 'linked' ? 'included' : 'excluded'">{{ link.current_status === 'linked' ? 'Active' : 'Révoquée' }}</span>
+              <span class="status" :class="link.current_status === 'linked' ? 'included' : 'excluded'">{{ link.current_status === 'linked' ? 'Active' : link.current_status === 'revoked' ? 'Révoquée' : 'État inconnu' }}</span>
               <button v-if="canManageEvidence && link.current_status === 'linked'" class="secondary-button" type="button" :disabled="evidenceLoading" @click="updateEvidenceLink(link, 'revoked')">Révoquer</button>
               <button v-else-if="canManageEvidence && link.current_status === 'revoked'" class="secondary-button" type="button" :disabled="evidenceLoading" @click="updateEvidenceLink(link, 'linked')">Rétablir</button>
             </div>
