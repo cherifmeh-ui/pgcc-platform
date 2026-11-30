@@ -12,6 +12,7 @@ from app.api.v1.endpoints.documents import (
     download_document,
     list_documents,
     preview_document,
+    trigger_indexation,
 )
 
 
@@ -157,3 +158,51 @@ def test_viewer_cannot_read_owner_scoped_internal_document_owned_by_another_user
         doc_type="PSSI", owner_id=uuid4(), department=None
     )
     assert can_read_document(viewer, document) is False
+
+
+@pytest.mark.asyncio
+async def test_viewer_cannot_trigger_indexing_of_restricted_document(monkeypatch):
+    from app.api.v1.endpoints import documents
+
+    doc = MagicMock(id=uuid4(), doc_type="CONTRAT", is_indexed=False)
+    result = MagicMock()
+    result.scalar_one_or_none.return_value = doc
+    db = AsyncMock()
+    db.execute.return_value = result
+    index = AsyncMock(return_value=True)
+    monkeypatch.setattr(documents.rag_service, "index_document", index)
+
+    with pytest.raises(HTTPException) as denied:
+        await trigger_indexation(
+            str(doc.id), MagicMock(), db,
+            current_user=MagicMock(role="viewer"),
+        )
+
+    assert denied.value.status_code == 404
+    index.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_indexing_endpoint_rejects_tampered_source_before_rag(monkeypatch):
+    from app.api.v1.endpoints import documents
+
+    doc = MagicMock(
+        id=uuid4(), doc_type="PSSI", is_indexed=False,
+        file_data=b"%PDF-tampered",
+        file_sha256=__import__("hashlib").sha256(b"%PDF-original").hexdigest(),
+    )
+    result = MagicMock()
+    result.scalar_one_or_none.return_value = doc
+    db = AsyncMock()
+    db.execute.return_value = result
+    index = AsyncMock(return_value=True)
+    monkeypatch.setattr(documents.rag_service, "index_document", index)
+
+    with pytest.raises(HTTPException) as denied:
+        await trigger_indexation(
+            str(doc.id), MagicMock(), db,
+            current_user=MagicMock(role="admin"),
+        )
+
+    assert denied.value.status_code == 409
+    index.assert_not_awaited()
