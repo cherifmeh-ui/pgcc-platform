@@ -599,3 +599,121 @@ async def test_logout_stale_cookie_revokes_replacement_session(monkeypatch):
             await db.execute(__import__("sqlalchemy").delete(User).where(User.id == user_id))
             await db.commit()
         await engine.dispose()
+
+@pytest.mark.asyncio
+async def test_concurrent_refresh_and_logout_leave_no_active_replacement_session(monkeypatch):
+    """A refresh racing with logout must never leave a usable refresh session."""
+    from sqlalchemy import delete
+
+    engine = create_async_engine(DATABASE_URL, pool_size=4, max_overflow=0)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    user_id = uuid.uuid4()
+    email = f"phase0-refresh-logout-race-{user_id.hex}@example.invalid"
+    old_jti, new_jti = uuid.uuid4().hex, uuid.uuid4().hex
+    now = datetime.now(timezone.utc)
+    tokens = {
+        "old": {
+            "sub": email, "jti": old_jti, "iat": int(now.timestamp()),
+            "exp": int((now + timedelta(days=1)).timestamp()), "type": "refresh",
+            "role": "viewer", "auth_version": 0, "mfa_enabled": False,
+            "mfa_confirmed_at": None,
+        },
+        "new": {
+            "sub": email, "jti": new_jti, "iat": int(now.timestamp()),
+            "exp": int((now + timedelta(days=1)).timestamp()), "type": "refresh",
+            "role": "viewer", "auth_version": 0, "mfa_enabled": False,
+            "mfa_confirmed_at": None,
+        },
+    }
+    monkeypatch.setattr(
+        auth_endpoint, "decode_token",
+        lambda token, expected_type="access": tokens[token],
+    )
+    monkeypatch.setattr(auth_endpoint, "create_access_token", lambda **kwargs: "access")
+    monkeypatch.setattr(auth_endpoint, "create_refresh_token", lambda subject, **kwargs: "new")
+    monkeypatch.setattr(auth_endpoint, "enforce_auth_rate_limit", AsyncMock())
+
+    async with sessions() as setup:
+        setup.add(User(
+            id=user_id, email=email, full_name="Refresh/logout race",
+            role="viewer", password_hash="unused",
+            must_change_password=False, is_active=True, mfa_enabled=False,
+        ))
+        await setup.commit()
+        setup.add(RefreshTokenSession(
+            user_id=user_id,
+            token_jti_hash=hashlib.sha256(old_jti.encode()).hexdigest(),
+            expires_at=now + timedelta(days=1),
+        ))
+        await setup.commit()
+
+    def make_request(path):
+        return Request({
+            "type": "http", "method": "POST", "path": path,
+            "headers": [(b"origin", b"http://localhost:5173")],
+            "client": ("127.0.0.1", 1234), "server": ("test", 80),
+            "scheme": "http", "query_string": b"",
+        })
+
+    async def refresh():
+        async with sessions() as db:
+            try:
+                result = await auth_endpoint.refresh_tokens(
+                    request=make_request("/auth/refresh"),
+                    response=Response(), db=db, refresh_cookie="old",
+                )
+                return "rotated" if result.access_token == "access" else "unexpected"
+            except HTTPException as exc:
+                return exc.status_code
+
+    async def logout():
+        async with sessions() as db:
+            await auth_endpoint.logout(
+                request=make_request("/auth/logout"),
+                response=Response(), db=db, refresh_cookie="old",
+            )
+            return "logged_out"
+
+    try:
+        # Separate AsyncSession instances force PostgreSQL to arbitrate the
+        # same user/session locks; gather also makes both endpoint paths live.
+        outcomes = await asyncio.wait_for(
+            asyncio.gather(refresh(), logout()), timeout=10,
+        )
+        assert outcomes[1] == "logged_out"
+        assert outcomes[0] in ("rotated", 401)
+
+        async with sessions() as verify:
+            rows = (await verify.execute(
+                select(RefreshTokenSession).where(
+                    RefreshTokenSession.user_id == user_id
+                )
+            )).scalars().all()
+            assert len(rows) == (2 if outcomes[0] == "rotated" else 1)
+            assert all(row.revoked_at is not None for row in rows)
+            old_session = next(
+                row for row in rows
+                if row.token_jti_hash == hashlib.sha256(old_jti.encode()).hexdigest()
+            )
+            assert old_session.revoked_at is not None
+            actions = (await verify.execute(
+                select(AuditOutbox.payload["action"].astext).where(
+                    AuditOutbox.payload["user_email"].astext == email
+                )
+            )).scalars().all()
+            assert "REFRESH_SESSION_LOGOUT" in actions
+            if outcomes[0] == "rotated":
+                assert "REFRESH_TOKEN_ROTATED" in actions
+                assert any(row.token_jti_hash == hashlib.sha256(new_jti.encode()).hexdigest()
+                           for row in rows)
+            else:
+                assert "REFRESH_TOKEN_REUSE_DETECTED" in actions
+    finally:
+        async with sessions() as cleanup:
+            await cleanup.execute(delete(AuditOutbox).where(
+                AuditOutbox.payload["user_email"].astext == email
+            ))
+            await cleanup.execute(delete(User).where(User.id == user_id))
+            await cleanup.commit()
+        await engine.dispose()
+
