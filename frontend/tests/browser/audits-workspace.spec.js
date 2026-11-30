@@ -414,7 +414,7 @@ test('audit workspace creates a program, an engagement and an immutable scope en
   await evidencePanel.getByLabel('Constat (facultatif)').selectOption('f3a50b48-0a17-4c4b-93d2-7f1b0a0a0004');
   await evidencePanel.getByLabel('Justification du rattachement').fill('La PSSI définit les règles de contrôle des accès.');
   await evidencePanel.getByRole('button', { name: 'Rattacher la preuve' }).click();
-  await expect(evidencePanel.getByText('PSSI CTF — pssi-ctf.pdf')).toBeVisible();
+  await expect(evidencePanel.getByText('PSSI CTF — pssi-ctf.pdf', { exact: true })).toBeVisible();
   await expect(evidencePanel.getByText('Intégrité binaire vérifiée')).toBeVisible();
   expect(evidencePayload).toMatchObject({
     document_id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0030',
