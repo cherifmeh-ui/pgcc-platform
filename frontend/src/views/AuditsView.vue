@@ -81,8 +81,38 @@
     <section v-if="selectedEngagement" class="panel scope-panel">
       <div class="panel-heading">
         <div><h2>Périmètre — {{ selectedEngagement.reference }}</h2><p>{{ selectedEngagement.title }}</p></div>
-        <span class="count">{{ scopeItems.length }}</span>
+        <div class="panel-actions">
+          <span class="count">{{ scopeItems.length }}</span>
+          <button class="secondary-button" type="button" :disabled="reportLoading" @click="loadEngagementReport">
+            {{ reportLoading ? 'Génération…' : 'Générer le rapport consolidé' }}
+          </button>
+        </div>
       </div>
+      <section v-if="reportData" class="report-preview" aria-live="polite">
+        <div class="panel-heading">
+          <div><h3>Rapport consolidé — {{ reportData.engagement.reference }}</h3><p>Généré le {{ new Date(reportData.generated_at).toLocaleString('fr-FR') }}</p></div>
+          <button class="secondary-button" type="button" @click="reportData = null">Fermer</button>
+        </div>
+        <div class="report-summary">
+          <div><strong>{{ reportData.summary.findings_total }}</strong><small>Constats</small></div>
+          <div><strong>{{ reportData.summary.findings_by_severity.critical }}</strong><small>Critiques</small></div>
+          <div><strong>{{ reportData.summary.recommendations_total }}</strong><small>Recommandations</small></div>
+          <div><strong>{{ reportData.summary.overdue_recommendations }}</strong><small>En retard</small></div>
+        </div>
+        <div v-if="reportData.findings.length" class="report-findings">
+          <article v-for="finding in reportData.findings" :key="finding.id" class="report-finding">
+            <strong>{{ finding.reference }} — {{ finding.title }}</strong>
+            <small>{{ severityLabel(finding.severity) }} · {{ finding.recommendations.length }} recommandation(s)</small>
+            <ul v-if="finding.recommendations.length">
+              <li v-for="recommendation in finding.recommendations" :key="recommendation.id">
+                {{ recommendation.reference }} — {{ recommendation.title }} · {{ recommendationStatusLabel(recommendation.events.length ? recommendation.events[recommendation.events.length - 1].status : 'open') }}
+              </li>
+            </ul>
+          </article>
+        </div>
+        <p v-else class="empty-state">Aucun constat n'est encore rattaché à cette mission.</p>
+        <p class="immutability-note">Cette vue rassemble les données historisées de la mission. Elle ne remplace pas la revue et l'approbation formelles du rapport d'audit.</p>
+      </section>
       <form v-if="canManageScope" class="entry-form" @submit.prevent="addScopeItem">
         <div class="form-grid">
           <label>Type d'objet <input v-model.trim="scopeForm.item_type" required minlength="2" maxlength="80" placeholder="Ex. application, processus, site…" /></label>
@@ -300,6 +330,8 @@ const responseTypes = reactive({});
 const decisionDrafts = reactive({});
 const decisionTypes = reactive({});
 const selectedEngagement = ref(null);
+const reportData = ref(null);
+const reportLoading = ref(false);
 const selectedEngagementId = computed(() => selectedEngagement.value?.id || null);
 const loading = ref(false);
 const scopeLoading = ref(false);
@@ -450,8 +482,21 @@ async function createEngagement() {
     saving.value = false;
   }
 }
+async function loadEngagementReport() {
+  if (!selectedEngagement.value) return;
+  reportLoading.value = true;
+  clearMessages();
+  try {
+    const { data } = await apiClient.get('/audits/engagements/' + selectedEngagement.value.id + '/report');
+    reportData.value = data;
+    success.value = 'Rapport consolidé généré.';
+  } catch (err) {
+    error.value = err.response?.data?.detail || 'Impossible de générer le rapport consolidé.';
+  } finally { reportLoading.value = false; }
+}
 async function selectEngagement(engagement) {
   selectedEngagement.value = engagement;
+  reportData.value = null;
   scopeItems.value = [];
   findings.value = [];
   findingEvents.value = {};
