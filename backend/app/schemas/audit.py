@@ -341,6 +341,7 @@ class AuditEvidenceLinkResponse(BaseModel):
     filename: str
     doc_type: str
     file_sha256: str
+    document_integrity_valid: bool
     current_status: str
 
 
