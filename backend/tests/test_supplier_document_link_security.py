@@ -90,3 +90,24 @@ async def test_supplier_link_rejects_missing_document_without_leaking_identifier
         await _ensure_supplier_documents_linkable(db, [missing_id], admin)
 
     assert exc.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_supplier_contract_replacement_locks_new_and_historical_documents_together():
+    historical_document = _document()
+    replacement_document = _document()
+    db = _db_returning([historical_document, replacement_document])
+    admin = SimpleNamespace(id=uuid4(), role="admin")
+
+    result = await _ensure_supplier_documents_linkable(
+        db,
+        [replacement_document.id],
+        admin,
+        lock_document_ids=[historical_document.id],
+    )
+
+    assert result == {replacement_document.id: replacement_document}
+    db.execute.assert_awaited_once()
+    statement = db.execute.await_args.args[0]
+    assert statement._for_update_arg is not None
+    assert statement._order_by_clauses  # Stable ordering avoids inconsistent lock acquisition.
