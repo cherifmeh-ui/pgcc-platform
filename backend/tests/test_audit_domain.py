@@ -941,3 +941,158 @@ async def test_report_version_with_requested_changes_is_terminal_and_requires_ne
     assert "Transition impossible" in error.value.detail
     db.add.assert_not_called()
     db.commit.assert_not_awaited()
+
+
+def test_audit_evidence_link_contract_and_permissions():
+    from pydantic import ValidationError
+    from app.schemas.audit import AuditEvidenceLinkCreate
+
+    document_id = uuid4()
+    finding_id = uuid4()
+    valid = AuditEvidenceLinkCreate(
+        document_id=document_id,
+        finding_id=finding_id,
+        rationale="Preuve de contrôle examinée pendant l'entretien.",
+    )
+    assert valid.finding_id == finding_id
+    with pytest.raises(ValidationError):
+        AuditEvidenceLinkCreate(
+            document_id=document_id,
+            finding_id=finding_id,
+            recommendation_id=uuid4(),
+            rationale="Rattachement ambigu.",
+        )
+    with pytest.raises(ValidationError):
+        AuditEvidenceLinkCreate(document_id=document_id, rationale="   ")
+
+    assert role_has_permission("admin", "audits", "manage_evidence")
+    assert not role_has_permission("auditor", "audits", "manage_evidence")
+    migration = (ROOT / "migrations" / "versions" / "0048_audit_evidence_links.py").read_text(encoding="utf-8")
+    assert 'revision = "0048_audit_evidence_links"' in migration
+    assert "trg_audit_evidence_links_target_consistency" in migration
+    assert "trg_audit_evidence_links_immutable" in migration
+    assert "trg_audit_evidence_link_events_append_only" in migration
+
+
+@pytest.mark.asyncio
+async def test_audit_evidence_link_requires_readable_intact_document(monkeypatch):
+    import hashlib
+    from types import SimpleNamespace
+    from app.api.v1.endpoints import audits
+    from app.models.user import User
+    from app.schemas.audit import AuditEvidenceLinkCreate
+
+    engagement_id, document_id, finding_id = uuid4(), uuid4(), uuid4()
+    raw = b"verified evidence bytes"
+    document = SimpleNamespace(
+        id=document_id, file_data=raw, file_sha256=hashlib.sha256(raw).hexdigest(),
+        title="PSSI CTF", filename="pssi.pdf", doc_type="PSSI",
+    )
+    engagement = SimpleNamespace(id=engagement_id, reference="AUD-EVID-001")
+    actor = User(
+        id=uuid4(), email="evidence-admin@example.invalid", full_name="Evidence admin",
+        role="admin", password_hash="not-used", is_active=True,
+    )
+    db = Mock()
+    db.scalar = AsyncMock(side_effect=[engagement, document, finding_id, None])
+    db.add = Mock()
+    db.flush = AsyncMock()
+    db.commit = AsyncMock()
+    db.refresh = AsyncMock()
+    db.rollback = AsyncMock()
+    monkeypatch.setattr(audits, "enqueue_audit_event", AsyncMock())
+
+    result = await audits.create_engagement_evidence_link(
+        engagement_id=engagement_id,
+        payload=AuditEvidenceLinkCreate(
+            document_id=document_id,
+            finding_id=finding_id,
+            rationale="Le document décrit la règle de contrôle applicable.",
+        ),
+        request=None,
+        db=db,
+        current_user=actor,
+    )
+    created_link = db.add.call_args_list[0].args[0]
+    created_event = db.add.call_args_list[1].args[0]
+    assert result["document_title"] == "PSSI CTF"
+    assert result["current_status"] == "linked"
+    assert created_link.engagement_id == engagement_id
+    assert created_link.finding_id == finding_id
+    assert created_event.status == "linked"
+    assert created_event.sequence_number == 1
+    db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_audit_evidence_link_rejects_corrupted_document_bytes():
+    from types import SimpleNamespace
+    from app.api.v1.endpoints import audits
+    from app.models.user import User
+    from app.schemas.audit import AuditEvidenceLinkCreate
+
+    engagement_id, document_id = uuid4(), uuid4()
+    document = SimpleNamespace(
+        id=document_id, file_data=b"tampered bytes", file_sha256="0" * 64,
+        title="Contrat", filename="contrat.pdf", doc_type="CONTRAT",
+    )
+    engagement = SimpleNamespace(id=engagement_id, reference="AUD-EVID-002")
+    actor = User(
+        id=uuid4(), email="evidence-admin@example.invalid", full_name="Evidence admin",
+        role="admin", password_hash="not-used", is_active=True,
+    )
+    db = Mock()
+    db.scalar = AsyncMock(side_effect=[engagement, document])
+    db.add = Mock()
+
+    with pytest.raises(HTTPException) as error:
+        await audits.create_engagement_evidence_link(
+            engagement_id=engagement_id,
+            payload=AuditEvidenceLinkCreate(
+                document_id=document_id,
+                rationale="Preuve de contrat contrôlée.",
+            ),
+            request=None,
+            db=db,
+            current_user=actor,
+        )
+    assert error.value.status_code == 409
+    db.add.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_audit_evidence_link_revocation_is_append_only(monkeypatch):
+    from types import SimpleNamespace
+    from app.api.v1.endpoints import audits
+    from app.models.user import User
+    from app.schemas.audit import AuditEvidenceLinkEventCreate
+
+    link_id = uuid4()
+    link = SimpleNamespace(id=link_id, document_id=uuid4())
+    latest = SimpleNamespace(status="linked", sequence_number=1)
+    actor = User(
+        id=uuid4(), email="evidence-admin@example.invalid", full_name="Evidence admin",
+        role="admin", password_hash="not-used", is_active=True,
+    )
+    db = Mock()
+    db.scalar = AsyncMock(side_effect=[link, latest, 2])
+    db.add = Mock()
+    db.flush = AsyncMock()
+    db.commit = AsyncMock()
+    db.refresh = AsyncMock()
+    db.rollback = AsyncMock()
+    monkeypatch.setattr(audits, "enqueue_audit_event", AsyncMock())
+
+    event = await audits.add_audit_evidence_link_event(
+        evidence_link_id=link_id,
+        payload=AuditEvidenceLinkEventCreate(
+            status="revoked", comment="La preuve a été remplacée par une version plus récente."
+        ),
+        request=None,
+        db=db,
+        current_user=actor,
+    )
+    created_event = db.add.call_args.args[0]
+    assert event.status == "revoked"
+    assert created_event.sequence_number == 2
+    db.commit.assert_awaited_once()
