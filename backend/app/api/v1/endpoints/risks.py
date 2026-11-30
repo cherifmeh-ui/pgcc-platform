@@ -163,6 +163,11 @@ async def update_risk(
         )
 
     update_data = risk_data.model_dump(exclude_unset=True)
+    if "status" in update_data:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Le statut ne peut pas être modifié par cette route. Utilisez /risks/{risk_id}/transitions pour une transition motivée ; l’acceptation formelle exige une décision de gouvernance distincte.",
+        )
     status_change_reason = update_data.pop("status_change_reason", None)
     previous_status = risk.status
 
