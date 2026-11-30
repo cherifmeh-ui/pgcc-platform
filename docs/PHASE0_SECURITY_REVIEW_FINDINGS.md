@@ -450,3 +450,17 @@ Une revue statique ciblée des routes imbriquées Fournisseurs et Cartographie a
 ## Validation documentaire du HEAD — 30 novembre 2026
 
 Le HEAD documentaire `b2bc46dcd793857baba68fe738d2a8ff0c3daf47` a passé le workflow `46413571133` avec **5/5 jobs réussis** : backend, PostgreSQL integration, frontend (dont Playwright réel), Compose smoke et production runtime smoke. Cette preuve valide le SHA documentaire exact ; elle ne remplace pas les gates de revue indépendante, de test d'intrusion et de recette CTF.
+
+
+## Protection des preuves d'évaluations fournisseurs dans la GED — 30 novembre 2026
+
+La revue a identifié que `SupplierAssessment.answers` conserve certains `evidence_document_id` dans un tableau JSONB, sans contrainte de clé étrangère. La suppression GED pouvait donc laisser une référence de preuve orpheline.
+
+Correctif appliqué :
+- `DELETE /documents/{doc_id}` recherche les références d'évaluation fournisseur et répond HTTP 409 si le document est encore utilisé comme preuve.
+- Le rattachement des documents aux évaluations verrouille les lignes GED avec `FOR UPDATE`, afin de sérialiser le rattachement et la suppression concurrente (la suppression verrouille elle aussi la ligne documentaire).
+- Un test vérifie le refus de suppression sans mutation/commit ; un autre vérifie la prise du verrou lors du rattachement.
+
+**Validation :** HEAD `c5bb5e00e2495ed83e1bf19d25faf946bdd3fc58`, workflows `46415150399` et `46415161765` : 5/5 jobs réussis chacun. La couverture de ces exécutions comprend backend, PostgreSQL, frontend/Playwright, Compose et runtime de production.
+
+**Limite connue :** la recherche JSONB protège la forme actuelle des réponses contenant `evidence_document_id` sous forme de chaîne. Une normalisation relationnelle avec table d'association et FK serait préférable à moyen terme pour garantir l'intégrité référentielle au niveau PostgreSQL, après étude de migration et compatibilité des données historiques. La Phase 0 reste ouverte.
