@@ -332,3 +332,21 @@ Cette correction est préventive : elle évite qu'une réponse créée après un
 
 ### Tests d'autorisation au niveau API
 En complément des contrôles statiques et du test PostgreSQL d'immutabilité, des tests asynchrones appellent directement le point d'entrée de décision avec une session simulée : ils vérifient le parcours autorisé d'un réviseur indépendant, le refus HTTP 403 de l'auteur du constat, le refus HTTP 403 de l'auteur de la réponse et l'absence de mutation en cas de refus. Ces tests sont inclus dans le prochain passage CI.
+
+
+## Nouvelle tranche métier — recommandations d'audit et suivi (30 novembre 2026)
+
+Une migration additive `0046_audit_recommendations` introduit le suivi des recommandations issues des constats :
+
+- recommandation immuable rattachée à un constat, avec référence unique par constat, priorité, responsable nominatif, échéance et description ;
+- rattachement facultatif à un risque existant et à une action corrective existante ; lorsqu'une action est liée, l'API vérifie qu'elle dépend du même risque que la recommandation ;
+- historique de suivi append-only avec séquence monotone par recommandation, protégée par verrouillage de la ligne parent ;
+- transitions contrôlées : `open → accepted/rejected/in_progress`, puis transitions encadrées jusqu'à `implemented`, `verified` et `closed`, avec possibilité de réouverture explicite ;
+- contraintes SQL, clés étrangères `RESTRICT`, index de recherche et triggers PostgreSQL interdisant la modification/suppression des recommandations et de leur historique ;
+- permissions `audits.manage_recommendations` réservées à l'administrateur dans la matrice actuelle ; cette restriction reste à valider dans la gouvernance CTF ;
+- journalisation transactionnelle de la création et des transitions via l'outbox ;
+- tests de contrats Pydantic, RBAC, API et immutabilité PostgreSQL ajoutés.
+
+**État : implémentation backend committée, validation CI en attente.** L'interface utilisateur de gestion des recommandations, le rapport d'audit consolidé et les exports formels restent à réaliser. Le rattachement à un risque et à une action est facultatif ; aucune création automatique de risque ou d'action n'est effectuée afin d'éviter les doublons et les effets métier implicites.
+
+La migration attendue par le workflow est désormais `0046_audit_recommendations`. La branche reste isolée ; aucun merge vers `main` n'est autorisé à ce stade.
