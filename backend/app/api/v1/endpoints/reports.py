@@ -154,9 +154,14 @@ async def generate_dg_summary(
             else:
                  summary_text = "[INFO] Service IA non disponible. Utiliser les statistiques brutes."
                  
-        except Exception as e_ai:
-            print(f"⚠️ Erreur appel IA rapport DG: {e_ai}")
-            summary_text = f"[ERREUR TEMPORAIRE IA] Impossible de générer la synthèse ({str(e_ai)[:50]}...). Les données chiffrées restent valides."
+        except Exception:
+            # Provider diagnostics stay server-side; exception text may contain
+            # internal URLs, model details, credentials, or prompt fragments.
+            logger.exception("DG report AI summary generation failed")
+            summary_text = (
+                "[ERREUR TEMPORAIRE IA] La synthèse IA est indisponible. "
+                "Les données chiffrées restent valides."
+            )
 
         return DgSummaryResponse(
             generated_at=datetime.datetime.now().isoformat(),
