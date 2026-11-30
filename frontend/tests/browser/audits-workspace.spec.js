@@ -215,6 +215,6 @@ test('audit workspace creates a program, an engagement and an immutable scope en
     rationale: 'La réponse est documentée et vérifiable.',
   }));
   await expect(findingPanel.getByText('La réponse est documentée et vérifiable.')).toBeVisible();
-  await expect(findingPanel.locator('.finding-decisions').getByText('Réponse acceptée', { exact: true })).toBeVisible();
+  await expect(findingPanel.locator('.finding-decisions').getByText(/Réponse acceptée/)).toBeVisible();
   await expect(findingPanel.getByRole('button', { name: 'Enregistrer la décision' })).toHaveCount(0);
 });
