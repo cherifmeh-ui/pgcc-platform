@@ -1,4 +1,5 @@
 """Initial API for audit programs, engagements and immutable scope entries."""
+from datetime import date, datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -20,6 +21,7 @@ from app.schemas.audit import (
     AuditScopeItemCreate, AuditScopeItemResponse,
     AuditRecommendationCreate, AuditRecommendationResponse,
     AuditRecommendationEventCreate, AuditRecommendationEventResponse,
+    AuditEngagementReportResponse,
 )
 from app.services.security_logger import enqueue_audit_event
 
@@ -726,3 +728,132 @@ async def add_recommendation_event(
         await db.rollback()
         raise
     return event
+
+
+@router.get(
+    "/engagements/{engagement_id}/report",
+    response_model=AuditEngagementReportResponse,
+)
+async def get_engagement_report(
+    engagement_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("audits", "read"),
+):
+    """Return a consistent, read-only consolidated view of an audit engagement."""
+    engagement = await db.scalar(
+        select(AuditEngagement).where(AuditEngagement.id == engagement_id)
+    )
+    if engagement is None:
+        raise HTTPException(status_code=404, detail="Mission d'audit introuvable.")
+
+    scope_result = await db.execute(
+        select(AuditScopeItem)
+        .where(AuditScopeItem.engagement_id == engagement_id)
+        .order_by(AuditScopeItem.created_at, AuditScopeItem.id)
+    )
+    scope_items = scope_result.scalars().all()
+
+    finding_result = await db.execute(
+        select(AuditFinding)
+        .where(AuditFinding.engagement_id == engagement_id)
+        .order_by(AuditFinding.created_at, AuditFinding.reference, AuditFinding.id)
+    )
+    findings = finding_result.scalars().all()
+    finding_ids = [finding.id for finding in findings]
+
+    events_by_finding = {}
+    decisions_by_finding = {}
+    recommendations_by_finding = {}
+    recommendation_events_by_id = {}
+    recommendations = []
+
+    if finding_ids:
+        event_result = await db.execute(
+            select(AuditFindingEvent)
+            .where(AuditFindingEvent.finding_id.in_(finding_ids))
+            .order_by(AuditFindingEvent.finding_id, AuditFindingEvent.sequence_number)
+        )
+        for event in event_result.scalars().all():
+            events_by_finding.setdefault(event.finding_id, []).append(event)
+
+        decision_result = await db.execute(
+            select(AuditFindingDecision)
+            .where(AuditFindingDecision.finding_id.in_(finding_ids))
+            .order_by(AuditFindingDecision.finding_id, AuditFindingDecision.created_at, AuditFindingDecision.id)
+        )
+        for decision in decision_result.scalars().all():
+            decisions_by_finding.setdefault(decision.finding_id, []).append(decision)
+
+        recommendation_result = await db.execute(
+            select(AuditRecommendation)
+            .where(AuditRecommendation.finding_id.in_(finding_ids))
+            .order_by(AuditRecommendation.finding_id, AuditRecommendation.created_at, AuditRecommendation.reference)
+        )
+        recommendations = recommendation_result.scalars().all()
+
+    recommendation_ids = [recommendation.id for recommendation in recommendations]
+    if recommendation_ids:
+        recommendation_event_result = await db.execute(
+            select(AuditRecommendationEvent)
+            .where(AuditRecommendationEvent.recommendation_id.in_(recommendation_ids))
+            .order_by(AuditRecommendationEvent.recommendation_id, AuditRecommendationEvent.sequence_number)
+        )
+        for event in recommendation_event_result.scalars().all():
+            recommendation_events_by_id.setdefault(event.recommendation_id, []).append(event)
+
+    for recommendation in recommendations:
+        recommendations_by_finding.setdefault(recommendation.finding_id, []).append(
+            recommendation
+        )
+
+    finding_reports = []
+    severity_counts = {"low": 0, "moderate": 0, "high": 0, "critical": 0}
+    recommendation_status_counts = {
+        "open": 0, "accepted": 0, "rejected": 0, "in_progress": 0,
+        "implemented": 0, "verified": 0, "closed": 0, "reopened": 0,
+    }
+    overdue_count = 0
+    today = datetime.now(timezone.utc).date()
+
+    for finding in findings:
+        severity_counts[finding.severity] = severity_counts.get(finding.severity, 0) + 1
+        recommendation_reports = []
+        for recommendation in recommendations_by_finding.get(finding.id, []):
+            recommendation_events = recommendation_events_by_id.get(recommendation.id, [])
+            current_status = recommendation_events[-1].status if recommendation_events else "open"
+            recommendation_status_counts[current_status] = recommendation_status_counts.get(current_status, 0) + 1
+            if recommendation.due_date is not None and recommendation.due_date < today and current_status != "closed":
+                overdue_count += 1
+            recommendation_reports.append({
+                **AuditRecommendationResponse.model_validate(recommendation).model_dump(),
+                "events": [
+                    AuditRecommendationEventResponse.model_validate(event).model_dump()
+                    for event in recommendation_events
+                ],
+            })
+        finding_reports.append({
+            **AuditFindingResponse.model_validate(finding).model_dump(),
+            "events": [
+                AuditFindingEventResponse.model_validate(event).model_dump()
+                for event in events_by_finding.get(finding.id, [])
+            ],
+            "decisions": [
+                AuditFindingDecisionResponse.model_validate(decision).model_dump()
+                for decision in decisions_by_finding.get(finding.id, [])
+            ],
+            "recommendations": recommendation_reports,
+        })
+
+    return {
+        "generated_at": datetime.now(timezone.utc),
+        "engagement": engagement,
+        "scope_items": scope_items,
+        "findings": finding_reports,
+        "summary": {
+            "findings_total": len(findings),
+            "findings_by_severity": severity_counts,
+            "recommendations_total": len(recommendations),
+            "recommendations_by_status": recommendation_status_counts,
+            "overdue_recommendations": overdue_count,
+        },
+    }
