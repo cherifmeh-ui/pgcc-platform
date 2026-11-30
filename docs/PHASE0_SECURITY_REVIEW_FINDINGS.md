@@ -408,3 +408,16 @@ Le service d'indexation RAG vérifie maintenant le SHA-256 du binaire source ava
 **Point de remédiation :** les documents historiques dont `file_sha256` est nul ne sont pas indexables tant qu'une procédure de réconciliation approuvée n'a pas établi leur provenance et leur intégrité. Calculer aujourd'hui un hash sur un ancien fichier ne prouve pas qu'il n'a pas été altéré auparavant. Il faut identifier ces documents, les comparer à une source de référence fiable, consigner l'approbation, puis établir une nouvelle base d'intégrité.
 
 Le test dynamique route × permission × rôle est également ajouté ; ses deux exécutions CI sur `aaa52813` ont passé 5/5 jobs. Les commits RAG postérieurs restent en attente de leurs propres résultats CI.
+
+
+## Revue des ACL sur les rapports et preuves d'audit — 30 novembre 2026
+
+- La lecture d'une version de rapport et l'export PDF vérifient maintenant les droits GED de chaque document référencé dans l'instantané. L'instantané JSON immuable ne doit pas devenir un canal secondaire d'accès aux documents.
+- La consultation de l'historique d'un lien de preuve vérifie les droits sur le document lié avant de retourner les événements append-only.
+- Trois tests négatifs vérifient qu'un rôle sans accès au document reçoit 404 sur la version du rapport, le PDF et l'historique de preuve. La réponse 404 évite de révéler l'existence d'un document restreint.
+- Les documents attachés aux contrats et évaluations fournisseurs sont soumis à une vérification d'autorisation et d'intégrité SHA-256 ; les documents absents ou non accessibles sont refusés, et les empreintes manquantes/altérées entraînent un refus.
+- L'endpoint de répertoire des propriétaires de risques n'expose plus l'ensemble des utilisateurs actifs aux rôles non administrateurs ; il limite le résultat aux propriétaires effectivement référencés.
+
+**Preuve automatisée :** HEAD code `966b248d47559fd69b24b5cf8f15fdde677346fd`, workflow `46409590956`, 5/5 jobs réussis. Les contrôles intermédiaires `8365f0f2` et `9490050e` ont aussi obtenu 5/5 jobs (`46409494098`, `46409573367`).
+
+**Limites et risques résiduels :** la couverture négative ajoutée ne remplace pas une revue exhaustive IDOR sur chaque ressource métier, ni une vérification de la matrice d'exposition des champs des réponses API. La revue humaine indépendante, les tests d'intrusion, la recette CTF et la validation des ACL sur données représentatives restent requis. La Phase 0 reste ouverte.
