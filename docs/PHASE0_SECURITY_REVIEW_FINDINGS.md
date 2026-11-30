@@ -477,3 +477,21 @@ Correctif appliqué :
 - Structural follow-up: consider a normalized relational document-reference table for historical contract/assessment evidence. Do not remove the JSONB compatibility until historical snapshots have been migrated and reconciled.
 
 - La revue du modèle générique `EntityLink` a également identifié des relations typées `DOCUMENT` sans clé étrangère vers GED. La suppression refuse désormais les liens où le document est source ou cible (HTTP 409), avec tests unitaires et PostgreSQL couvrant les deux orientations.
+
+
+### GED reference inventory — reviewed source paths (2026-11-30)
+
+| Référence | Stockage | Protection de suppression |
+|---|---|---|
+| Contrat fournisseur courant | FK `SupplierContract.document_id` | PostgreSQL `ON DELETE RESTRICT` |
+| Version de contrat fournisseur | JSONB `SupplierContractVersion.snapshot.document_id` | Vérification GED dédiée, HTTP 409 |
+| Réponse d'évaluation fournisseur | JSONB `SupplierAssessment.answers[].evidence_document_id` | Vérification GED dédiée, HTTP 409 |
+| Preuve ISO | FK `IsoControlEvidence.document_id` | PostgreSQL `ON DELETE RESTRICT` et contrôle API |
+| Preuve d'audit | FK `AuditEvidenceLink.document_id` | PostgreSQL `ON DELETE RESTRICT` et contrôle API |
+| Vérification d'action | FK `ActionVerification.evidence_document_id` | PostgreSQL `ON DELETE RESTRICT` |
+| Relation générique | `EntityLink.source_id/target_id` avec type `DOCUMENT`, sans FK | Vérification GED dédiée sur les deux orientations, HTTP 409 |
+| Chunks RAG | FK `DocumentChunk.document_id` | Suppression en cascade contrôlée après vérification des références probantes |
+
+Les instantanés de rapports d'audit conservent également les références documentaires des preuves ; leur association source reste matérialisée par `AuditEvidenceLink`, dont la FK restrictive protège le document. La révocation d'une preuve ajoute un événement d'historique et ne supprime pas l'association source.
+
+Cette matrice résulte de la revue des modèles, des endpoints GED/fournisseurs/audits/actions et des services associés. Elle n'est pas une preuve d'absence de références introduites par des intégrations externes ou des écritures SQL hors application.
