@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import os
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
@@ -51,6 +52,7 @@ async def test_rag_indexing_and_document_deletion_are_serialized(monkeypatch):
                 filename=f"phase0-{document_id}.pdf",
                 content_text="alpha beta gamma",
                 file_data=b"%PDF-test",
+                file_sha256=hashlib.sha256(b"%PDF-test").hexdigest(),
                 file_size_kb=1,
                 mime_type="application/pdf",
                 is_indexed=False,
@@ -145,6 +147,7 @@ async def test_rag_index_rolls_back_chunk_replacement_when_audit_enqueue_fails(m
                 id=document_id, title="RAG audit rollback", doc_type="PROCEDURE",
                 filename=f"phase0-rag-audit-{document_id}.pdf",
                 content_text="new content to index", file_data=b"%PDF-test",
+                file_sha256=hashlib.sha256(b"%PDF-test").hexdigest(),
                 file_size_kb=1, mime_type="application/pdf", is_indexed=False,
             )
             setup.add(document)
