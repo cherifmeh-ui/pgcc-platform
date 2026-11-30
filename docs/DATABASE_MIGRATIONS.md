@@ -61,7 +61,7 @@ The initial schema uses the PostgreSQL `vector` type for document embeddings. Th
 - 0031_risk_action_restrict remplace la suppression en cascade du risque vers les plans d'action par une contrainte RESTRICT et retire le cascade delete-orphan ORM.
 - Le job PostgreSQL simule explicitement une base historique dont la FK action_items.risk_id est encore ON DELETE CASCADE, puis vérifie que la migration la remplace par RESTRICT.
 - Le test PostgreSQL dédié tente de supprimer un risque directement avec une action liée : l'opération est refusée et les deux lignes restent présentes.
-- La révision courante après migration est 0031_risk_action_restrict.
+- La révision 0031_risk_action_restrict protège la conservation des plans d'action. La tête de la chaîne Alembic est désormais 0048_audit_evidence_links ; voir l'état de chaîne et les preuves CI ci-dessous.
 
 
 ## État de la chaîne et preuve CI — 30 novembre 2026
