@@ -1,15 +1,18 @@
 """Initial API for audit programs, engagements and immutable scope entries."""
 from datetime import date, datetime, timezone
 from uuid import UUID
+import hashlib
+import json
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.encoders import jsonable_encoder
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_permission
 from app.core.database import get_db
-from app.models.audit import AuditEngagement, AuditFinding, AuditFindingDecision, AuditFindingEvent, AuditProgram, AuditScopeItem, AuditRecommendation, AuditRecommendationEvent
+from app.models.audit import AuditEngagement, AuditFinding, AuditFindingDecision, AuditFindingEvent, AuditProgram, AuditScopeItem, AuditRecommendation, AuditRecommendationEvent, AuditReportVersion, AuditReportVersionEvent
 from app.models.user import User
 from app.models.action_item import ActionItem
 from app.models.risk import Risk
@@ -21,7 +24,8 @@ from app.schemas.audit import (
     AuditScopeItemCreate, AuditScopeItemResponse,
     AuditRecommendationCreate, AuditRecommendationResponse,
     AuditRecommendationEventCreate, AuditRecommendationEventResponse,
-    AuditEngagementReportResponse,
+    AuditEngagementReportResponse, AuditReportVersionResponse,
+    AuditReportVersionEventCreate, AuditReportVersionEventResponse,
 )
 from app.services.security_logger import enqueue_audit_event
 
@@ -857,3 +861,188 @@ async def get_engagement_report(
             "overdue_recommendations": overdue_count,
         },
     }
+
+
+@router.post(
+    "/engagements/{engagement_id}/report-versions",
+    response_model=AuditReportVersionResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_engagement_report_version(
+    engagement_id: UUID,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("audits", "manage_report_versions"),
+):
+    """Freeze the current report into a content-addressed, immutable version."""
+    engagement = await db.scalar(
+        select(AuditEngagement).where(AuditEngagement.id == engagement_id).with_for_update()
+    )
+    if engagement is None:
+        raise HTTPException(status_code=404, detail="Mission d'audit introuvable.")
+
+    report = await get_engagement_report(
+        engagement_id=engagement_id, db=db, current_user=current_user
+    )
+    snapshot = jsonable_encoder(report)
+    canonical_snapshot = json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    digest = hashlib.sha256(canonical_snapshot.encode("utf-8")).hexdigest()
+    next_version = await db.scalar(
+        select(func.coalesce(func.max(AuditReportVersion.version_number), 0) + 1)
+        .where(AuditReportVersion.engagement_id == engagement_id)
+    )
+    version = AuditReportVersion(
+        engagement_id=engagement_id,
+        version_number=next_version,
+        snapshot=snapshot,
+        snapshot_sha256=digest,
+        created_by_id=current_user.id,
+    )
+    db.add(version)
+    try:
+        await db.flush()
+        event = AuditReportVersionEvent(
+            report_version_id=version.id,
+            sequence_number=1,
+            status="submitted_for_review",
+            comment="Version figée et soumise à revue indépendante.",
+            created_by_id=current_user.id,
+        )
+        db.add(event)
+        await enqueue_audit_event(
+            db,
+            user_email=current_user.email,
+            action="CREATE_AUDIT_REPORT_VERSION",
+            resource="audits",
+            resource_id=str(version.id),
+            details=f"Version {next_version} du rapport {engagement.reference} créée (SHA-256 {digest}).",
+            request=request,
+        )
+        await db.commit()
+        await db.refresh(version)
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail="Conflit lors de la création de la version du rapport.") from exc
+    except Exception:
+        await db.rollback()
+        raise
+    return version
+
+
+@router.get(
+    "/engagements/{engagement_id}/report-versions",
+    response_model=list[AuditReportVersionResponse],
+)
+async def list_engagement_report_versions(
+    engagement_id: UUID,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("audits", "read"),
+):
+    exists = await db.scalar(select(AuditEngagement.id).where(AuditEngagement.id == engagement_id))
+    if exists is None:
+        raise HTTPException(status_code=404, detail="Mission d'audit introuvable.")
+    result = await db.execute(
+        select(AuditReportVersion)
+        .where(AuditReportVersion.engagement_id == engagement_id)
+        .order_by(AuditReportVersion.version_number.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return result.scalars().all()
+
+
+@router.get(
+    "/report-versions/{report_version_id}/events",
+    response_model=list[AuditReportVersionEventResponse],
+)
+async def list_report_version_events(
+    report_version_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("audits", "read"),
+):
+    exists = await db.scalar(
+        select(AuditReportVersion.id).where(AuditReportVersion.id == report_version_id)
+    )
+    if exists is None:
+        raise HTTPException(status_code=404, detail="Version de rapport introuvable.")
+    result = await db.execute(
+        select(AuditReportVersionEvent)
+        .where(AuditReportVersionEvent.report_version_id == report_version_id)
+        .order_by(AuditReportVersionEvent.sequence_number)
+    )
+    return result.scalars().all()
+
+
+@router.post(
+    "/report-versions/{report_version_id}/events",
+    response_model=AuditReportVersionEventResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_report_version_event(
+    report_version_id: UUID,
+    payload: AuditReportVersionEventCreate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("audits", "review_report_versions"),
+):
+    version = await db.scalar(
+        select(AuditReportVersion)
+        .where(AuditReportVersion.id == report_version_id)
+        .with_for_update()
+    )
+    if version is None:
+        raise HTTPException(status_code=404, detail="Version de rapport introuvable.")
+    latest = await db.scalar(
+        select(AuditReportVersionEvent)
+        .where(AuditReportVersionEvent.report_version_id == report_version_id)
+        .order_by(AuditReportVersionEvent.sequence_number.desc())
+        .limit(1)
+    )
+    current_state = latest.status if latest is not None else None
+    transitions = {
+        "submitted_for_review": {"changes_requested", "approved", "rejected"},
+        "changes_requested": {"submitted_for_review"},
+        "approved": {"archived"},
+        "rejected": set(),
+        "archived": set(),
+    }
+    if payload.status not in transitions.get(current_state, set()):
+        raise HTTPException(status_code=409, detail=f"Transition impossible depuis '{current_state}'.")
+    if payload.status == "approved" and current_user.id == version.created_by_id:
+        raise HTTPException(status_code=403, detail="L'approbateur doit être différent de l'auteur de la version.")
+    if payload.status == "submitted_for_review" and current_user.id != version.created_by_id:
+        raise HTTPException(status_code=403, detail="Seul l'auteur peut soumettre à nouveau une version après corrections.")
+    next_sequence = await db.scalar(
+        select(func.coalesce(func.max(AuditReportVersionEvent.sequence_number), 0) + 1)
+        .where(AuditReportVersionEvent.report_version_id == report_version_id)
+    )
+    event = AuditReportVersionEvent(
+        report_version_id=report_version_id,
+        sequence_number=next_sequence,
+        status=payload.status,
+        comment=payload.comment.strip(),
+        created_by_id=current_user.id,
+    )
+    db.add(event)
+    try:
+        await db.flush()
+        await enqueue_audit_event(
+            db,
+            user_email=current_user.email,
+            action="UPDATE_AUDIT_REPORT_VERSION_STATE",
+            resource="audits",
+            resource_id=str(report_version_id),
+            details=f"Version {version.version_number}: {current_state} → {payload.status}",
+            request=request,
+        )
+        await db.commit()
+        await db.refresh(event)
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail="Conflit lors de l'enregistrement de l'événement de revue.") from exc
+    except Exception:
+        await db.rollback()
+        raise
+    return event
