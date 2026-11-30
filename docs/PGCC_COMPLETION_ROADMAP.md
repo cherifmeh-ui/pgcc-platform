@@ -358,3 +358,24 @@ L'espace Audit intègre désormais la gestion des recommandations : sélection e
 
 ### Rapport consolidé de mission d'audit
 Une API en lecture seule `GET /audits/engagements/{id}/report` assemble la mission, son périmètre, les constats, les réponses, les décisions indépendantes, les recommandations et leurs événements de suivi. Elle calcule les volumes par gravité et par statut ainsi que les recommandations en retard (hors recommandations clôturées), sans modifier les données métier. L'accès est soumis à `audits.read`. L'espace Audit présente une prévisualisation synthétique du rapport et les recommandations par constat. Des tests backend couvrent une mission vide, l'agrégation des historiques et le calcul des recommandations en retard ; le scénario navigateur couvre la génération d'un rapport avec recommandation acceptée. Le rapport est une vue consolidée de travail ; la mise en page PDF, la validation formelle, la signature et l'archivage contrôlé restent à développer.
+
+
+### Versionnement formel et circuit de revue du rapport d'audit (30 novembre 2026)
+
+Une première brique de formalisation est ajoutée avec la migration additive `0047_audit_report_versions` :
+
+- création d'un instantané JSONB du rapport consolidé, validé contre le schéma API avant persistance ;
+- numérotation séquentielle par mission, protégée par verrouillage de la mission pour éviter les collisions concurrentes ;
+- empreinte SHA-256 calculée sur une sérialisation JSON canonique, conservée avec l'instantané pour permettre les contrôles ultérieurs d'intégrité ;
+- version du rapport immuable au niveau PostgreSQL ; toute correction doit produire une nouvelle version ;
+- historique append-only des étapes `submitted_for_review`, `changes_requested`, `approved`, `rejected` et `archived` ;
+- approbation interdite à l'auteur de la version : un compte distinct doit approuver ; archivage autorisé uniquement après approbation ;
+- événements de création et de changement d'état consignés dans l'outbox d'audit ;
+- permissions distinctes de création de version et de revue, actuellement réservées au rôle administrateur en attendant validation de la matrice de délégation CTF ;
+- triggers d'immutabilité alignés entre migrations Alembic et schéma de développement.
+
+API ajoutées : `POST/GET /audits/engagements/{id}/report-versions`, `GET /audits/report-versions/{id}/events` et `POST /audits/report-versions/{id}/events`.
+
+**Limites explicites :** cette tranche fournit un instantané vérifiable et un workflow serveur, pas encore un PDF signé. La génération PDF, la signature électronique, le scellement/horodatage de confiance, les règles d'archivage légal, la gestion des pièces justificatives et l'interface de revue doivent être traités séparément. L'empreinte SHA-256 détecte une altération du contenu stocké si elle est recalculée et comparée ; elle ne constitue pas à elle seule une signature électronique ni une preuve de non-répudiation.
+
+**État :** code, migration, RBAC et tests ajoutés sur la branche de travail ; validation CI complète en attente. Ne pas fusionner avant réussite des contrôles et revue métier RSSI/Direction.
