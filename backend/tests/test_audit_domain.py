@@ -504,3 +504,71 @@ async def test_audit_engagement_report_returns_empty_mission_summary():
         "overdue_recommendations": 0,
     }
     assert report["generated_at"].tzinfo is not None
+
+
+@pytest.mark.asyncio
+async def test_audit_engagement_report_consolidates_recommendations_and_overdue_state():
+    from datetime import date, datetime, timedelta, timezone
+    from types import SimpleNamespace
+    from app.api.v1.endpoints import audits
+    from app.models.user import User
+
+    now = datetime.now(timezone.utc)
+    engagement_id, finding_id, recommendation_id = uuid4(), uuid4(), uuid4()
+    engagement = SimpleNamespace(
+        id=engagement_id, program_id=None, reference="AUD-REPORT-002",
+        title="Audit sécurité", audit_type="Réglementaire", objectives="Vérifier les contrôles",
+        criteria="Référentiel ANCS", methodology="Entretiens et tests", planned_start=None,
+        planned_end=None, lead_auditor_id=None, created_by_id=uuid4(), status="in_progress",
+        created_at=now, updated_at=now,
+    )
+    finding = SimpleNamespace(
+        id=finding_id, engagement_id=engagement_id, reference="F-001",
+        title="Revue des accès", severity="critical", criteria="Contrôle des accès",
+        condition="Les comptes ne font pas l'objet de revues périodiques.",
+        cause=None, consequence=None, created_by_id=uuid4(), created_at=now,
+    )
+    response = SimpleNamespace(
+        id=uuid4(), finding_id=finding_id, event_type="management_response",
+        sequence_number=1, content="Une revue trimestrielle sera instaurée.",
+        created_by_id=uuid4(), created_at=now,
+    )
+    recommendation = SimpleNamespace(
+        id=recommendation_id, finding_id=finding_id, reference="REC-001",
+        title="Formaliser la revue", description="Définir et tracer la revue trimestrielle.",
+        priority="high", owner_id=None, due_date=date.today() - timedelta(days=1),
+        risk_id=None, action_item_id=None, created_by_id=uuid4(), created_at=now,
+    )
+    recommendation_event = SimpleNamespace(
+        id=uuid4(), recommendation_id=recommendation_id, sequence_number=1,
+        status="in_progress", comment="Plan de traitement lancé.",
+        created_by_id=uuid4(), created_at=now,
+    )
+
+    def result(items):
+        mocked = Mock()
+        mocked.scalars.return_value.all.return_value = items
+        return mocked
+
+    db = Mock()
+    db.scalar = AsyncMock(return_value=engagement)
+    db.execute = AsyncMock(side_effect=[
+        result([]), result([finding]), result([response]), result([]),
+        result([recommendation]), result([recommendation_event]),
+    ])
+    actor = User(
+        id=uuid4(), email="auditor@example.invalid", full_name="Auditor",
+        role="auditor", password_hash="not-used", is_active=True,
+    )
+
+    report = await audits.get_engagement_report(
+        engagement_id=engagement_id, db=db, current_user=actor
+    )
+
+    assert report["summary"]["findings_total"] == 1
+    assert report["summary"]["findings_by_severity"]["critical"] == 1
+    assert report["summary"]["recommendations_total"] == 1
+    assert report["summary"]["recommendations_by_status"]["in_progress"] == 1
+    assert report["summary"]["overdue_recommendations"] == 1
+    assert report["findings"][0]["events"][0]["sequence_number"] == 1
+    assert report["findings"][0]["recommendations"][0]["events"][0]["status"] == "in_progress"
