@@ -1,11 +1,11 @@
 """Protect corrective-action effectiveness verification history.
 
-Revision ID: 0045_action_verifications_append_only
+Revision ID: 0045_action_verif_append
 Revises: 0044_finding_event_seq
 """
 from alembic import op
 
-revision = "0045_action_verifications_append_only"
+revision = "0045_action_verif_append"
 down_revision = "0044_finding_event_seq"
 branch_labels = None
 depends_on = None
