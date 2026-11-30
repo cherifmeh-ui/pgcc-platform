@@ -8,14 +8,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_permission
 from app.core.database import get_db
-from app.models.audit import AuditEngagement, AuditFinding, AuditFindingDecision, AuditFindingEvent, AuditProgram, AuditScopeItem
+from app.models.audit import AuditEngagement, AuditFinding, AuditFindingDecision, AuditFindingEvent, AuditProgram, AuditScopeItem, AuditRecommendation, AuditRecommendationEvent
 from app.models.user import User
+from app.models.action_item import ActionItem
+from app.models.risk import Risk
 from app.schemas.audit import (
     AuditEngagementCreate, AuditEngagementResponse,
     AuditFindingCreate, AuditFindingResponse, AuditFindingEventCreate, AuditFindingEventResponse,
     AuditFindingDecisionCreate, AuditFindingDecisionResponse,
     AuditProgramCreate, AuditProgramResponse,
     AuditScopeItemCreate, AuditScopeItemResponse,
+    AuditRecommendationCreate, AuditRecommendationResponse,
+    AuditRecommendationEventCreate, AuditRecommendationEventResponse,
 )
 from app.services.security_logger import enqueue_audit_event
 
@@ -519,3 +523,205 @@ async def decide_finding_response(
         await db.rollback()
         raise
     return decision
+
+
+@router.get(
+    "/findings/{finding_id}/recommendations",
+    response_model=list[AuditRecommendationResponse],
+)
+async def list_finding_recommendations(
+    finding_id: UUID,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("audits", "read"),
+):
+    exists = await db.scalar(select(AuditFinding.id).where(AuditFinding.id == finding_id))
+    if exists is None:
+        raise HTTPException(status_code=404, detail="Constat d'audit introuvable.")
+    result = await db.execute(
+        select(AuditRecommendation)
+        .where(AuditRecommendation.finding_id == finding_id)
+        .order_by(AuditRecommendation.created_at, AuditRecommendation.reference)
+        .limit(limit)
+        .offset(offset)
+    )
+    return result.scalars().all()
+
+
+@router.post(
+    "/findings/{finding_id}/recommendations",
+    response_model=AuditRecommendationResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_finding_recommendation(
+    finding_id: UUID,
+    payload: AuditRecommendationCreate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("audits", "manage_recommendations"),
+):
+    finding = await db.scalar(
+        select(AuditFinding).where(AuditFinding.id == finding_id).with_for_update()
+    )
+    if finding is None:
+        raise HTTPException(status_code=404, detail="Constat d'audit introuvable.")
+
+    if payload.owner_id is not None:
+        owner_exists = await db.scalar(
+            select(User.id).where(User.id == payload.owner_id, User.is_active.is_(True))
+        )
+        if owner_exists is None:
+            raise HTTPException(status_code=400, detail="Le responsable désigné n'existe pas ou son compte est inactif.")
+
+    if payload.risk_id is not None:
+        risk_exists = await db.scalar(select(Risk.id).where(Risk.id == payload.risk_id))
+        if risk_exists is None:
+            raise HTTPException(status_code=400, detail="Le risque associé est introuvable.")
+
+    if payload.action_item_id is not None:
+        linked_action = await db.scalar(
+            select(ActionItem).where(ActionItem.id == payload.action_item_id)
+        )
+        if linked_action is None:
+            raise HTTPException(status_code=400, detail="L'action corrective associée est introuvable.")
+        if linked_action.risk_id != payload.risk_id:
+            raise HTTPException(
+                status_code=400,
+                detail="L'action corrective doit être rattachée au même risque que la recommandation.",
+            )
+
+    recommendation = AuditRecommendation(
+        finding_id=finding_id,
+        **payload.model_dump(),
+        created_by_id=current_user.id,
+    )
+    db.add(recommendation)
+    try:
+        await db.flush()
+        await enqueue_audit_event(
+            db,
+            user_email=current_user.email,
+            action="CREATE_AUDIT_RECOMMENDATION",
+            resource="audits",
+            resource_id=str(recommendation.id),
+            details=f"Recommandation {recommendation.reference} créée pour le constat {finding.reference}",
+            request=request,
+        )
+        await db.commit()
+        await db.refresh(recommendation)
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="La référence de recommandation existe déjà pour ce constat ou une contrainte d'intégrité est invalide.",
+        ) from exc
+    except Exception:
+        await db.rollback()
+        raise
+    return recommendation
+
+
+@router.get(
+    "/recommendations/{recommendation_id}/events",
+    response_model=list[AuditRecommendationEventResponse],
+)
+async def list_recommendation_events(
+    recommendation_id: UUID,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("audits", "read"),
+):
+    exists = await db.scalar(
+        select(AuditRecommendation.id).where(AuditRecommendation.id == recommendation_id)
+    )
+    if exists is None:
+        raise HTTPException(status_code=404, detail="Recommandation d'audit introuvable.")
+    result = await db.execute(
+        select(AuditRecommendationEvent)
+        .where(AuditRecommendationEvent.recommendation_id == recommendation_id)
+        .order_by(AuditRecommendationEvent.sequence_number)
+        .limit(limit)
+        .offset(offset)
+    )
+    return result.scalars().all()
+
+
+@router.post(
+    "/recommendations/{recommendation_id}/events",
+    response_model=AuditRecommendationEventResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_recommendation_event(
+    recommendation_id: UUID,
+    payload: AuditRecommendationEventCreate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("audits", "manage_recommendations"),
+):
+    recommendation = await db.scalar(
+        select(AuditRecommendation)
+        .where(AuditRecommendation.id == recommendation_id)
+        .with_for_update()
+    )
+    if recommendation is None:
+        raise HTTPException(status_code=404, detail="Recommandation d'audit introuvable.")
+
+    latest_event = await db.scalar(
+        select(AuditRecommendationEvent)
+        .where(AuditRecommendationEvent.recommendation_id == recommendation_id)
+        .order_by(AuditRecommendationEvent.sequence_number.desc())
+        .limit(1)
+    )
+    current_status = latest_event.status if latest_event is not None else "open"
+    allowed_transitions = {
+        "open": {"accepted", "rejected", "in_progress"},
+        "accepted": {"rejected", "in_progress"},
+        "rejected": {"reopened"},
+        "in_progress": {"rejected", "implemented"},
+        "implemented": {"in_progress", "verified"},
+        "verified": {"reopened", "closed"},
+        "closed": {"reopened"},
+    }
+    if payload.status not in allowed_transitions.get(current_status, set()):
+        raise HTTPException(
+            status_code=409,
+            detail=f"Transition impossible de '{current_status}' vers '{payload.status}'.",
+        )
+
+    next_sequence = await db.scalar(
+        select(func.coalesce(func.max(AuditRecommendationEvent.sequence_number), 0) + 1)
+        .where(AuditRecommendationEvent.recommendation_id == recommendation_id)
+    )
+    event = AuditRecommendationEvent(
+        recommendation_id=recommendation_id,
+        sequence_number=next_sequence,
+        status=payload.status,
+        comment=payload.comment.strip(),
+        created_by_id=current_user.id,
+    )
+    db.add(event)
+    try:
+        await db.flush()
+        await enqueue_audit_event(
+            db,
+            user_email=current_user.email,
+            action="UPDATE_AUDIT_RECOMMENDATION_STATUS",
+            resource="audits",
+            resource_id=str(recommendation_id),
+            details=f"Recommandation {recommendation.reference}: {current_status} → {payload.status}",
+            request=request,
+        )
+        await db.commit()
+        await db.refresh(event)
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="L'événement de suivi ne respecte pas les contraintes d'intégrité.",
+        ) from exc
+    except Exception:
+        await db.rollback()
+        raise
+    return event
