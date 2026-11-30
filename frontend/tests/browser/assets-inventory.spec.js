@@ -401,22 +401,43 @@ test('admin manages asset relationships and reviews supplier and risk impact', a
   await expect(page.getByText('RISK-001 — Risque de compromission du serveur')).toBeVisible();
   await expect(page.locator('.relations').getByText('depends_on')).toBeVisible();
 
-  const relationRequest = page.waitForRequest((request) =>
-    request.method() === 'POST' &&
-    new URL(request.url()).pathname.endsWith('/assets/' + assetOne.id + '/relationships')
+  const waitForRelationRefresh = () => Promise.all([
+    page.waitForResponse((response) =>
+      response.request().method() === 'GET' &&
+      new URL(response.url()).pathname.endsWith('/suppliers/assets/' + assetOne.id + '/suppliers')
+    ),
+    page.waitForResponse((response) =>
+      response.request().method() === 'GET' &&
+      new URL(response.url()).pathname.endsWith('/assets/' + assetOne.id + '/risks')
+    ),
+    page.waitForResponse((response) =>
+      response.request().method() === 'GET' &&
+      new URL(response.url()).pathname.endsWith('/risks/')
+    ),
+    page.waitForResponse((response) =>
+      response.request().method() === 'GET' &&
+      new URL(response.url()).pathname.endsWith('/assets/' + assetOne.id + '/relationships')
+    ),
+  ]);
+
+  const relationResponse = page.waitForResponse((response) =>
+    response.request().method() === 'POST' &&
+    new URL(response.url()).pathname.endsWith('/assets/' + assetOne.id + '/relationships')
   );
+  const relationRefresh = waitForRelationRefresh();
   await page.getByLabel('Actif cible').selectOption(assetTwo.id);
   await page.getByRole('button', { name: 'Ajouter la relation' }).click();
-  await relationRequest;
+  await Promise.all([relationResponse, relationRefresh]);
 
-  const riskRequest = page.waitForRequest((request) =>
-    request.method() === 'POST' &&
-    new URL(request.url()).pathname.endsWith('/assets/' + assetOne.id + '/risks')
+  const riskResponse = page.waitForResponse((response) =>
+    response.request().method() === 'POST' &&
+    new URL(response.url()).pathname.endsWith('/assets/' + assetOne.id + '/risks')
   );
+  const riskRefresh = waitForRelationRefresh();
   await page.getByLabel('Risque à associer').selectOption('00000000-0000-0000-0000-000000000402');
   await page.getByPlaceholder('Pourquoi cet actif est concerné ?').fill('Dépendance métier directe');
   await page.getByRole('button', { name: 'Associer le risque' }).click();
-  await riskRequest;
+  await Promise.all([riskResponse, riskRefresh]);
 
   await page.getByRole('button', { name: 'Fermer' }).click();
   // Wait for Vue to remove the relation modal before interacting with the page beneath it.
