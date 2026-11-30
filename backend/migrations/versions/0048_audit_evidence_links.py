@@ -33,6 +33,10 @@ def upgrade() -> None:
             "btrim(rationale) <> ''",
             name="ck_audit_evidence_links_rationale_nonblank",
         ),
+        sa.CheckConstraint(
+            "length(file_sha256) = 64",
+            name="ck_audit_evidence_links_sha256_length",
+        ),
         sa.ForeignKeyConstraint(["engagement_id"], ["audit_engagements.id"], ondelete="RESTRICT"),
         sa.ForeignKeyConstraint(["document_id"], ["documents.id"], ondelete="RESTRICT"),
         sa.ForeignKeyConstraint(["finding_id"], ["audit_findings.id"], ondelete="RESTRICT"),
