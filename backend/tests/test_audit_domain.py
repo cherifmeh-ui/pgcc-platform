@@ -443,3 +443,64 @@ async def test_recommendation_status_transition_is_serialized_and_validated(monk
     assert result.status == "accepted"
     db.commit.assert_awaited_once()
 
+
+
+@pytest.mark.asyncio
+async def test_audit_engagement_report_returns_empty_mission_summary():
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from app.api.v1.endpoints import audits
+    from app.models.user import User
+
+    engagement_id = uuid4()
+    engagement = SimpleNamespace(
+        id=engagement_id,
+        program_id=None,
+        reference="AUD-REPORT-001",
+        title="Revue de sécurité",
+        audit_type="Interne",
+        objectives=None,
+        criteria=None,
+        methodology=None,
+        planned_start=None,
+        planned_end=None,
+        lead_auditor_id=None,
+        created_by_id=uuid4(),
+        status="in_progress",
+        created_at=datetime.now(timezone.utc),
+        updated_at=datetime.now(timezone.utc),
+    )
+    empty_result = Mock()
+    empty_result.scalars.return_value.all.return_value = []
+    db = Mock()
+    db.scalar = AsyncMock(return_value=engagement)
+    db.execute = AsyncMock(side_effect=[empty_result, empty_result])
+    actor = User(
+        id=uuid4(),
+        email="auditor@example.invalid",
+        full_name="Auditor",
+        role="auditor",
+        password_hash="not-used",
+        is_active=True,
+    )
+
+    report = await audits.get_engagement_report(
+        engagement_id=engagement_id,
+        db=db,
+        current_user=actor,
+    )
+
+    assert report["engagement"].id == engagement_id
+    assert report["scope_items"] == []
+    assert report["findings"] == []
+    assert report["summary"] == {
+        "findings_total": 0,
+        "findings_by_severity": {"low": 0, "moderate": 0, "high": 0, "critical": 0},
+        "recommendations_total": 0,
+        "recommendations_by_status": {
+            "open": 0, "accepted": 0, "rejected": 0, "in_progress": 0,
+            "implemented": 0, "verified": 0, "closed": 0, "reopened": 0,
+        },
+        "overdue_recommendations": 0,
+    }
+    assert report["generated_at"].tzinfo is not None
