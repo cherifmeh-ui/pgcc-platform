@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException, Request
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.api.v1.endpoints.documents import delete_document
@@ -159,6 +159,11 @@ async def test_ged_delete_is_blocked_by_historical_supplier_contract_version_sna
             assert stored_contract.document_id == current_document_id
     finally:
         async with sessions() as cleanup:
+            # This isolated PostgreSQL test role owns the test schema. Bypass
+            # append-only triggers only inside this cleanup transaction so
+            # immutable history can be removed after assertions without
+            # weakening production/application deletion paths.
+            await cleanup.execute(text("SET LOCAL session_replication_role = replica"))
             if contract is not None:
                 await cleanup.execute(
                     delete(SupplierContractVersion).where(SupplierContractVersion.contract_id == contract.id)
