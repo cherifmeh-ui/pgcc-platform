@@ -444,3 +444,112 @@ async def test_audit_recommendations_and_follow_up_events_are_immutable():
             await outer.rollback()
     finally:
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_audit_report_versions_and_review_events_are_immutable():
+    from app.models.audit import AuditReportVersion, AuditReportVersionEvent
+    import hashlib
+    import json
+
+    engine = create_async_engine(DATABASE_URL, pool_size=2, max_overflow=0)
+    try:
+        async with engine.connect() as connection:
+            outer = await connection.begin()
+            sessions = async_sessionmaker(
+                bind=connection,
+                expire_on_commit=False,
+                join_transaction_mode="create_savepoint",
+            )
+            marker = uuid4().hex
+            async with sessions() as session:
+                actor = User(
+                    email=f"audit-report-version-{marker}@example.invalid",
+                    full_name="Audit report version integration test",
+                    role="admin",
+                    password_hash="not-used",
+                    is_active=True,
+                )
+                session.add(actor)
+                await session.flush()
+                program = AuditProgram(
+                    code=f"RPT-{marker[:12]}",
+                    title="Report version programme fixture",
+                    created_by_id=actor.id,
+                )
+                session.add(program)
+                await session.flush()
+                engagement = AuditEngagement(
+                    program_id=program.id,
+                    reference=f"RPT-M-{marker[:12]}",
+                    title="Report version mission fixture",
+                    created_by_id=actor.id,
+                )
+                session.add(engagement)
+                await session.flush()
+
+                snapshot = {
+                    "engagement": {"reference": engagement.reference},
+                    "findings": [],
+                    "summary": {"findings_total": 0},
+                }
+                canonical = json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+                digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+                version = AuditReportVersion(
+                    engagement_id=engagement.id,
+                    version_number=1,
+                    snapshot=snapshot,
+                    snapshot_sha256=digest,
+                    created_by_id=actor.id,
+                )
+                session.add(version)
+                await session.flush()
+                event = AuditReportVersionEvent(
+                    report_version_id=version.id,
+                    sequence_number=1,
+                    status="submitted_for_review",
+                    comment="Version soumise à revue indépendante.",
+                    created_by_id=actor.id,
+                )
+                session.add(event)
+                await session.flush()
+                version_id, event_id = version.id, event.id
+
+                with pytest.raises(DBAPIError, match="immutable"):
+                    async with session.begin_nested():
+                        await session.execute(
+                            update(AuditReportVersion)
+                            .where(AuditReportVersion.id == version_id)
+                            .values(snapshot={"engagement": {"reference": "tampered"}})
+                        )
+
+                with pytest.raises(DBAPIError, match="immutable"):
+                    async with session.begin_nested():
+                        await session.execute(
+                            delete(AuditReportVersion).where(AuditReportVersion.id == version_id)
+                        )
+
+                with pytest.raises(DBAPIError, match="append-only"):
+                    async with session.begin_nested():
+                        await session.execute(
+                            update(AuditReportVersionEvent)
+                            .where(AuditReportVersionEvent.id == event_id)
+                            .values(comment="Historique altéré")
+                        )
+
+                with pytest.raises(DBAPIError, match="append-only"):
+                    async with session.begin_nested():
+                        await session.execute(
+                            delete(AuditReportVersionEvent).where(
+                                AuditReportVersionEvent.id == event_id
+                            )
+                        )
+
+                persisted = await session.scalar(
+                    select(AuditReportVersion).where(AuditReportVersion.id == version_id)
+                )
+                assert persisted.snapshot_sha256 == digest
+                assert persisted.snapshot == snapshot
+            await outer.rollback()
+    finally:
+        await engine.dispose()
