@@ -1760,6 +1760,35 @@ async def update_supplier_contract(
     db: AsyncSession = Depends(get_db),
     current_user: User = require_permission("suppliers", "manage_contracts"),
 ):
+    # Read the current document reference first, without locking the contract row.
+    # GED rows are locked before the contract row to keep a consistent lock order
+    # with document deletion (document -> FK-referencing contract).
+    initial_result = await db.execute(
+        select(SupplierContract).where(
+            SupplierContract.id == contract_id,
+            SupplierContract.supplier_id == supplier_id,
+        )
+    )
+    initial_contract = initial_result.scalar_one_or_none()
+    if initial_contract is None:
+        raise HTTPException(status_code=404, detail="Contrat fournisseur introuvable")
+    requested_changes = data.model_dump(exclude_unset=True)
+    change_reason = requested_changes.pop("change_reason", None)
+    proposed_document_id = requested_changes.get("document_id", initial_contract.document_id)
+    historical_document_ids = (
+        [initial_contract.document_id]
+        if initial_contract.document_id is not None
+        and initial_contract.document_id != proposed_document_id
+        else []
+    )
+    if proposed_document_id is not None or historical_document_ids:
+        await _ensure_supplier_documents_linkable(
+            db,
+            [proposed_document_id] if proposed_document_id is not None else [],
+            current_user,
+            lock_document_ids=historical_document_ids,
+        )
+
     result = await db.execute(
         select(SupplierContract)
         .where(
@@ -1771,16 +1800,17 @@ async def update_supplier_contract(
     contract = result.scalar_one_or_none()
     if contract is None:
         raise HTTPException(status_code=404, detail="Contrat fournisseur introuvable")
-    changes = data.model_dump(exclude_unset=True)
-    change_reason = changes.pop("change_reason", None)
-    if not changes:
-        raise HTTPException(status_code=422, detail="Aucune modification contractuelle à enregistrer")
+    if contract.document_id != initial_contract.document_id:
+        raise HTTPException(
+            status_code=409,
+            detail="Le contrat a été modifié simultanément ; rechargez-le avant de réessayer.",
+        )
     changes = {
-        field: value for field, value in changes.items()
+        field: value for field, value in requested_changes.items()
         if getattr(contract, field) != value
     }
     if not changes:
-        raise HTTPException(status_code=422, detail="Les valeurs fournies sont identiques au contrat actuel")
+        raise HTTPException(status_code=422, detail="Aucune modification contractuelle à enregistrer ou valeurs identiques")
     proposed_start = changes.get("start_date", contract.start_date)
     proposed_end = changes.get("end_date", contract.end_date)
     if proposed_end is not None and proposed_end < proposed_start:
@@ -1789,20 +1819,6 @@ async def update_supplier_contract(
         owner = await db.execute(select(User.id).where(User.id == changes["internal_owner_id"], User.is_active.is_(True)))
         if owner.scalar_one_or_none() is None:
             raise HTTPException(status_code=422, detail="Responsable contractuel introuvable ou inactif")
-    previous_document_id = contract.document_id
-    proposed_document_id = changes.get("document_id", previous_document_id)
-    historical_document_ids = (
-        [previous_document_id]
-        if previous_document_id is not None and previous_document_id != proposed_document_id
-        else []
-    )
-    if proposed_document_id is not None or historical_document_ids:
-        await _ensure_supplier_documents_linkable(
-            db,
-            [proposed_document_id] if proposed_document_id is not None else [],
-            current_user,
-            lock_document_ids=historical_document_ids,
-        )
     for field, value in changes.items():
         setattr(contract, field, value)
     try:
