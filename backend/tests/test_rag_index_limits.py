@@ -63,3 +63,4 @@ async def test_index_document_fails_closed_when_source_integrity_is_unverifiable
 
     generate.assert_not_awaited()
     db.commit.assert_not_awaited()
+    db.rollback.assert_awaited_once()
