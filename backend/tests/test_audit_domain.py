@@ -751,3 +751,38 @@ async def test_audit_report_version_freezes_validated_snapshot_and_hash(monkeypa
     assert created_event.status == "submitted_for_review"
     assert created_event.sequence_number == 1
     db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_audit_report_version_integrity_endpoint_detects_snapshot_tampering():
+    import hashlib
+    import json
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from app.api.v1.endpoints import audits
+    from app.models.user import User
+
+    snapshot = {"engagement": {"reference": "AUD-INTEGRITY-001"}, "findings": []}
+    canonical = json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    version = SimpleNamespace(
+        id=uuid4(), engagement_id=uuid4(), version_number=1, snapshot=snapshot,
+        snapshot_sha256=digest, created_by_id=uuid4(), created_at=datetime.now(timezone.utc),
+    )
+    actor = User(
+        id=uuid4(), email="integrity-reader@example.invalid", full_name="Integrity reader",
+        role="auditor", password_hash="not-used", is_active=True,
+    )
+    db = Mock()
+    db.scalar = AsyncMock(return_value=version)
+
+    valid = await audits.get_report_version(
+        report_version_id=version.id, db=db, current_user=actor
+    )
+    assert valid["integrity_valid"] is True
+
+    version.snapshot = {"engagement": {"reference": "TAMPERED"}, "findings": []}
+    invalid = await audits.get_report_version(
+        report_version_id=version.id, db=db, current_user=actor
+    )
+    assert invalid["integrity_valid"] is False
