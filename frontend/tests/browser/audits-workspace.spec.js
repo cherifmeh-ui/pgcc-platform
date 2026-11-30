@@ -202,7 +202,20 @@ test('audit workspace creates a program, an engagement and an immutable scope en
   await expect(findingPanel.getByText('Le périmètre de contrôle doit être précisé.')).toBeVisible();
   await findingPanel.getByRole('combobox', { name: 'Décision' }).selectOption('accepted');
   await findingPanel.getByLabel('Motif de décision').fill('La réponse est documentée et vérifiable.');
+  const decisionsReload = page.waitForResponse((response) =>
+    response.request().method() === 'GET' &&
+    new URL(response.url()).pathname === '/api/v1/audits/findings/f3a50b48-0a17-4c4b-93d2-7f1b0a0a0004/decisions'
+  );
   await findingPanel.getByRole('button', { name: 'Enregistrer la décision' }).click();
+  const decisionsResponse = await decisionsReload;
+  expect(decisionsResponse.ok()).toBeTruthy();
+  expect(await decisionsResponse.json()).toEqual([
+    expect.objectContaining({
+      decision: 'accepted',
+      response_event_id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0005',
+      rationale: 'La réponse est documentée et vérifiable.',
+    }),
+  ]);
   await expect(findingPanel.getByText('La réponse est documentée et vérifiable.')).toBeVisible();
   await expect(findingPanel.locator('.finding-decisions').getByText('Réponse acceptée', { exact: true })).toBeVisible();
   await expect(findingPanel.getByRole('button', { name: 'Enregistrer la décision' })).toHaveCount(0);
