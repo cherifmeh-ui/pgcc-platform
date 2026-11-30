@@ -472,6 +472,7 @@ async def test_audit_engagement_report_returns_empty_mission_summary():
     )
     empty_result = Mock()
     empty_result.scalars.return_value.all.return_value = []
+    empty_result.all.return_value = []
     db = Mock()
     db.scalar = AsyncMock(return_value=engagement)
     db.execute = AsyncMock(side_effect=[empty_result, empty_result, empty_result])
@@ -550,6 +551,7 @@ async def test_audit_engagement_report_consolidates_recommendations_and_overdue_
     def result(items):
         mocked = Mock()
         mocked.scalars.return_value.all.return_value = items
+        mocked.all.return_value = items
         return mocked
 
     db = Mock()
@@ -613,7 +615,7 @@ def test_audit_report_version_contracts_permissions_and_migration():
     assert "L'approbateur doit être différent de l'auteur" in endpoint
     assert "trg_audit_report_versions_immutable" in main
     assert "trg_audit_report_version_events_append_only" in main
-    assert '0047_audit_report_versions' in workflow
+    assert '0048_audit_evidence_links' in workflow
 
 
 @pytest.mark.asyncio
@@ -787,7 +789,7 @@ async def test_audit_report_version_integrity_endpoint_detects_snapshot_tamperin
 
     version.snapshot = {"engagement": {"reference": "TAMPERED"}, "findings": []}
     invalid = await audits.get_report_version(
-        report_version_id=version.id, db=db, current_user=actor
+        report_version_id=version.id, request=None, db=db, current_user=actor
     )
     assert invalid["integrity_valid"] is False
 
@@ -884,7 +886,7 @@ async def test_audit_report_pdf_requires_approval_and_valid_integrity(monkeypatc
     ])
     with pytest.raises(HTTPException) as pending:
         await audits.download_approved_report_pdf(
-            report_version_id=version.id, db=db, current_user=actor
+            report_version_id=version.id, request=None, db=db, current_user=actor
         )
     assert pending.value.status_code == 409
 
@@ -894,7 +896,7 @@ async def test_audit_report_pdf_requires_approval_and_valid_integrity(monkeypatc
     ])
     with pytest.raises(HTTPException) as tampered:
         await audits.download_approved_report_pdf(
-            report_version_id=version.id, db=db, current_user=actor
+            report_version_id=version.id, request=None, db=db, current_user=actor
         )
     assert tampered.value.status_code == 409
 
@@ -918,7 +920,7 @@ async def test_audit_report_pdf_requires_approval_and_valid_integrity(monkeypatc
     db.rollback = AsyncMock()
     monkeypatch.setattr(audits, "enqueue_audit_event", AsyncMock())
     response = await audits.download_approved_report_pdf(
-        report_version_id=version.id, db=db, current_user=actor
+        report_version_id=version.id, request=None, db=db, current_user=actor
     )
     db.commit.assert_awaited_once()
     assert response.media_type == "application/pdf"
@@ -1216,7 +1218,7 @@ async def test_approved_pdf_is_blocked_when_linked_document_changes_after_snapsh
 
     with pytest.raises(HTTPException) as error:
         await audits.download_approved_report_pdf(
-            report_version_id=version.id, db=db, current_user=actor
+            report_version_id=version.id, request=None, db=db, current_user=actor
         )
     assert error.value.status_code == 409
     assert "preuve documentaire active" in error.value.detail
