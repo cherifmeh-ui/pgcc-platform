@@ -7,13 +7,12 @@ from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException, Request
-from sqlalchemy import delete, update, select
+from sqlalchemy import delete, update, select, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.models.action_item import ActionItem
 from app.models.risk import Risk
-from app.models.risk_lifecycle import RiskStatusEvent
 from app.api.v1.endpoints import risks as risks_endpoint
 from app.schemas.risk_lifecycle import RiskStatusTransitionCreate
 from app.models.risk_lifecycle import (
@@ -357,6 +356,7 @@ async def test_concurrent_status_transitions_are_serialized_by_postgres_row_lock
             assert events[0].reason == "Démarrage du plan de traitement validé."
     finally:
         async with sessions() as cleanup:
+            await cleanup.execute(text("SET LOCAL session_replication_role = replica"))
             await cleanup.execute(
                 delete(RiskStatusEvent).where(RiskStatusEvent.risk_id == risk_id)
             )
