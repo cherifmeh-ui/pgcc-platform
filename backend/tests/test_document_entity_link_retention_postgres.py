@@ -42,6 +42,7 @@ async def test_ged_delete_is_blocked_by_generic_entity_link_document_reference()
     actor_id = uuid4()
     document_id = uuid4()
     entity_link_id = uuid4()
+    target_entity_link_id = uuid4()
     try:
         async with sessions() as setup:
             actor = User(
@@ -62,7 +63,7 @@ async def test_ged_delete_is_blocked_by_generic_entity_link_document_reference()
                 file_data=b"%PDF-1.7 entity link",
                 file_sha256="3" * 64,
             )
-            link = EntityLink(
+            source_link = EntityLink(
                 id=entity_link_id,
                 source_id=document_id,
                 source_type=EntityType.DOCUMENT,
@@ -71,7 +72,16 @@ async def test_ged_delete_is_blocked_by_generic_entity_link_document_reference()
                 link_type=LinkType.REFERENCES,
                 confidence_score=100,
             )
-            setup.add_all([actor, document, link])
+            target_link = EntityLink(
+                id=target_entity_link_id,
+                source_id=uuid4(),
+                source_type=EntityType.RISK,
+                target_id=document_id,
+                target_type=EntityType.DOCUMENT,
+                link_type=LinkType.REFERENCES,
+                confidence_score=100,
+            )
+            setup.add_all([actor, document, source_link, target_link])
             await setup.commit()
 
         async with sessions() as db:
@@ -90,9 +100,10 @@ async def test_ged_delete_is_blocked_by_generic_entity_link_document_reference()
         async with sessions() as verify:
             assert await verify.get(Document, document_id) is not None
             assert await verify.get(EntityLink, entity_link_id) is not None
+            assert await verify.get(EntityLink, target_entity_link_id) is not None
     finally:
         async with sessions() as cleanup:
-            await cleanup.execute(delete(EntityLink).where(EntityLink.id == entity_link_id))
+            await cleanup.execute(delete(EntityLink).where(EntityLink.id.in_([entity_link_id, target_entity_link_id])))
             await cleanup.execute(delete(Document).where(Document.id == document_id))
             await cleanup.execute(delete(User).where(User.id == actor_id))
             await cleanup.commit()
