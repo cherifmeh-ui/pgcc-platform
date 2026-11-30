@@ -309,3 +309,57 @@ class AuditReportVersionEventResponse(BaseModel):
 
 class AuditReportVersionDetailResponse(AuditReportVersionResponse):
     integrity_valid: bool
+
+
+class AuditEvidenceLinkCreate(BaseModel):
+    document_id: UUID
+    finding_id: UUID | None = None
+    recommendation_id: UUID | None = None
+    rationale: str = Field(min_length=3, max_length=10000)
+
+    @model_validator(mode="after")
+    def validate_target_and_rationale(self):
+        if self.finding_id is not None and self.recommendation_id is not None:
+            raise ValueError("Une preuve ne peut être rattachée qu'à un constat ou à une recommandation.")
+        if not self.rationale.strip():
+            raise ValueError("La justification du rattachement ne peut pas être vide.")
+        return self
+
+
+class AuditEvidenceLinkResponse(BaseModel):
+    id: UUID
+    engagement_id: UUID
+    document_id: UUID
+    finding_id: UUID | None
+    recommendation_id: UUID | None
+    rationale: str
+    created_by_id: UUID
+    created_at: datetime
+    document_title: str
+    filename: str
+    doc_type: str
+    file_sha256: str
+    current_status: str
+
+
+class AuditEvidenceLinkEventCreate(BaseModel):
+    status: str = Field(pattern=r"^(linked|revoked)$")
+    comment: str = Field(min_length=3, max_length=10000)
+
+    @model_validator(mode="after")
+    def validate_comment(self):
+        if not self.comment.strip():
+            raise ValueError("Le commentaire de traçabilité ne peut pas être vide.")
+        return self
+
+
+class AuditEvidenceLinkEventResponse(BaseModel):
+    id: UUID
+    evidence_link_id: UUID
+    sequence_number: int
+    status: str
+    comment: str
+    created_by_id: UUID
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
