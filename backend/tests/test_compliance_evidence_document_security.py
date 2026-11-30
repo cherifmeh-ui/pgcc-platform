@@ -1,0 +1,103 @@
+from types import SimpleNamespace
+from uuid import uuid4
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+from fastapi import HTTPException
+from starlette.requests import Request
+
+from app.api.v1.endpoints import compliance
+
+
+def _result(value):
+    result = MagicMock()
+    result.scalar_one_or_none.return_value = value
+    return result
+
+
+def _request():
+    return Request({
+        "type": "http", "method": "POST", "path": "/compliance/evidence",
+        "headers": [], "client": ("127.0.0.1", 1234),
+        "server": ("test", 80), "scheme": "http", "query_string": b"",
+    })
+
+
+@pytest.mark.asyncio
+async def test_iso_evidence_create_hides_restricted_document_from_viewer():
+    control = SimpleNamespace(id=7, ref_code="A.5.1")
+    document = SimpleNamespace(
+        id=uuid4(), title="Restricted contract", filename="contract.pdf",
+        doc_type="CONTRACT", owner_id=None, department=None,
+        file_data=b"source", file_sha256="valid",
+    )
+    db = AsyncMock()
+    db.execute.side_effect = [_result(control), _result(document)]
+    user = SimpleNamespace(id=uuid4(), role="viewer", department=None, email="viewer@example.test")
+
+    with pytest.raises(HTTPException) as exc:
+        await compliance.create_control_evidence(
+            "A.5.1",
+            compliance.EvidenceCreate(document_id=document.id),
+            _request(), db, user,
+        )
+
+    assert exc.value.status_code == 404
+    db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_iso_evidence_create_rejects_document_with_invalid_digest():
+    control = SimpleNamespace(id=7, ref_code="A.5.1")
+    document = SimpleNamespace(
+        id=uuid4(), title="Internal procedure", filename="procedure.pdf",
+        doc_type="PSSI", owner_id=None, department=None,
+        file_data=b"actual bytes", file_sha256="0" * 64,
+    )
+    db = AsyncMock()
+    db.execute.side_effect = [_result(control), _result(document)]
+    user = SimpleNamespace(id=uuid4(), role="viewer", department=None, email="viewer@example.test")
+
+    with pytest.raises(HTTPException) as exc:
+        await compliance.create_control_evidence(
+            "A.5.1",
+            compliance.EvidenceCreate(document_id=document.id),
+            _request(), db, user,
+        )
+
+    assert exc.value.status_code == 409
+    db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_iso_evidence_list_filters_unreadable_and_tampered_documents():
+    control = SimpleNamespace(id=7, ref_code="A.5.1")
+    user = SimpleNamespace(id=uuid4(), role="viewer", department=None)
+    allowed = SimpleNamespace(
+        id=uuid4(), title="Procedure", filename="procedure.pdf", doc_type="PSSI",
+        owner_id=None, department=None, file_data=b"ok",
+        file_sha256=__import__("hashlib").sha256(b"ok").hexdigest(),
+    )
+    restricted = SimpleNamespace(
+        id=uuid4(), title="Contract", filename="contract.pdf", doc_type="CONTRACT",
+        owner_id=None, department=None, file_data=b"secret", file_sha256="x",
+    )
+    tampered = SimpleNamespace(
+        id=uuid4(), title="Tampered", filename="tampered.pdf", doc_type="PSSI",
+        owner_id=None, department=None, file_data=b"changed", file_sha256="0" * 64,
+    )
+    rows = [
+        (SimpleNamespace(id=uuid4()), allowed),
+        (SimpleNamespace(id=uuid4()), restricted),
+        (SimpleNamespace(id=uuid4()), tampered),
+    ]
+    control_result = _result(control)
+    evidence_result = MagicMock()
+    evidence_result.all.return_value = rows
+    db = AsyncMock()
+    db.execute.side_effect = [control_result, evidence_result]
+
+    response = await compliance.list_control_evidence("A.5.1", db, user)
+
+    assert len(response) == 1
+    assert response[0]["document_title"] == "Procedure"
