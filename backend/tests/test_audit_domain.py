@@ -386,12 +386,15 @@ def test_audit_recommendation_contracts_permissions_and_migration():
     assert 'down_revision = "0045_action_verif_append"' in migration
     assert "trg_audit_recommendations_immutable" in migration
     assert "trg_audit_recommendation_events_append_only" in migration
+    assert "trg_audit_recommendations_action_risk_consistency" in migration
     assert "trg_audit_recommendations_immutable" in main
     assert "trg_audit_recommendation_events_append_only" in main
+    assert "trg_audit_recommendations_action_risk_consistency" in main
     assert "class AuditRecommendation(Base)" in model
     assert "class AuditRecommendationEvent(Base)" in model
     assert 'require_permission("audits", "manage_recommendations")' in endpoint
     assert "allowed_transitions" in endpoint
+    assert '"reopened": {"accepted", "rejected", "in_progress"}' in endpoint
     assert 'action="CREATE_AUDIT_RECOMMENDATION"' in endpoint
     assert 'action="UPDATE_AUDIT_RECOMMENDATION_STATUS"' in endpoint
 
