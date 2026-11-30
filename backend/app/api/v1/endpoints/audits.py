@@ -1212,11 +1212,12 @@ async def list_report_version_events(
     db: AsyncSession = Depends(get_db),
     current_user: User = require_permission("audits", "read"),
 ):
-    exists = await db.scalar(
-        select(AuditReportVersion.id).where(AuditReportVersion.id == report_version_id)
+    version = await db.scalar(
+        select(AuditReportVersion).where(AuditReportVersion.id == report_version_id)
     )
-    if exists is None:
+    if version is None:
         raise HTTPException(status_code=404, detail="Version de rapport introuvable.")
+    await _ensure_report_snapshot_documents_readable(db, version.snapshot, current_user)
     result = await db.execute(
         select(AuditReportVersionEvent)
         .where(AuditReportVersionEvent.report_version_id == report_version_id)
@@ -1244,6 +1245,7 @@ async def add_report_version_event(
     )
     if version is None:
         raise HTTPException(status_code=404, detail="Version de rapport introuvable.")
+    await _ensure_report_snapshot_documents_readable(db, version.snapshot, current_user)
     latest = await db.scalar(
         select(AuditReportVersionEvent)
         .where(AuditReportVersionEvent.report_version_id == report_version_id)
