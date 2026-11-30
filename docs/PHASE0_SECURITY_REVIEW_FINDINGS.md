@@ -530,3 +530,10 @@ Des tests de non-régression dédiés vérifient maintenant que les contrats de 
 - limitent le profil courant à une liste explicite de champs métier non secrets.
 
 Ces tests protègent les contrats ciblés contre une régression de schéma ; ils ne remplacent pas une revue exhaustive de toutes les réponses API et de tous les champs imbriqués.
+
+
+### Contrats de réponse — prévention des fuites de champs sensibles (30/11/2026)
+
+- `test_response_schema_security.py` protège le schéma GED contre l'exposition du binaire `file_data`, le schéma d'administration contre les secrets d'authentification (hash, secret MFA, jetons de session et codes de récupération), et le schéma TokenPair contre l'exposition du refresh token dans le JSON.
+- Le profil `/me/profile` est vérifié comme projection explicite de champs de profil autorisés, sans secrets d'authentification.
+- HEAD code `85fc24fb50496d5ee9645f313f8092f4e64fc9b5` : workflow `46428307271`, 5/5 jobs réussis ; backend : **719 tests passés, 83 ignorés** ; PostgreSQL : **81 tests passés**.
