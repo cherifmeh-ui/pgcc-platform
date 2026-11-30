@@ -114,3 +114,53 @@ async def test_iso_evidence_list_filters_unreadable_and_tampered_documents():
 
     assert len(response) == 1
     assert response[0]["document_title"] == "Procedure"
+
+
+@pytest.mark.asyncio
+async def test_iso_matrix_counts_only_readable_integrity_valid_evidence():
+    control = SimpleNamespace(
+        id=7, ref_code="A.5.1", title="Access control", domain="Organizational",
+        is_manually_covered=True,
+    )
+    user = SimpleNamespace(id=uuid4(), role="viewer", department=None)
+    allowed = SimpleNamespace(
+        id=uuid4(), title="Procedure", filename="procedure.pdf", doc_type="PSSI",
+        owner_id=None, department=None, file_data=b"ok",
+        file_sha256=hashlib.sha256(b"ok").hexdigest(),
+    )
+    restricted = SimpleNamespace(
+        id=uuid4(), title="Contract", filename="contract.pdf", doc_type="CONTRACT",
+        owner_id=None, department=None, file_data=b"secret",
+        file_sha256=hashlib.sha256(b"secret").hexdigest(),
+    )
+
+    def scalar_rows(rows):
+        result = MagicMock()
+        result.scalars.return_value.all.return_value = rows
+        return result
+
+    evidence_rows = MagicMock()
+    evidence_rows.all.return_value = [
+        (SimpleNamespace(
+            control_id=7, verification_status="Verified", valid_until=None,
+            sha256=allowed.file_sha256,
+        ), allowed),
+        (SimpleNamespace(
+            control_id=7, verification_status="Verified", valid_until=None,
+            sha256=restricted.file_sha256,
+        ), restricted),
+    ]
+    db = AsyncMock()
+    db.execute.side_effect = [
+        scalar_rows([control]),
+        scalar_rows([]),
+        scalar_rows([]),
+        evidence_rows,
+        scalar_rows([]),
+    ]
+
+    response = await compliance.get_compliance_matrix(db, user)
+
+    assert response.evidence_count == 1
+    assert response.verified_evidence_count == 1
+    assert response.rows[0].evidence_count == 1
