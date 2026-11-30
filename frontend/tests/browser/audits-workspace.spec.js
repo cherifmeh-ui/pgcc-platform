@@ -18,6 +18,9 @@ test('audit workspace creates a program, an engagement and an immutable scope en
   let reportVersions = [];
   let reportVersionEvents = [];
   let reportVersionPayload = null;
+  let auditEvidence = [];
+  let evidenceEvents = [];
+  let evidencePayload = null;
 
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request();
@@ -36,7 +39,15 @@ test('audit workspace creates a program, an engagement and an immutable scope en
         },
       };
     } else if (url.pathname === '/api/v1/me/permissions' && method === 'GET') {
-      body = { permissions: { audits: ['read', 'create', 'manage_scope', 'manage_findings', 'submit_response', 'validate_decision', 'manage_recommendations', 'manage_report_versions', 'review_report_versions'], dashboard: ['read'] } };
+      body = { permissions: { audits: ['read', 'create', 'manage_scope', 'manage_findings', 'submit_response', 'validate_decision', 'manage_recommendations', 'manage_report_versions', 'review_report_versions', 'manage_evidence'], dashboard: ['read'] } };
+    } else if (url.pathname === '/api/v1/documents/' && method === 'GET') {
+      body = [{
+        id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0030',
+        title: 'PSSI CTF',
+        doc_type: 'PSSI',
+        filename: 'pssi-ctf.pdf',
+        classification: 'INTERNAL',
+      }];
     } else if (url.pathname === '/api/v1/actions/assignees' && method === 'GET') {
       body = [{ id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0010', email: 'owner@example.invalid', full_name: 'Responsable métier', department: 'DI' }];
     } else if (url.pathname === '/api/v1/risks/' && method === 'GET') {
@@ -167,6 +178,56 @@ test('audit workspace creates a program, an engagement and an immutable scope en
       body = created;
       await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(body) });
       return;
+    } else if (url.pathname === `/api/v1/audits/engagements/${engagementId}/evidence` && method === 'GET') {
+      body = auditEvidence;
+    } else if (url.pathname === `/api/v1/audits/engagements/${engagementId}/evidence` && method === 'POST') {
+      evidencePayload = request.postDataJSON();
+      const created = {
+        id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0031',
+        engagement_id: engagementId,
+        document_id: evidencePayload.document_id,
+        finding_id: evidencePayload.finding_id,
+        recommendation_id: evidencePayload.recommendation_id,
+        rationale: evidencePayload.rationale,
+        created_by_id: 'audit-e2e-admin',
+        created_at: '2026-11-30T10:15:00Z',
+        document_title: 'PSSI CTF',
+        filename: 'pssi-ctf.pdf',
+        doc_type: 'PSSI',
+        file_sha256: 'b'.repeat(64),
+        document_integrity_valid: true,
+        current_status: 'linked',
+      };
+      auditEvidence = [created];
+      evidenceEvents = [{
+        id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0032',
+        evidence_link_id: created.id,
+        sequence_number: 1,
+        status: 'linked',
+        comment: 'Preuve rattachée à la mission.',
+        created_by_id: 'audit-e2e-admin',
+        created_at: '2026-11-30T10:15:00Z',
+      }];
+      body = created;
+      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(body) });
+      return;
+    } else if (url.pathname === '/api/v1/audits/evidence/f3a50b48-0a17-4c4b-93d2-7f1b0a0a0031/events' && method === 'GET') {
+      body = evidenceEvents;
+    } else if (url.pathname === '/api/v1/audits/evidence/f3a50b48-0a17-4c4b-93d2-7f1b0a0a0031/events' && method === 'POST') {
+      const payload = request.postDataJSON();
+      const created = {
+        id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0033',
+        evidence_link_id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0031',
+        sequence_number: evidenceEvents.length + 1,
+        ...payload,
+        created_by_id: 'audit-e2e-admin',
+        created_at: '2026-11-30T10:20:00Z',
+      };
+      evidenceEvents = [...evidenceEvents, created];
+      auditEvidence = auditEvidence.map((item) => ({ ...item, current_status: created.status }));
+      body = created;
+      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(body) });
+      return;
     } else if (url.pathname === `/api/v1/audits/engagements/${engagementId}/report-versions` && method === 'GET') {
       body = reportVersions;
     } else if (url.pathname === `/api/v1/audits/engagements/${engagementId}/report-versions` && method === 'POST') {
@@ -220,6 +281,7 @@ test('audit workspace creates a program, an engagement and an immutable scope en
         generated_at: '2026-11-30T10:00:00Z',
         engagement: engagements[0],
         scope_items: scopeItems,
+        evidence_links: auditEvidence.map((item) => ({ ...item, events: evidenceEvents })),
         findings: findings.map((finding) => ({
           ...finding,
           events: findingEvents,
@@ -232,6 +294,7 @@ test('audit workspace creates a program, an engagement and an immutable scope en
           recommendations_total: recommendations.length,
           recommendations_by_status: { open: 0, accepted: currentRecommendationStatus === 'accepted' ? recommendations.length : 0, rejected: 0, in_progress: 0, implemented: 0, verified: 0, closed: 0, reopened: 0 },
           overdue_recommendations: 0,
+          evidence_links_total: auditEvidence.length,
         },
       };
     } else {
@@ -346,6 +409,23 @@ test('audit workspace creates a program, an engagement and an immutable scope en
     risk_id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0011',
     action_item_id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0012',
   });
+  const evidencePanel = page.locator('.evidence-workspace');
+  await evidencePanel.getByLabel('Document contrôlé').selectOption('f3a50b48-0a17-4c4b-93d2-7f1b0a0a0030');
+  await evidencePanel.getByLabel('Constat (facultatif)').selectOption('f3a50b48-0a17-4c4b-93d2-7f1b0a0a0004');
+  await evidencePanel.getByLabel('Justification du rattachement').fill('La PSSI définit les règles de contrôle des accès.');
+  await evidencePanel.getByRole('button', { name: 'Rattacher la preuve' }).click();
+  await expect(evidencePanel.getByText('PSSI CTF — pssi-ctf.pdf')).toBeVisible();
+  await expect(evidencePanel.getByText('Intégrité binaire vérifiée')).toBeVisible();
+  expect(evidencePayload).toMatchObject({
+    document_id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0030',
+    finding_id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0004',
+    rationale: 'La PSSI définit les règles de contrôle des accès.',
+  });
+  page.once('dialog', (dialog) => dialog.accept('Document remplacé par une version contrôlée.'));
+  await evidencePanel.getByRole('button', { name: 'Révoquer' }).click();
+  await expect(evidencePanel.getByText('Révoquée', { exact: true })).toBeVisible();
+  await expect(evidencePanel.getByText('Document remplacé par une version contrôlée.')).toBeVisible();
+
   await findingPanel.getByLabel('Nouvel état').selectOption('accepted');
   await findingPanel.getByLabel('Commentaire de suivi').fill('Le plan de traitement est accepté par la direction.');
   await findingPanel.getByRole('button', { name: 'Enregistrer le suivi' }).click();
