@@ -118,9 +118,9 @@ class ActionVerificationResponse(BaseModel):
 @router.get("/assignees")
 async def list_action_assignees(
     db: AsyncSession = Depends(get_db),
-    current_user: User = require_permission("actions", "read"),
+    current_user: User = require_permission("actions", "manage_assignees"),
 ):
-    """Return minimal active-user data for action assignment."""
+    """Return minimal active-user data to authorized action managers only."""
     result = await db.execute(
         select(User.id, User.email, User.full_name, User.department)
         .where(User.is_active.is_(True))
