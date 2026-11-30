@@ -26,7 +26,7 @@ La **mise en service CTF** est une acceptation distincte : recette utilisateur, 
 
 | Domaine | État de développement | Reste principal |
 |---|---|---|
-| Phase 0 — socle technique et sécurité | CI 5/5 verte sur le HEAD code `2887341dd47da88fff2e8fe8b875b01e76fcb174` (workflow `46451044211`) | compléter la revue exhaustive des autorisations objet/champs exposés, revue indépendante du diff et validations opérationnelles CTF |
+| Phase 0 — socle technique et sécurité | CI 5/5 verte sur le HEAD code `dab14279bff84f4d00d5f0bcc91dfd6f792b156f` (workflow `46452122320`) | compléter la revue exhaustive des autorisations objet/champs exposés, revue indépendante du diff et validations opérationnelles CTF |
 | Cartographie des actifs et dépendances | Avancé | règles métier CTF, référentiel des responsables, benchmark représentatif, parcours et reporting final |
 | Risques GRC | Partiel, fondations versionnées livrées | décisions de traitement, workflow d'approbation configurable, concurrence/rollback, matrice RBAC, KPI |
 | Fournisseurs / TPRM | Partiel avancé | alertes, échéances, RBAC exhaustif, KPI/rapports DG, performance, validation questionnaire et règles métier CTF |
@@ -55,13 +55,13 @@ La **mise en service CTF** est une acceptation distincte : recette utilisateur, 
 - ACL documentaire/RAG et tests de fuite de contexte.
 
 **Reste à faire :**
-- La CI est désormais entièrement verte sur le HEAD code `2887341dd47da88fff2e8fe8b875b01e76fcb174`, workflow `46451044211` : 5/5 jobs (backend, PostgreSQL, frontend/Playwright, Compose et runtime production). Le backend a exécuté 737 tests (89 ignorés) et PostgreSQL 87 tests. Les validations concernent le SHA exact ; toute modification ultérieure doit repasser les cinq jobs ;
+- La CI est désormais entièrement verte sur le HEAD code `dab14279bff84f4d00d5f0bcc91dfd6f792b156f`, workflow `46452122320` : 5/5 jobs (backend, PostgreSQL, frontend/Playwright, Compose et runtime production). Le backend a exécuté 737 tests (89 ignorés) et PostgreSQL 87 tests. Les validations concernent le SHA exact ; toute modification ultérieure doit repasser les cinq jobs ;
 - vérifier les chemins de révocation pour chaque mutation administrative et les scénarios de concurrence restants ;
 - compléter la matrice RBAC route × rôle × opération, avec tests négatifs et absence de mutation ;
 - terminer la revue indépendante du diff PR #1 et corriger tout constat bloquant/majeur ;
 - finaliser les runbooks techniques et séparer les critères de clôture technique des critères de mise en service.
 
-**État au 30/11/2026 :** le HEAD code `2887341dd47da88fff2e8fe8b875b01e76fcb174` a obtenu 5/5 jobs verts (workflow `46451044211`), avec 737 tests backend réussis (89 ignorés) et 87 tests PostgreSQL réussis. La couverture comprend les contrôles RBAC route × rôle, les tests HTTP des rôles Audit/Reporting, la non-divulgation des erreurs IA, la concurrence refresh/logout et la visibilité conditionnelle des données fournisseurs dans l'analyse d'impact des actifs. La Phase 0 n'est toutefois pas clôturée : la revue humaine indépendante du diff reste à consigner et les preuves opérationnelles CTF (configuration réseau/secrets, sauvegarde/restauration, RPO/RTO, supervision) restent ouvertes.
+**État au 30/11/2026 :** le HEAD code `dab14279bff84f4d00d5f0bcc91dfd6f792b156f` a obtenu 5/5 jobs verts (workflow `46452122320`), avec 737 tests backend réussis (89 ignorés) et 87 tests PostgreSQL réussis. La couverture comprend les contrôles RBAC route × rôle, les tests HTTP des rôles Audit/Reporting, la non-divulgation des erreurs IA, la concurrence refresh/logout et la visibilité conditionnelle des données fournisseurs dans l'analyse d'impact des actifs. La Phase 0 n'est toutefois pas clôturée : la revue humaine indépendante du diff reste à consigner et les preuves opérationnelles CTF (configuration réseau/secrets, sauvegarde/restauration, RPO/RTO, supervision) restent ouvertes.
 
 **Critère de sortie :** tous les jobs CI verts sur le HEAD exact, migrations et restauration CI démontrées, matrice d'autorisation approfondie et non-régression réussies, revue indépendante consignée. Les gates réseau/secrets/backup réels restent explicitement « à valider en recette CTF ».
 
@@ -579,4 +579,11 @@ Le HEAD code e199fb4f615a1f6773ea5f12f50b680f20c7834d a obtenu **5/5 jobs réuss
 - synchronisation explicite du test navigateur de pagination des actifs sur les métadonnées serveur et l'état activé du bouton « Suivant ».
 
 Cette preuve valide le pipeline automatisé sur ce SHA. Elle ne clôt pas la revue indépendante du diff, le pentest, la recette métier CTF ni les validations d'exploitation sur l'infrastructure réelle. **La Phase 0 reste ouverte.**
+
+### Validation — synchronisation des parcours navigateur Cartographie (30/11/2026)
+
+- Un scénario Playwright Firefox révélait une course entre la mutation d'une relation/association risque et les requêtes GET déclenchées pour rafraîchir le panneau Relations.
+- Le test attend désormais les réponses des mutations et des quatre rechargements (relations, risques, liste des risques et fournisseurs) avant de fermer la fenêtre modale et d'ouvrir l'analyse d'impact.
+- HEAD code dab14279bff84f4d00d5f0bcc91dfd6f792b156f : workflow 46452122320, **5/5 jobs réussis** ; backend 737 passés / 89 ignorés ; PostgreSQL 87 passés ; Playwright et build frontend réussis.
+- Ce correctif stabilise le test E2E ; il ne modifie pas les règles métier de la Cartographie.
 
