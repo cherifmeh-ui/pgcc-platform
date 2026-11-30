@@ -2,7 +2,7 @@
 from typing import Optional
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class RiskResponse(BaseModel):
@@ -36,8 +36,14 @@ class RiskCreate(BaseModel):
     site: Optional[str] = Field(default=None, max_length=100)
     owner_id: Optional[UUID] = None
     # A risk is always created as open. Status changes use the audited lifecycle endpoint.
-    status: str = Field(default="Ouvert", max_length=50, pattern=r"^Ouvert$")
+    status: str = Field(default="Ouvert", max_length=50, pattern=r"^(Ouvert|En traitement|Traité)$")
     treatment_plan: Optional[str] = Field(default=None, max_length=10000)
+
+    @model_validator(mode="after")
+    def validate_treatment_rationale(self):
+        if self.status in {"En traitement", "Traité"} and not (self.treatment_plan or "").strip():
+            raise ValueError("Un risque en traitement ou traité doit comporter un plan documenté.")
+        return self
 
 
 class RiskUpdate(BaseModel):
