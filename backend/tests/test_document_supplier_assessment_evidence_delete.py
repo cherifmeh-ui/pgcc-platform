@@ -39,3 +39,29 @@ async def test_document_delete_rejects_supplier_assessment_evidence():
     db.delete.assert_not_awaited()
     db.commit.assert_not_awaited()
     db.rollback.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_document_delete_rejects_supplier_contract_version_snapshot_evidence():
+    document_id = uuid4()
+    document = SimpleNamespace(id=document_id, filename="superseded-contract-proof.pdf")
+    contract_version_id = uuid4()
+    db = AsyncMock()
+    db.execute.side_effect = [
+        _result(scalar=document),
+        _result(rows=[]),  # No ISO evidence link.
+        _result(scalar=None),  # No current supplier assessment evidence.
+        _result(scalar=contract_version_id),  # Historical contract snapshot retains this document.
+    ]
+    actor = SimpleNamespace(id=uuid4(), email="admin@example.test", role="admin")
+    request = MagicMock()
+
+    with pytest.raises(HTTPException) as exc:
+        await delete_document(str(document_id), request=request, db=db, current_user=actor)
+
+    assert exc.value.status_code == 409
+    assert "historique d'un contrat fournisseur" in exc.value.detail
+    assert db.execute.await_count == 4
+    db.delete.assert_not_awaited()
+    db.commit.assert_not_awaited()
+    db.rollback.assert_not_awaited()
