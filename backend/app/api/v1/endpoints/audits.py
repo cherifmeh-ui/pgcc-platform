@@ -683,6 +683,7 @@ async def add_recommendation_event(
         "implemented": {"in_progress", "verified"},
         "verified": {"reopened", "closed"},
         "closed": {"reopened"},
+        "reopened": {"accepted", "rejected", "in_progress"},
     }
     if payload.status not in allowed_transitions.get(current_status, set()):
         raise HTTPException(
