@@ -782,6 +782,8 @@ async def get_engagement_report(
 
     evidence_reports = []
     for link, document in evidence_rows:
+        if not can_read_document(current_user, document):
+            continue
         link_events = evidence_events_by_link.get(link.id, [])
         evidence_reports.append({
             "id": link.id,
@@ -1287,6 +1289,7 @@ async def list_engagement_evidence(
             "current_status": latest_events[link.id].status if link.id in latest_events else "unknown",
         }
         for link, document in rows
+        if can_read_document(current_user, document)
     ]
 
 
