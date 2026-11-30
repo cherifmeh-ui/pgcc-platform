@@ -161,6 +161,8 @@ PERMISSIONS: dict[str, dict[str, list[str]]] = {
         "manage_recommendations": [Role.ADMIN.value],
         "close": [Role.ADMIN.value],
         "export": [Role.ADMIN.value, Role.AUDITOR.value],
+        "manage_report_versions": [Role.ADMIN.value],
+        "review_report_versions": [Role.ADMIN.value],
     },
 
     "reports": {
