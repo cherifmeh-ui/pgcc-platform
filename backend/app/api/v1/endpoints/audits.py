@@ -13,8 +13,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_permission
 from app.core.database import get_db
-from app.models.audit import AuditEngagement, AuditFinding, AuditFindingDecision, AuditFindingEvent, AuditProgram, AuditScopeItem, AuditRecommendation, AuditRecommendationEvent, AuditReportVersion, AuditReportVersionEvent
+from app.models.audit import AuditEngagement, AuditFinding, AuditFindingDecision, AuditFindingEvent, AuditProgram, AuditScopeItem, AuditRecommendation, AuditRecommendationEvent, AuditReportVersion, AuditReportVersionEvent, AuditEvidenceLink, AuditEvidenceLinkEvent
 from app.models.user import User
+from app.models.document import Document
+from app.services.document_access import can_read_document, document_integrity_valid
 from app.models.action_item import ActionItem
 from app.models.risk import Risk
 from app.schemas.audit import (
@@ -27,6 +29,8 @@ from app.schemas.audit import (
     AuditRecommendationEventCreate, AuditRecommendationEventResponse,
     AuditEngagementReportResponse, AuditReportVersionResponse, AuditReportVersionDetailResponse,
     AuditReportVersionEventCreate, AuditReportVersionEventResponse,
+    AuditEvidenceLinkCreate, AuditEvidenceLinkResponse,
+    AuditEvidenceLinkEventCreate, AuditEvidenceLinkEventResponse,
 )
 from app.services.security_logger import enqueue_audit_event
 
@@ -1151,6 +1155,266 @@ async def add_report_version_event(
     except IntegrityError as exc:
         await db.rollback()
         raise HTTPException(status_code=409, detail="Conflit lors de l'enregistrement de l'événement de revue.") from exc
+    except Exception:
+        await db.rollback()
+        raise
+    return event
+
+
+@router.get(
+    "/engagements/{engagement_id}/evidence",
+    response_model=list[AuditEvidenceLinkResponse],
+)
+async def list_engagement_evidence(
+    engagement_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("audits", "read"),
+):
+    engagement_exists = await db.scalar(
+        select(AuditEngagement.id).where(AuditEngagement.id == engagement_id)
+    )
+    if engagement_exists is None:
+        raise HTTPException(status_code=404, detail="Mission d'audit introuvable.")
+    result = await db.execute(
+        select(AuditEvidenceLink, Document)
+        .join(Document, Document.id == AuditEvidenceLink.document_id)
+        .where(AuditEvidenceLink.engagement_id == engagement_id)
+        .order_by(AuditEvidenceLink.created_at, AuditEvidenceLink.id)
+    )
+    rows = result.all()
+    link_ids = [link.id for link, _document in rows]
+    latest_events = {}
+    if link_ids:
+        event_result = await db.execute(
+            select(AuditEvidenceLinkEvent)
+            .where(AuditEvidenceLinkEvent.evidence_link_id.in_(link_ids))
+            .order_by(AuditEvidenceLinkEvent.evidence_link_id, AuditEvidenceLinkEvent.sequence_number)
+        )
+        for event in event_result.scalars().all():
+            latest_events[event.evidence_link_id] = event
+    return [
+        {
+            "id": link.id,
+            "engagement_id": link.engagement_id,
+            "document_id": link.document_id,
+            "finding_id": link.finding_id,
+            "recommendation_id": link.recommendation_id,
+            "rationale": link.rationale,
+            "created_by_id": link.created_by_id,
+            "created_at": link.created_at,
+            "document_title": document.title,
+            "filename": document.filename or "",
+            "doc_type": document.doc_type,
+            "file_sha256": document.file_sha256 or "",
+            "current_status": latest_events[link.id].status if link.id in latest_events else "unknown",
+        }
+        for link, document in rows
+    ]
+
+
+@router.post(
+    "/engagements/{engagement_id}/evidence",
+    response_model=AuditEvidenceLinkResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_engagement_evidence_link(
+    engagement_id: UUID,
+    payload: AuditEvidenceLinkCreate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("audits", "manage_evidence"),
+):
+    engagement = await db.scalar(
+        select(AuditEngagement)
+        .where(AuditEngagement.id == engagement_id)
+        .with_for_update()
+    )
+    if engagement is None:
+        raise HTTPException(status_code=404, detail="Mission d'audit introuvable.")
+
+    document = await db.scalar(
+        select(Document).where(Document.id == payload.document_id).with_for_update()
+    )
+    if document is None or not can_read_document(current_user, document):
+        raise HTTPException(status_code=404, detail="Document introuvable.")
+    if not document_integrity_valid(document):
+        raise HTTPException(
+            status_code=409,
+            detail="Le document ne dispose pas d'une empreinte binaire vérifiable ; rattachement refusé.",
+        )
+
+    if payload.finding_id is not None:
+        target_exists = await db.scalar(
+            select(AuditFinding.id).where(
+                AuditFinding.id == payload.finding_id,
+                AuditFinding.engagement_id == engagement_id,
+            )
+        )
+        if target_exists is None:
+            raise HTTPException(status_code=404, detail="Constat introuvable dans cette mission.")
+    elif payload.recommendation_id is not None:
+        target_exists = await db.scalar(
+            select(AuditRecommendation.id)
+            .join(AuditFinding, AuditFinding.id == AuditRecommendation.finding_id)
+            .where(
+                AuditRecommendation.id == payload.recommendation_id,
+                AuditFinding.engagement_id == engagement_id,
+            )
+        )
+        if target_exists is None:
+            raise HTTPException(status_code=404, detail="Recommandation introuvable dans cette mission.")
+
+    duplicate_query = select(AuditEvidenceLink).where(
+        AuditEvidenceLink.engagement_id == engagement_id,
+        AuditEvidenceLink.document_id == payload.document_id,
+    )
+    duplicate_query = duplicate_query.where(
+        AuditEvidenceLink.finding_id == payload.finding_id
+        if payload.finding_id is not None
+        else AuditEvidenceLink.finding_id.is_(None)
+    )
+    duplicate_query = duplicate_query.where(
+        AuditEvidenceLink.recommendation_id == payload.recommendation_id
+        if payload.recommendation_id is not None
+        else AuditEvidenceLink.recommendation_id.is_(None)
+    )
+    duplicate = await db.scalar(duplicate_query)
+    if duplicate is not None:
+        raise HTTPException(status_code=409, detail="Cette preuve est déjà rattachée à cet élément d'audit.")
+
+    link = AuditEvidenceLink(
+        engagement_id=engagement_id,
+        document_id=payload.document_id,
+        finding_id=payload.finding_id,
+        recommendation_id=payload.recommendation_id,
+        rationale=payload.rationale.strip(),
+        created_by_id=current_user.id,
+    )
+    db.add(link)
+    try:
+        await db.flush()
+        db.add(AuditEvidenceLinkEvent(
+            evidence_link_id=link.id,
+            sequence_number=1,
+            status="linked",
+            comment=f"Preuve rattachée : {payload.rationale.strip()}",
+            created_by_id=current_user.id,
+        ))
+        await enqueue_audit_event(
+            db,
+            user_email=current_user.email,
+            action="LINK_AUDIT_EVIDENCE",
+            resource="audits",
+            resource_id=str(link.id),
+            details=f"Document {document.filename} rattaché à la mission {engagement.reference}.",
+            request=request,
+        )
+        await db.commit()
+        await db.refresh(link)
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail="Conflit lors du rattachement de la preuve.") from exc
+    except Exception:
+        await db.rollback()
+        raise
+    return {
+        "id": link.id,
+        "engagement_id": link.engagement_id,
+        "document_id": link.document_id,
+        "finding_id": link.finding_id,
+        "recommendation_id": link.recommendation_id,
+        "rationale": link.rationale,
+        "created_by_id": link.created_by_id,
+        "created_at": link.created_at,
+        "document_title": document.title,
+        "filename": document.filename or "",
+        "doc_type": document.doc_type,
+        "file_sha256": document.file_sha256 or "",
+        "current_status": "linked",
+    }
+
+
+@router.get(
+    "/evidence/{evidence_link_id}/events",
+    response_model=list[AuditEvidenceLinkEventResponse],
+)
+async def list_audit_evidence_link_events(
+    evidence_link_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("audits", "read"),
+):
+    exists = await db.scalar(
+        select(AuditEvidenceLink.id).where(AuditEvidenceLink.id == evidence_link_id)
+    )
+    if exists is None:
+        raise HTTPException(status_code=404, detail="Rattachement de preuve introuvable.")
+    result = await db.execute(
+        select(AuditEvidenceLinkEvent)
+        .where(AuditEvidenceLinkEvent.evidence_link_id == evidence_link_id)
+        .order_by(AuditEvidenceLinkEvent.sequence_number)
+    )
+    return result.scalars().all()
+
+
+@router.post(
+    "/evidence/{evidence_link_id}/events",
+    response_model=AuditEvidenceLinkEventResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_audit_evidence_link_event(
+    evidence_link_id: UUID,
+    payload: AuditEvidenceLinkEventCreate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("audits", "manage_evidence"),
+):
+    link = await db.scalar(
+        select(AuditEvidenceLink)
+        .where(AuditEvidenceLink.id == evidence_link_id)
+        .with_for_update()
+    )
+    if link is None:
+        raise HTTPException(status_code=404, detail="Rattachement de preuve introuvable.")
+    latest = await db.scalar(
+        select(AuditEvidenceLinkEvent)
+        .where(AuditEvidenceLinkEvent.evidence_link_id == evidence_link_id)
+        .order_by(AuditEvidenceLinkEvent.sequence_number.desc())
+        .limit(1)
+    )
+    allowed = {"linked": {"revoked"}, "revoked": {"linked"}}
+    if latest is None or payload.status not in allowed.get(latest.status, set()):
+        raise HTTPException(
+            status_code=409,
+            detail=f"Transition impossible depuis '{latest.status if latest else 'unknown'}'.",
+        )
+    next_sequence = await db.scalar(
+        select(func.coalesce(func.max(AuditEvidenceLinkEvent.sequence_number), 0) + 1)
+        .where(AuditEvidenceLinkEvent.evidence_link_id == evidence_link_id)
+    )
+    event = AuditEvidenceLinkEvent(
+        evidence_link_id=evidence_link_id,
+        sequence_number=next_sequence,
+        status=payload.status,
+        comment=payload.comment.strip(),
+        created_by_id=current_user.id,
+    )
+    db.add(event)
+    try:
+        await db.flush()
+        await enqueue_audit_event(
+            db,
+            user_email=current_user.email,
+            action="UPDATE_AUDIT_EVIDENCE_LINK",
+            resource="audits",
+            resource_id=str(evidence_link_id),
+            details=f"Preuve {link.document_id}: {latest.status} → {payload.status}. {payload.comment.strip()}",
+            request=request,
+        )
+        await db.commit()
+        await db.refresh(event)
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail="Conflit lors de l'historisation du rattachement.") from exc
     except Exception:
         await db.rollback()
         raise
