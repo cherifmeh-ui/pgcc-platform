@@ -399,3 +399,12 @@ Cette section actualise les constats historiques ci-dessus après les travaux de
 Le commit `4909bb4b3d5a1d47231726859f4f747dd77cea98` a été validé par deux exécutions CI indépendantes (`46401276222` et `46401285510`), chacune avec 5/5 jobs réussis : backend, frontend, PostgreSQL integration, Compose smoke et production runtime smoke. La correction du test structurel de couverture d'authentification des endpoints `/me` est donc validée sur ce SHA.
 
 Cette preuve n'est pas une revue de sécurité indépendante ni un test d'intrusion. Les tests de permission par rôle et ressource, l'IDOR, la fuite de champs, la revue humaine du diff, la validation de la configuration sur recette CTF et la restauration opérationnelle restent des gates ouverts. La Phase 0 ne doit pas être déclarée close sur la seule base de la CI verte.
+
+
+## Contrôle complémentaire RAG — 30 novembre 2026
+
+Le service d'indexation RAG vérifie maintenant le SHA-256 du binaire source avant de découper le texte ou d'appeler le service d'embeddings. Le contrôle est fail-closed : absence de fichier, absence d'empreinte ou divergence d'empreinte entraîne un refus avant toute génération d'embeddings ou modification des chunks. Des tests unitaires couvrent ces trois cas ; les fixtures d'intégration PostgreSQL ont été mises à jour pour inclure l'empreinte du binaire.
+
+**Point de remédiation :** les documents historiques dont `file_sha256` est nul ne sont pas indexables tant qu'une procédure de réconciliation approuvée n'a pas établi leur provenance et leur intégrité. Calculer aujourd'hui un hash sur un ancien fichier ne prouve pas qu'il n'a pas été altéré auparavant. Il faut identifier ces documents, les comparer à une source de référence fiable, consigner l'approbation, puis établir une nouvelle base d'intégrité.
+
+Le test dynamique route × permission × rôle est également ajouté ; ses deux exécutions CI sur `aaa52813` ont passé 5/5 jobs. Les commits RAG postérieurs restent en attente de leurs propres résultats CI.
