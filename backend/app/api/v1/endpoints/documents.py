@@ -13,6 +13,7 @@ from datetime import datetime
 from app.api.deps import require_permission
 from app.core.database import get_db
 from app.models.document import Document
+from app.models.audit import AuditEvidenceLink
 from app.models.document_chunk import DocumentChunk
 from app.models.iso_control_evidence import IsoControlEvidence
 from app.services.antivirus import scan_document_bytes, AntivirusUnavailable, MalwareDetected
@@ -231,6 +232,14 @@ async def delete_document(
         raise HTTPException(
             status_code=409,
             detail="Ce document est utilisé comme preuve ISO. Retirez ses associations de preuve avant de le supprimer.",
+        )
+    audit_evidence_result = await db.execute(
+        select(AuditEvidenceLink.id).where(AuditEvidenceLink.document_id == doc.id).limit(1)
+    )
+    if audit_evidence_result.scalar_one_or_none() is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Ce document est référencé dans un dossier d'audit. Son historique probant interdit sa suppression.",
         )
     # Delete child rows in SQL before the parent. Using ORM delete() for each
     # chunk and then deleting the parent can race with the database ON DELETE
