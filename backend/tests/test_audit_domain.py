@@ -786,3 +786,108 @@ async def test_audit_report_version_integrity_endpoint_detects_snapshot_tamperin
         report_version_id=version.id, db=db, current_user=actor
     )
     assert invalid["integrity_valid"] is False
+
+
+def test_audit_report_pdf_renderer_creates_readable_pdf_bytes():
+    from app.services.audit_report_pdf import render_audit_report_pdf
+
+    snapshot = {
+        "generated_at": "2026-11-30T10:00:00Z",
+        "engagement": {
+            "reference": "CTF-AUD-2026-001",
+            "title": "Audit de sécurité du système d'information",
+            "audit_type": "Réglementaire",
+            "status": "in_progress",
+            "objectives": "Évaluer la gouvernance SSI et les contrôles.",
+            "criteria": "Référentiel ANCS et ISO/IEC 27001",
+            "methodology": "Entretiens, examen documentaire et tests.",
+            "planned_start": "2026-11-01",
+            "planned_end": "2026-11-30",
+        },
+        "summary": {
+            "findings_total": 1,
+            "findings_by_severity": {"critical": 1},
+            "recommendations_total": 1,
+            "overdue_recommendations": 0,
+        },
+        "scope_items": [{
+            "item_type": "application", "description": "ERP central",
+            "is_included": True, "justification": "Criticité métier",
+        }],
+        "findings": [{
+            "reference": "F-001", "title": "Absence de revue des accès",
+            "severity": "critical", "criteria": "Contrôle des accès",
+            "condition": "Aucune preuve de revue périodique.",
+            "cause": "Procédure non formalisée", "consequence": "Droits excessifs",
+            "events": [{"event_type": "management_response", "content": "Plan d'action transmis."}],
+            "decisions": [{"decision": "accepted", "rationale": "Réponse documentée."}],
+            "recommendations": [{
+                "reference": "R-001", "title": "Formaliser la revue",
+                "priority": "high", "due_date": "2027-03-31", "owner_id": "owner-1",
+                "events": [{"status": "accepted", "comment": "Échéance validée."}],
+            }],
+        }],
+    }
+    pdf = render_audit_report_pdf(snapshot, 3, "a" * 64)
+    assert pdf.startswith(b"%PDF-")
+    assert len(pdf) > 1200
+
+
+@pytest.mark.asyncio
+async def test_audit_report_pdf_requires_approval_and_valid_integrity(monkeypatch):
+    import hashlib
+    import json
+    from types import SimpleNamespace
+    from app.api.v1.endpoints import audits
+    from app.models.user import User
+
+    snapshot = {
+        "generated_at": "2026-11-30T10:00:00Z",
+        "engagement": {"reference": "CTF-AUD-001", "title": "Rapport de test"},
+        "scope_items": [], "findings": [],
+        "summary": {"findings_total": 0, "recommendations_total": 0},
+    }
+    canonical = json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    version = SimpleNamespace(
+        id=uuid4(), snapshot=snapshot, version_number=1, snapshot_sha256=digest,
+    )
+    actor = User(
+        id=uuid4(), email="pdf-reader@example.invalid", full_name="PDF reader",
+        role="auditor", password_hash="not-used", is_active=True,
+    )
+    db = Mock()
+    db.scalar = AsyncMock(side_effect=[
+        version, SimpleNamespace(status="submitted_for_review", sequence_number=1)
+    ])
+    with pytest.raises(HTTPException) as pending:
+        await audits.download_approved_report_pdf(
+            report_version_id=version.id, db=db, current_user=actor
+        )
+    assert pending.value.status_code == 409
+
+    version.snapshot = {**snapshot, "engagement": {"reference": "TAMPERED"}}
+    db.scalar = AsyncMock(side_effect=[
+        version, SimpleNamespace(status="approved", sequence_number=2)
+    ])
+    with pytest.raises(HTTPException) as tampered:
+        await audits.download_approved_report_pdf(
+            report_version_id=version.id, db=db, current_user=actor
+        )
+    assert tampered.value.status_code == 409
+
+    version.snapshot = snapshot
+    db.scalar = AsyncMock(side_effect=[
+        version, SimpleNamespace(status="approved", sequence_number=2)
+    ])
+    monkeypatch.setattr(
+        "app.services.audit_report_pdf.render_audit_report_pdf",
+        lambda *_args: b"%PDF-1.4 test",
+    )
+    response = await audits.download_approved_report_pdf(
+        report_version_id=version.id, db=db, current_user=actor
+    )
+    assert response.media_type == "application/pdf"
+    assert response.body.startswith(b"%PDF-")
+    assert response.headers["cache-control"] == "no-store"
+    assert "audit-report-CTF-AUD-001-v1.pdf" in response.headers["content-disposition"]
