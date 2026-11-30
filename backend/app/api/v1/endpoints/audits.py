@@ -10,6 +10,7 @@ from starlette.concurrency import run_in_threadpool
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 
 from app.api.deps import require_permission
 from app.core.database import get_db
@@ -1015,10 +1016,11 @@ async def list_engagement_report_versions(
     # source-document ACL to every snapshot before returning it in the listing,
     # just as the detail and PDF endpoints do.
     visible_versions = []
+    document_acl_cache: dict[UUID, Document] = {}
     for version in result.scalars().all():
         try:
             await _ensure_report_snapshot_documents_readable(
-                db, version.snapshot, current_user
+                db, version.snapshot, current_user, document_acl_cache
             )
         except HTTPException as exc:
             if exc.status_code == 404:
@@ -1032,6 +1034,7 @@ async def _ensure_report_snapshot_documents_readable(
     db: AsyncSession,
     snapshot: dict,
     current_user: User,
+    document_cache: dict[UUID, Document] | None = None,
 ) -> None:
     """Prevent report snapshots from bypassing the source-document ACL."""
     document_ids: set[UUID] = set()
@@ -1045,10 +1048,21 @@ async def _ensure_report_snapshot_documents_readable(
             raise HTTPException(status_code=409, detail="Référence documentaire invalide dans l'instantané du rapport.") from exc
     if not document_ids:
         return
-    result = await db.execute(select(Document).where(Document.id.in_(document_ids)))
-    documents = {document.id: document for document in result.scalars().all()}
-    if set(documents) != document_ids or any(
-        not can_read_document(current_user, document) for document in documents.values()
+    cache = document_cache if document_cache is not None else {}
+    missing_ids = document_ids.difference(cache)
+    if missing_ids:
+        result = await db.execute(
+            select(Document)
+            .options(load_only(
+                Document.id, Document.doc_type, Document.owner_id, Document.department
+            ))
+            .where(Document.id.in_(missing_ids))
+        )
+        cache.update({document.id: document for document in result.scalars().all()})
+    documents = {document_id: cache.get(document_id) for document_id in document_ids}
+    if any(
+        document is None or not can_read_document(current_user, document)
+        for document in documents.values()
     ):
         raise HTTPException(status_code=404, detail="Version de rapport introuvable.")
 
