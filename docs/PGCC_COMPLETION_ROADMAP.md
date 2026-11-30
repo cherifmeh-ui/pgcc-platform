@@ -441,3 +441,10 @@ Preuve CI du HEAD 966b248d47559fd69b24b5cf8f15fdde677346fd : workflow 4640959095
 Preuve CI du HEAD `ace9f0a8afd8e697f50e8dc8c571585b5802e62e` : workflow `46412966728`, 5/5 jobs réussis. Le backend compte 710 tests réussis et 77 ignorés ; l'intégration PostgreSQL compte 75 tests réussis. Le frontend, les tests navigateur réels de rotation inter-onglets, Compose (dont les verdicts ClamAV clean/EICAR) et le runtime de production sont également verts.
 
 État : correctifs de ce lot implémentés et couverts par CI. La Phase 0 reste ouverte jusqu'aux validations sur infrastructure CTF, à la revue humaine indépendante, à la revue IDOR exhaustive et à la recette métier RSSI/DI.
+
+
+### Revue de sécurité ciblée des routes imbriquées — 30 novembre 2026
+
+Une revue statique ciblée a vérifié le cloisonnement parent/enfant des opérations de demandes d'accès, revues, contacts et évaluations fournisseurs, ainsi que les règles de séparation des tâches (demandeur/approbateur, évaluateur/validateur). Les routes de relations d'actifs vérifient l'appartenance de la relation à l'actif parent et sérialisent la création des dépendances avant contrôle des cycles. Les tests PostgreSQL dédiés existants couvrent la portée fournisseur/actif, les cycles d'accès et la concurrence. Aucun défaut exploitable n'a été confirmé dans cet échantillon ; la revue exhaustive IDOR et la matrice des champs exposés restent ouvertes.
+
+Preuve du HEAD documentaire `b2bc46dcd793857baba68fe738d2a8ff0c3daf47` : workflow `46413571133`, 5/5 jobs réussis. Le travail continue sur les tests négatifs parent/enfant des autres ressources, la revue des schémas de réponse et des exports, puis les gates opérationnels CTF.
