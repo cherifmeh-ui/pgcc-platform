@@ -527,3 +527,13 @@ Les tests `test_response_schema_security.py` vérifient que le schéma GED n'exp
 Le test PostgreSQL `test_concurrent_status_transitions_are_serialized_by_postgres_row_lock` exécute deux transitions identiques simultanées sur le même risque via l'endpoint applicatif réel. Il vérifie qu'une seule requête réussit, que l'autre reçoit HTTP 409, que le statut final est cohérent et qu'un seul événement append-only est enregistré.
 
 Validation du commit `3f28d6d405462115670cca22c22a7ccd28a0edf7` : workflows push `46436979291` et pull request `46436991024`, chacun 5/5 jobs réussis (backend, frontend/Playwright, PostgreSQL, Compose et runtime production). Cette preuve porte sur ce SHA ; les gates opérationnelles CTF et la revue humaine indépendante restent ouvertes.
+
+
+### Suite de stabilisation — authentification et conformité ISO (30 novembre 2026)
+
+- Les workflows du commit `d5a52b3df5fe3a3d4cddc94ebf600759e566f11c` ont réussi intégralement : push `46441207957` et pull request `46441218143`, 5/5 jobs chacun. Backend : 726 tests passés, 87 ignorés ; PostgreSQL : 85 tests passés.
+- Le logout traite désormais explicitement le cookie de refresh remplacé par une rotation et conserve l'idempotence du logout répété.
+- Les preuves ISO 27002 sont soumises aux ACL documentaires et aux contrôles d'intégrité SHA-256 ; les mutations de preuves et la création d'évaluations sont journalisées dans l'outbox au sein de la transaction métier.
+- Les tests des nouveaux scénarios ISO sont ajoutés ; les commits `86f916b` et `ede5043` sont en cours de validation CI au moment de cette mise à jour.
+
+**Prochaine revue :** terminer l'analyse des schémas de réponse et des associations entre missions d'audit, constats, recommandations, rapports et documents ; traiter uniquement les défauts démontrés et ajouter un test ciblé à chaque correction. La Phase 0 reste ouverte, la PR #1 reste en Draft et `main` demeure inchangée.
