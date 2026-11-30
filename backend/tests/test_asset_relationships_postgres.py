@@ -15,8 +15,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 from app.api.v1.endpoints.assets import (
     AssetRiskLinkCreate, AssetUpdate, RelationshipCreate, create_asset_relationship,
-    get_asset_dependency_graph, get_asset_impact, get_asset_inventory_quality,
-    link_asset_to_risk, retire_asset, update_asset,
+    delete_asset_relationship, get_asset_dependency_graph, get_asset_impact,
+    get_asset_inventory_quality, link_asset_to_risk, retire_asset,
+    unlink_asset_from_risk, update_asset,
 )
 from app.models.action_item import ActionItem  # register Risk.actions mapper target before ORM use
 from app.api.v1.endpoints.risks import delete_risk
@@ -663,5 +664,101 @@ async def test_asset_graph_query_count_is_constant_for_large_inventory(record_pr
                 )
             )
             await cleanup.execute(delete(Asset).where(Asset.id.in_([asset.id for asset in assets])))
+            await cleanup.commit()
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_asset_child_relationships_cannot_be_deleted_through_another_asset_path(monkeypatch):
+    engine = create_async_engine(DATABASE_URL, pool_size=3, max_overflow=0)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    asset_a = Asset(
+        reference=f"IDOR-A-{uuid4().hex[:12]}",
+        name="Asset owning the parent URL",
+        asset_type="hardware",
+        lifecycle_status="Actif",
+    )
+    asset_b = Asset(
+        reference=f"IDOR-B-{uuid4().hex[:12]}",
+        name="Asset owning the child relationships",
+        asset_type="hardware",
+        lifecycle_status="Actif",
+    )
+    asset_c = Asset(
+        reference=f"IDOR-C-{uuid4().hex[:12]}",
+        name="Second endpoint of the child relationship",
+        asset_type="hardware",
+        lifecycle_status="Actif",
+    )
+    risk = Risk(
+        ref=f"IDOR-R-{uuid4().hex[:12]}",
+        title="Phase 0 cross-asset relationship scope risk",
+        impact=3,
+        likelihood=3,
+        risk_level=9,
+        status="Ouvert",
+    )
+    relationship = AssetRelationship(
+        source_asset_id=asset_b.id,
+        target_asset_id=asset_c.id,
+        relationship_type="depends_on",
+        created_by="phase0-idor@example.invalid",
+    )
+    risk_link = AssetRiskLink(
+        asset_id=asset_b.id,
+        risk_id=risk.id,
+        relationship_context="Belongs to asset B",
+        created_by="phase0-idor@example.invalid",
+    )
+    monkeypatch.setattr(
+        "app.api.v1.endpoints.assets.enqueue_audit_event",
+        AsyncMock(),
+    )
+    try:
+        async with sessions() as setup:
+            setup.add_all([asset_a, asset_b, asset_c, risk, relationship, risk_link])
+            await setup.commit()
+
+        async with sessions() as db:
+            actor = MagicMock(role="admin", email="phase0-idor@example.invalid")
+            with pytest.raises(HTTPException) as relationship_error:
+                await delete_asset_relationship(
+                    asset_a.id,
+                    relationship.id,
+                    request=_request(),
+                    db=db,
+                    current_user=actor,
+                )
+            assert relationship_error.value.status_code == 404
+
+            with pytest.raises(HTTPException) as risk_link_error:
+                await unlink_asset_from_risk(
+                    asset_a.id,
+                    risk.id,
+                    request=_request(),
+                    db=db,
+                    current_user=actor,
+                )
+            assert risk_link_error.value.status_code == 404
+            await db.rollback()
+
+        async with sessions() as verify:
+            assert await verify.get(AssetRelationship, relationship.id) is not None
+            assert await verify.get(AssetRiskLink, risk_link.id) is not None
+    finally:
+        async with sessions() as cleanup:
+            await cleanup.execute(
+                delete(AssetRelationship).where(
+                    or_(
+                        AssetRelationship.source_asset_id.in_([asset_a.id, asset_b.id, asset_c.id]),
+                        AssetRelationship.target_asset_id.in_([asset_a.id, asset_b.id, asset_c.id]),
+                    )
+                )
+            )
+            await cleanup.execute(delete(AssetRiskLink).where(AssetRiskLink.risk_id == risk.id))
+            await cleanup.execute(delete(Risk).where(Risk.id == risk.id))
+            await cleanup.execute(
+                delete(Asset).where(Asset.id.in_([asset_a.id, asset_b.id, asset_c.id]))
+            )
             await cleanup.commit()
         await engine.dispose()
