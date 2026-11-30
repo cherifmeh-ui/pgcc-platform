@@ -395,14 +395,19 @@ async function decideFinding(finding) {
   clearMessages();
   saving.value = true;
   try {
-    await apiClient.post(`/audits/findings/${finding.id}/decisions`, {
+    const { data: createdDecision } = await apiClient.post(`/audits/findings/${finding.id}/decisions`, {
       response_event_id: responseEvent.id,
       decision: decisionTypes[finding.id] || 'accepted',
       rationale,
     });
+    // The POST response is the authoritative persisted record. Reflect it
+    // immediately instead of relying on a second GET to refresh the panel.
+    findingDecisions.value = {
+      ...findingDecisions.value,
+      [finding.id]: [...(findingDecisions.value[finding.id] || []), createdDecision],
+    };
     decisionDrafts[finding.id] = '';
     success.value = 'Décision indépendante enregistrée et historisée.';
-    await loadFindingEvents(finding.id);
   } catch (err) {
     error.value = err.response?.data?.detail || 'Impossible d’enregistrer cette décision.';
   } finally {
