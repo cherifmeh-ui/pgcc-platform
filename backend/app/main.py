@@ -118,6 +118,30 @@ async def lifespan(app: FastAPI):
                 FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_audit_recommendation_mutation()
             """))
             await conn.execute(text("""
+                CREATE OR REPLACE FUNCTION pgcc_validate_audit_recommendation_action_risk()
+                RETURNS trigger AS $recommendation_link$
+                DECLARE linked_risk_id uuid;
+                BEGIN
+                    IF NEW.action_item_id IS NOT NULL THEN
+                        SELECT risk_id INTO linked_risk_id
+                        FROM action_items
+                        WHERE id = NEW.action_item_id;
+                        IF linked_risk_id IS NULL OR linked_risk_id IS DISTINCT FROM NEW.risk_id THEN
+                            RAISE EXCEPTION 'Linked corrective action must belong to the recommendation risk'
+                                USING ERRCODE = '23514';
+                        END IF;
+                    END IF;
+                    RETURN NEW;
+                END;
+                $recommendation_link$ LANGUAGE plpgsql;
+            """))
+            await conn.execute(text("DROP TRIGGER IF EXISTS trg_audit_recommendations_action_risk_consistency ON audit_recommendations"))
+            await conn.execute(text("""
+                CREATE TRIGGER trg_audit_recommendations_action_risk_consistency
+                BEFORE INSERT ON audit_recommendations
+                FOR EACH ROW EXECUTE FUNCTION pgcc_validate_audit_recommendation_action_risk()
+            """))
+            await conn.execute(text("""
                 CREATE OR REPLACE FUNCTION pgcc_prevent_audit_recommendation_event_mutation()
                 RETURNS trigger AS $recommendation_event$
                 BEGIN
