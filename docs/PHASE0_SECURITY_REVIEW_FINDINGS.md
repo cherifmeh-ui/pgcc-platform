@@ -544,3 +544,19 @@ Ces tests protègent les contrats ciblés contre une régression de schéma ; il
 Une revue statique des 140 routes déclarées dans les endpoints API a été effectuée. Les routes non liées à l'authentification exposent une dépendance `require_permission(module, action)` ; le test AST `test_rbac_route_role_matrix.py` vérifie qu'aucune route de ces fichiers ne manque de permission déclarée et exerce chaque permission découverte contre tous les rôles connus (autorisation attendue ou HTTP 403).
 
 Les fichiers `auth.py` et `me.py` sont exclus de cette règle générique : ils utilisent des mécanismes spécifiques de parcours d'authentification ou l'identité courante. Les endpoints publics d'authentification doivent conserver leurs propres protections (jetons à durée limitée, validation du cookie/origine, révocation et limitation de débit). Le test de matrice RBAC ne constitue pas une preuve d'absence d'IDOR ou de défaut d'autorisation au niveau d'un objet/tenant ; ces contrôles restent évalués séparément.
+
+
+### Risk lifecycle — enforced state transitions (30/11/2026)
+
+La revue du cycle de vie a identifié deux voies de contournement de l'historique : création directe d'un risque dans un statut autre que l'état initial et modification du statut par l'endpoint CRUD historique.
+
+**Contrôles appliqués sur la branche de stabilisation :**
+- Le schéma de création n'accepte que le statut initial `Ouvert`.
+- L'endpoint de mise à jour CRUD rejette toute présence du champ `status` avec HTTP 409 ; le changement d'état doit passer par l'endpoint de transition motivée.
+- Le statut n'est plus modifiable depuis le formulaire CRUD Vue ; l'interface renvoie vers l'historique des évaluations/transitions.
+- L'acceptation formelle n'est pas assimilée à une simple transition technique : elle reste soumise à une décision de gouvernance distincte.
+- Tests de non-régression vérifient le refus HTTP 409, l'absence de mutation et d'événement d'audit sur la voie interdite, ainsi que le refus de créer un risque dans un état intermédiaire ou terminal.
+
+**Validation :** HEAD code `f9c2f7c0e10fc612c61410c9359255a9dfb5fce9`, workflows `46435516702` (push) et `46435530440` (pull request) : chacun 5/5 jobs réussis. Les jobs backend, frontend/Playwright, PostgreSQL, Compose et runtime production sont verts.
+
+**Limites / suite :** cette correction ferme les deux contournements identifiés, mais ne valide pas encore l'intégralité du workflow de décision/acceptation des risques, ses délégations, ses seuils ou ses approbations CTF. La revue RBAC/IDOR par ressource et la revue des projections API restent à poursuivre. La Phase 0 n'est pas clôturée.
