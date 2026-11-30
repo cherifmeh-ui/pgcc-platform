@@ -163,6 +163,7 @@ PERMISSIONS: dict[str, dict[str, list[str]]] = {
         "export": [Role.ADMIN.value, Role.AUDITOR.value],
         "manage_report_versions": [Role.ADMIN.value],
         "review_report_versions": [Role.ADMIN.value],
+        "manage_evidence": [Role.ADMIN.value],
     },
 
     "reports": {
