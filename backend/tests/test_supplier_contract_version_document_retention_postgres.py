@@ -157,11 +157,10 @@ async def test_ged_delete_is_blocked_by_historical_supplier_contract_version_sna
             assert stored_contract.document_id == current_document_id
     finally:
         async with sessions() as cleanup:
-            if version is not None:
-                await cleanup.execute(
-                    delete(SupplierContractVersion).where(SupplierContractVersion.id == version.id)
-                )
             if contract is not None:
+                await cleanup.execute(
+                    delete(SupplierContractVersion).where(SupplierContractVersion.contract_id == contract.id)
+                )
                 await cleanup.execute(delete(SupplierContract).where(SupplierContract.id == contract.id))
             await cleanup.execute(delete(Document).where(Document.id.in_([historical_document_id, current_document_id])))
             if supplier is not None:
