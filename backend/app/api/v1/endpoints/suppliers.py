@@ -43,7 +43,10 @@ async def _ensure_supplier_documents_linkable(
     requested_ids = set(document_ids)
     if not requested_ids:
         return {}
-    result = await db.execute(select(Document).where(Document.id.in_(requested_ids)))
+    # Serialize evidence attachment with GED deletion: the delete path locks the same document rows.
+    result = await db.execute(
+        select(Document).where(Document.id.in_(requested_ids)).with_for_update()
+    )
     documents = {document.id: document for document in result.scalars().all()}
     if set(documents) != requested_ids:
         raise HTTPException(status_code=404, detail="Une ou plusieurs preuves documentaires sont introuvables")
