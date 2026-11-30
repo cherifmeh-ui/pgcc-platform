@@ -348,6 +348,7 @@ class AuditEvidenceLink(Base):
             name="ck_audit_evidence_links_single_target",
         ),
         CheckConstraint("btrim(rationale) <> ''", name="ck_audit_evidence_links_rationale_nonblank"),
+        CheckConstraint("length(file_sha256) = 64", name="ck_audit_evidence_links_sha256_length"),
         Index(
             "uq_audit_evidence_links_finding",
             "document_id", "engagement_id", "finding_id",
