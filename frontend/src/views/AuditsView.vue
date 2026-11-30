@@ -140,6 +140,13 @@
           <p class="hash-value">Empreinte SHA-256 : {{ selectedReportVersion.snapshot_sha256 }}</p>
           <p v-if="!selectedReportVersion.integrity_valid" class="alert error" role="alert">L'empreinte ne correspond plus au contenu de l'instantané. Ne pas approuver ni archiver cette version.</p>
           <p v-if="auth.user?.id === selectedReportVersion.created_by_id" class="immutability-note">Vous êtes l’auteur de cette version : vous ne pouvez pas l’approuver. Un autre approbateur habilité doit intervenir.</p>
+          <button
+            v-if="selectedReportVersion.integrity_valid && ['approved', 'archived'].includes(reportVersionEvents[reportVersionEvents.length - 1]?.status)"
+            class="primary-button"
+            type="button"
+            :disabled="reportPdfLoading"
+            @click="downloadReportVersionPdf"
+          >{{ reportPdfLoading ? 'Préparation du PDF…' : 'Télécharger le PDF approuvé' }}</button>
           <h5>Historique de revue</h5>
           <ol class="report-version-events">
             <li v-for="event in reportVersionEvents" :key="event.id">
@@ -367,6 +374,7 @@ const reportVersions = ref([]);
 const selectedReportVersion = ref(null);
 const reportVersionEvents = ref([]);
 const reportVersionLoading = ref(false);
+const reportPdfLoading = ref(false);
 const reportVersionComment = ref('');
 const programs = ref([]);
 const engagements = ref([]);
@@ -593,6 +601,30 @@ function reportVersionStatusLabel(status) {
     rejected: 'Rejetée',
     archived: 'Archivée',
   })[status] || status;
+}
+async function downloadReportVersionPdf() {
+  if (!selectedReportVersion.value?.integrity_valid) return;
+  const latestStatus = reportVersionEvents.value[reportVersionEvents.value.length - 1]?.status;
+  if (!['approved', 'archived'].includes(latestStatus)) return;
+  reportPdfLoading.value = true;
+  clearMessages();
+  try {
+    const { data } = await apiClient.get(
+      '/audits/report-versions/' + selectedReportVersion.value.id + '/pdf',
+      { responseType: 'blob' },
+    );
+    const objectUrl = URL.createObjectURL(data);
+    const anchor = document.createElement('a');
+    anchor.href = objectUrl;
+    anchor.download = 'audit-report-' + selectedEngagement.value.reference + '-v' + selectedReportVersion.value.version_number + '.pdf';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(objectUrl);
+    success.value = 'Téléchargement du rapport PDF approuvé lancé.';
+  } catch (err) {
+    error.value = err.response?.data?.detail || 'Impossible de télécharger le PDF du rapport.';
+  } finally { reportPdfLoading.value = false; }
 }
 async function addReportVersionEvent(status) {
   if (!selectedReportVersion.value || !reportVersionComment.value.trim()) return;
