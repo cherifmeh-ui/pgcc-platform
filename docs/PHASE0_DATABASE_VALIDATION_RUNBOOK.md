@@ -165,3 +165,12 @@ Les sections historiques ci-dessus décrivent les états observés à leurs date
 - La branche `chore/phase0-stabilization` contient désormais les révisions jusqu'à `0048_audit_evidence_links`, incluant les évolutions d'authentification, de gouvernance des actions, du domaine Audit, du versioning/approbation des rapports et des liens de preuves GED.
 - Le commit `b64da930` a une validation CI complète 5/5, incluant l'intégration PostgreSQL. Le commit `570b1dd1` a ensuite deux exécutions CI réussies après ajout des invariants RBAC. Ces preuves ne couvrent pas automatiquement les commits ultérieurs.
 - **Gate ouvert :** relancer et conserver la preuve CI sur le HEAD courant, puis exécuter une restauration chiffrée sur infrastructure cible isolée, vérifier la récupération des clés, mesurer RPO/RTO et faire approuver le procès-verbal par les responsables CTF.
+
+
+## Preuve CI consolidée — HEAD 4909bb4b — 30 novembre 2026
+
+- SHA complet : `4909bb4b3d5a1d47231726859f4f747dd77cea98`.
+- Deux exécutions indépendantes réussies : `46401276222` et `46401285510`.
+- Chaque exécution a validé les cinq jobs : backend, frontend, intégration PostgreSQL, smoke Docker Compose et smoke du runtime de production (5/5).
+- Cette preuve confirme le HEAD courant de la branche au moment de la vérification. Elle ne remplace pas un exercice de restauration sur l'infrastructure cible CTF, ni la validation d'une sauvegarde chiffrée/offsite/immutable, des clés, du WAL/PITR et des objectifs RPO/RTO.
+- La tête Alembic déclarée dans le runbook reste `0048_audit_evidence_links`; elle doit être vérifiée par `alembic heads` sur tout nouveau SHA avant opération.
