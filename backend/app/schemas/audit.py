@@ -270,3 +270,38 @@ class AuditEngagementReportResponse(BaseModel):
     scope_items: list[AuditScopeItemResponse]
     findings: list[AuditFindingReportResponse]
     summary: AuditEngagementReportSummary
+
+
+class AuditReportVersionResponse(BaseModel):
+    id: UUID
+    engagement_id: UUID
+    version_number: int
+    snapshot: dict
+    snapshot_sha256: str
+    created_by_id: UUID
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class AuditReportVersionEventCreate(BaseModel):
+    status: str = Field(pattern=r"^(submitted_for_review|changes_requested|approved|rejected|archived)$")
+    comment: str = Field(min_length=3, max_length=20000)
+
+    @model_validator(mode="after")
+    def validate_comment(self):
+        if not self.comment.strip():
+            raise ValueError("Le commentaire de revue ne peut pas être vide.")
+        return self
+
+
+class AuditReportVersionEventResponse(BaseModel):
+    id: UUID
+    report_version_id: UUID
+    sequence_number: int
+    status: str
+    comment: str
+    created_by_id: UUID
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
