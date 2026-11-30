@@ -358,12 +358,12 @@ test('audit workspace creates a program, an engagement and an immutable scope en
 
   const versionPanel = reportPanel.locator('.report-version-workspace');
   await versionPanel.getByRole('button', { name: 'Créer une version à partir du rapport courant' }).click();
-  await expect(versionPanel.getByText('Version 1', { exact: true })).toBeVisible();
+  await expect(versionPanel.locator('.report-version-detail').getByRole('heading', { name: 'Version 1' })).toBeVisible();
   await expect(versionPanel.getByText('Intégrité vérifiée')).toBeVisible();
-  await expect(versionPanel.getByText('Soumise à revue')).toBeVisible();
+  await expect(versionPanel.locator('.report-version-events').getByText('Soumise à revue', { exact: true })).toBeVisible();
   await versionPanel.getByLabel('Commentaire de revue').fill('Préciser les preuves avant approbation.');
   await versionPanel.getByRole('button', { name: 'Corrections demandées' }).click();
-  await expect(versionPanel.getByText('Corrections demandées')).toBeVisible();
+  await expect(versionPanel.locator('.report-version-events').getByText('Corrections demandées', { exact: true })).toBeVisible();
   await versionPanel.getByLabel('Commentaire de revue').fill('Corrections intégrées, nouvelle soumission.');
   await versionPanel.getByRole('button', { name: 'Soumise à revue' }).last().click();
   await expect(versionPanel.getByText('Soumise à revue').last()).toBeVisible();
