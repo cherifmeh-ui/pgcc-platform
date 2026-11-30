@@ -194,17 +194,17 @@ test('audit workspace creates a program, an engagement and an immutable scope en
       body = created;
       await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(body) });
       return;
+    } else if (url.pathname.startsWith('/api/v1/audits/report-versions/') && url.pathname.endsWith('/events') && method === 'GET') {
+      body = reportVersionEvents;
     } else if (url.pathname.startsWith('/api/v1/audits/report-versions/') && method === 'GET') {
       const versionId = url.pathname.split('/').pop();
       const version = reportVersions.find((item) => item.id === versionId);
       body = { ...version, integrity_valid: true };
-    } else if (url.pathname.startsWith('/api/v1/audits/report-versions/') && url.pathname.endsWith('/events') && method === 'GET') {
-      body = reportVersionEvents;
     } else if (url.pathname.startsWith('/api/v1/audits/report-versions/') && url.pathname.endsWith('/events') && method === 'POST') {
       const payload = request.postDataJSON();
       const created = {
         id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0022',
-        report_version_id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0020',
+        report_version_id: url.pathname.split('/')[5],
         sequence_number: reportVersionEvents.length + 1,
         ...payload,
         created_by_id: 'audit-e2e-admin',
