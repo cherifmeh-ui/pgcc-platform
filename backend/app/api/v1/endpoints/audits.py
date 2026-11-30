@@ -1250,6 +1250,7 @@ async def list_engagement_evidence(
             "filename": document.filename or "",
             "doc_type": document.doc_type,
             "file_sha256": document.file_sha256 or "",
+            "document_integrity_valid": document_integrity_valid(document),
             "current_status": latest_events[link.id].status if link.id in latest_events else "unknown",
         }
         for link, document in rows
