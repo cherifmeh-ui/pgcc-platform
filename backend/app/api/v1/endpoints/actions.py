@@ -245,7 +245,10 @@ async def verify_action_effectiveness(
     db: AsyncSession = Depends(get_db),
     current_user: User = require_permission("actions", "update"),
 ):
-    action_result = await db.execute(select(ActionItem).where(ActionItem.id == action_id))
+    # Serialize verification with action lifecycle changes and deletion.
+    action_result = await db.execute(
+        select(ActionItem).where(ActionItem.id == action_id).with_for_update()
+    )
     action = action_result.scalar_one_or_none()
     if action is None:
         raise HTTPException(status_code=404, detail="Action non trouvée.")
@@ -286,7 +289,11 @@ async def update_action(
     current_user: User = require_permission("actions", "update"),
 ):
     """Met à jour une action existante (titre, statut, deadline...)."""
-    result = await db.execute(select(ActionItem).where(ActionItem.id == action_id))
+    # Row-level locking prevents concurrent requests from validating
+    # incompatible transitions against the same stale action state.
+    result = await db.execute(
+        select(ActionItem).where(ActionItem.id == action_id).with_for_update()
+    )
     action = result.scalar_one_or_none()
     if not action:
         raise HTTPException(status_code=404, detail="Action non trouvée.")
