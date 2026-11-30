@@ -55,9 +55,9 @@ async def _ensure_supplier_documents_linkable(
         .with_for_update()
     )
     documents = {document.id: document for document in result.scalars().all()}
-    if set(documents) & requested_ids != requested_ids:
+    if (set(documents) & requested_ids) != requested_ids:
         raise HTTPException(status_code=404, detail="Une ou plusieurs preuves documentaires sont introuvables")
-    if set(documents) & set(lock_document_ids or []) != set(lock_document_ids or []):
+    if (set(documents) & set(lock_document_ids or [])) != set(lock_document_ids or []):
         raise HTTPException(status_code=409, detail="Le document historique du contrat est introuvable ; modification refusée pour préserver la traçabilité.")
     for document_id in requested_ids:
         document = documents[document_id]
@@ -1774,11 +1774,11 @@ async def update_supplier_contract(
         raise HTTPException(status_code=404, detail="Contrat fournisseur introuvable")
     requested_changes = data.model_dump(exclude_unset=True)
     change_reason = requested_changes.pop("change_reason", None)
-    proposed_document_id = requested_changes.get("document_id", initial_contract.document_id)
+    initial_document_id = initial_contract.document_id
+    proposed_document_id = requested_changes.get("document_id", initial_document_id)
     historical_document_ids = (
-        [initial_contract.document_id]
-        if initial_contract.document_id is not None
-        and initial_contract.document_id != proposed_document_id
+        [initial_document_id]
+        if initial_document_id is not None and initial_document_id != proposed_document_id
         else []
     )
     if "document_id" in requested_changes and (proposed_document_id is not None or historical_document_ids):
@@ -1801,7 +1801,7 @@ async def update_supplier_contract(
     contract = result.scalar_one_or_none()
     if contract is None:
         raise HTTPException(status_code=404, detail="Contrat fournisseur introuvable")
-    if contract.document_id != initial_contract.document_id:
+    if contract.document_id != initial_document_id:
         raise HTTPException(
             status_code=409,
             detail="Le contrat a été modifié simultanément ; rechargez-le avant de réessayer.",
