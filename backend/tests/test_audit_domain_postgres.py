@@ -704,11 +704,7 @@ async def test_audit_evidence_links_enforce_target_consistency_and_immutability(
 
 
 @pytest.mark.asyncio
-async def test_audit_evidence_cannot_link_finding_from_another_engagement(monkeypatch):
-    monkeypatch.setattr(
-        "app.api.v1.endpoints.audits.enqueue_audit_event",
-        __import__("unittest.mock", fromlist=["AsyncMock"]).AsyncMock(),
-    )
+async def test_audit_evidence_cannot_link_finding_from_another_engagement():
     engine = create_async_engine(DATABASE_URL, pool_size=2, max_overflow=0)
     try:
         async with engine.connect() as connection:
