@@ -112,7 +112,13 @@ async def test_supplier_child_resources_cannot_be_accessed_through_another_suppl
                 assessment_type="Initiale",
                 scope="Contrôle d'accès inter-fournisseurs",
                 questionnaire_version="phase0-scope-test-v1",
-                questionnaire_snapshot=[],
+                questionnaire_snapshot=[{
+                    "id": "scope",
+                    "label": "Contrôle de périmètre fournisseur",
+                    "weight": 1,
+                    "max_score": 5,
+                    "required": True,
+                }],
                 answers=[],
                 assessed_by_id=actor_id,
             )
