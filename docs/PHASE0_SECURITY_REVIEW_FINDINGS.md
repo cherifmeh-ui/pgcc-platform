@@ -519,3 +519,14 @@ Cette matrice résulte de la revue des modèles, des endpoints GED/fournisseurs/
 - `test_asset_relationships_postgres.py` couvre les suppressions via un mauvais parent : relation de dépendance B–C et association risque-actif de B ne peuvent pas être supprimées sous l'URL de l'actif A ; les deux liens restent présents.
 - `test_audit_domain_postgres.py` vérifie qu'une preuve documentaire ne peut pas être rattachée à un constat appartenant à une autre mission d'audit.
 - HEAD code `7259be43a74750c34dd1e953170dec5a38b3599d` : workflow `46426894157`, 5/5 jobs réussis ; intégration PostgreSQL : **81 tests passés**.
+
+
+### Contrôles de projection des réponses API
+
+Des tests de non-régression dédiés vérifient maintenant que les contrats de réponse :
+- n'exposent pas les octets binaires des documents GED ;
+- n'exposent pas les empreintes de mots de passe, secrets MFA, jetons de renouvellement ou codes de secours dans la réponse d'administration des utilisateurs ;
+- ne renvoient pas le refresh token dans le corps JSON (il reste porté par le cookie HTTP-only) ;
+- limitent le profil courant à une liste explicite de champs métier non secrets.
+
+Ces tests protègent les contrats ciblés contre une régression de schéma ; ils ne remplacent pas une revue exhaustive de toutes les réponses API et de tous les champs imbriqués.
