@@ -783,13 +783,13 @@ async def test_audit_report_version_integrity_endpoint_detects_snapshot_tamperin
     db.scalar = AsyncMock(return_value=version)
 
     valid = await audits.get_report_version(
-        report_version_id=version.id, request=None, db=db, current_user=actor
+        report_version_id=version.id, db=db, current_user=actor
     )
     assert valid["integrity_valid"] is True
 
     version.snapshot = {"engagement": {"reference": "TAMPERED"}, "findings": []}
     invalid = await audits.get_report_version(
-        report_version_id=version.id, request=None, db=db, current_user=actor
+        report_version_id=version.id, db=db, current_user=actor
     )
     assert invalid["integrity_valid"] is False
 
