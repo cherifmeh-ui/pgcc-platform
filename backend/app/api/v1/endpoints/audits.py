@@ -934,6 +934,15 @@ async def create_engagement_report_version(
         engagement_id=engagement_id, db=db, current_user=current_user
     )
     report_contract = AuditEngagementReportResponse.model_validate(report)
+    compromised_evidence = [
+        item for item in report_contract.evidence_links
+        if item.current_status == "linked" and not item.document_integrity_valid
+    ]
+    if compromised_evidence:
+        raise HTTPException(
+            status_code=409,
+            detail="Une ou plusieurs preuves documentaires actives ont une intégrité invalide ; corrigez le dossier avant de figer le rapport.",
+        )
     snapshot = report_contract.model_dump(mode="json")
     canonical_snapshot = json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     digest = hashlib.sha256(canonical_snapshot.encode("utf-8")).hexdigest()
@@ -1069,6 +1078,30 @@ async def download_approved_report_pdf(
             status_code=409,
             detail="L'intégrité de l'instantané est invalide ; le PDF est bloqué.",
         )
+    evidence_snapshot = version.snapshot.get("evidence_links") or []
+    active_evidence = [
+        item for item in evidence_snapshot if item.get("current_status") == "linked"
+    ]
+    active_document_ids = [
+        UUID(item["document_id"]) for item in active_evidence if item.get("document_id")
+    ]
+    if active_document_ids:
+        document_result = await db.execute(
+            select(Document).where(Document.id.in_(active_document_ids))
+        )
+        current_documents = {document.id: document for document in document_result.scalars().all()}
+        for evidence in active_evidence:
+            document_id = UUID(evidence["document_id"])
+            document = current_documents.get(document_id)
+            if (
+                document is None
+                or not document_integrity_valid(document)
+                or document.file_sha256 != evidence.get("file_sha256")
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Une preuve documentaire active a changé ou n'est plus intègre ; génération PDF bloquée.",
+                )
     if len(canonical_snapshot.encode("utf-8")) > 5_000_000:
         raise HTTPException(
             status_code=413,
