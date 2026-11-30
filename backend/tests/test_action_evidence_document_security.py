@@ -144,3 +144,45 @@ async def test_action_verification_history_hides_restricted_evidence_link():
         await list_action_verifications(action.id, db, user)
 
     assert exc.value.status_code == 404
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "data,digest",
+    [
+        (b"", sha256(b"evidence").hexdigest()),
+        (b"tampered evidence", sha256(b"original evidence").hexdigest()),
+        (b"evidence", None),
+    ],
+)
+async def test_action_verification_history_hides_missing_or_invalid_evidence_integrity(
+    data, digest
+):
+    user = _user(role="admin")
+    action = SimpleNamespace(id=uuid4())
+    document = _document(owner_id=uuid4(), data=data, digest=digest)
+    verification = SimpleNamespace(evidence_document_id=document.id)
+    rows = SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [verification]))
+    documents = SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [document]))
+    db = _db(_scalar_result(action), rows, documents)
+
+    with pytest.raises(HTTPException) as exc:
+        await list_action_verifications(action.id, db, user)
+
+    assert exc.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_action_verification_history_returns_intact_readable_evidence():
+    user = _user(role="admin")
+    action = SimpleNamespace(id=uuid4())
+    document = _document(owner_id=uuid4())
+    verification = SimpleNamespace(evidence_document_id=document.id)
+    rows = SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [verification]))
+    documents = SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [document]))
+    db = _db(_scalar_result(action), rows, documents)
+
+    result = await list_action_verifications(action.id, db, user)
+
+    assert result == [verification]
