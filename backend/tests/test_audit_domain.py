@@ -1034,6 +1034,7 @@ async def test_audit_evidence_link_requires_readable_intact_document(monkeypatch
     assert result["current_status"] == "linked"
     assert created_link.engagement_id == engagement_id
     assert created_link.finding_id == finding_id
+    assert created_link.file_sha256 == document.file_sha256
     assert created_event.status == "linked"
     assert created_event.sequence_number == 1
     db.commit.assert_awaited_once()
