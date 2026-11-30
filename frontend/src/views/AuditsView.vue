@@ -536,7 +536,10 @@ async function createRecommendation() {
   saving.value = true;
   try {
     const payload = {
-      ...recommendationForm,
+      reference: recommendationForm.reference,
+      title: recommendationForm.title,
+      description: recommendationForm.description,
+      priority: recommendationForm.priority,
       owner_id: cleanOptional(recommendationForm.owner_id),
       due_date: cleanOptional(recommendationForm.due_date),
       risk_id: cleanOptional(recommendationForm.risk_id),
