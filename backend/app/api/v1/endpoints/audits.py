@@ -3,8 +3,9 @@ from datetime import date, datetime, timezone
 from uuid import UUID
 import hashlib
 import json
+import re
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -982,6 +983,60 @@ async def get_report_version(
         "created_at": version.created_at,
         "integrity_valid": calculated_digest == version.snapshot_sha256,
     }
+
+
+@router.get(
+    "/report-versions/{report_version_id}/pdf",
+    response_class=Response,
+)
+async def download_approved_report_pdf(
+    report_version_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("audits", "read"),
+):
+    """Download a PDF only after approval and a successful snapshot integrity check."""
+    version = await db.scalar(
+        select(AuditReportVersion).where(AuditReportVersion.id == report_version_id)
+    )
+    if version is None:
+        raise HTTPException(status_code=404, detail="Version de rapport introuvable.")
+    latest_event = await db.scalar(
+        select(AuditReportVersionEvent)
+        .where(AuditReportVersionEvent.report_version_id == report_version_id)
+        .order_by(AuditReportVersionEvent.sequence_number.desc())
+        .limit(1)
+    )
+    if latest_event is None or latest_event.status not in {"approved", "archived"}:
+        raise HTTPException(
+            status_code=409,
+            detail="Le PDF n'est disponible qu'après approbation indépendante du rapport.",
+        )
+    canonical_snapshot = json.dumps(
+        version.snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    calculated_digest = hashlib.sha256(canonical_snapshot.encode("utf-8")).hexdigest()
+    if calculated_digest != version.snapshot_sha256:
+        raise HTTPException(
+            status_code=409,
+            detail="L'intégrité de l'instantané est invalide ; le PDF est bloqué.",
+        )
+    from app.services.audit_report_pdf import render_audit_report_pdf
+
+    pdf_content = render_audit_report_pdf(
+        version.snapshot, version.version_number, version.snapshot_sha256
+    )
+    engagement = version.snapshot.get("engagement") or {}
+    reference = re.sub(r"[^A-Za-z0-9._-]+", "-", str(engagement.get("reference") or "audit"))
+    filename = f"audit-report-{reference}-v{version.version_number}.pdf"
+    return Response(
+        content=pdf_content,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.get(
