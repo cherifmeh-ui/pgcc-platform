@@ -26,7 +26,7 @@ La **mise en service CTF** est une acceptation distincte : recette utilisateur, 
 
 | Domaine | État de développement | Reste principal |
 |---|---|---|
-| Phase 0 — socle technique et sécurité | CI 5/5 verte sur le HEAD code `f9c2f7c0e10fc612c61410c9359255a9dfb5fce9` (push et PR) | compléter la couverture IDOR route × rôle × ressource et la revue exhaustive des projections API, puis consigner la revue indépendante et les validations opérationnelles CTF |
+| Phase 0 — socle technique et sécurité | CI 5/5 verte sur le HEAD code `2887341dd47da88fff2e8fe8b875b01e76fcb174` (workflow `46451044211`) | compléter la revue exhaustive des autorisations objet/champs exposés, revue indépendante du diff et validations opérationnelles CTF |
 | Cartographie des actifs et dépendances | Avancé | règles métier CTF, référentiel des responsables, benchmark représentatif, parcours et reporting final |
 | Risques GRC | Partiel, fondations versionnées livrées | décisions de traitement, workflow d'approbation configurable, concurrence/rollback, matrice RBAC, KPI |
 | Fournisseurs / TPRM | Partiel avancé | alertes, échéances, RBAC exhaustif, KPI/rapports DG, performance, validation questionnaire et règles métier CTF |
@@ -55,13 +55,13 @@ La **mise en service CTF** est une acceptation distincte : recette utilisateur, 
 - ACL documentaire/RAG et tests de fuite de contexte.
 
 **Reste à faire :**
-- CI entièrement verte sur le HEAD code `85fc24fb50496d5ee9645f313f8092f4e64fc9b5` (30 novembre 2026), workflow `46428307271` : backend, intégration PostgreSQL, frontend, smoke production et smoke Compose (5/5 jobs) ; le backend a exécuté 719 tests (83 ignorés) et PostgreSQL 81 tests, dont les scénarios GED, IDOR fournisseurs/actifs/audits et contrats de réponse anti-fuite. Toute modification ultérieure doit repasser les cinq jobs sur son propre SHA ;
+- La CI est désormais entièrement verte sur le HEAD code `2887341dd47da88fff2e8fe8b875b01e76fcb174`, workflow `46451044211` : 5/5 jobs (backend, PostgreSQL, frontend/Playwright, Compose et runtime production). Le backend a exécuté 737 tests (89 ignorés) et PostgreSQL 87 tests. Les validations concernent le SHA exact ; toute modification ultérieure doit repasser les cinq jobs ;
 - vérifier les chemins de révocation pour chaque mutation administrative et les scénarios de concurrence restants ;
 - compléter la matrice RBAC route × rôle × opération, avec tests négatifs et absence de mutation ;
 - terminer la revue indépendante du diff PR #1 et corriger tout constat bloquant/majeur ;
 - finaliser les runbooks techniques et séparer les critères de clôture technique des critères de mise en service.
 
-**État au 30/11/2026 :** le code HEAD `85fc24fb50496d5ee9645f313f8092f4e64fc9b5` a obtenu 5/5 jobs verts (workflow `46428307271`), avec 719 tests backend réussis (83 ignorés) et 81 tests PostgreSQL réussis. La matrice RBAC vérifie désormais qu'aucune route non-authentification ne peut être ajoutée sans permission explicite, puis teste chaque permission contre les rôles connus. La Phase 0 n'est toutefois pas clôturée : les tests négatifs route × rôle × ressource/IDOR et fuite de champs doivent être complétés, la revue humaine indépendante du diff reste à consigner et les preuves opérationnelles CTF (configuration réseau/secrets, sauvegarde/restauration, RPO/RTO, supervision) restent ouvertes.
+**État au 30/11/2026 :** le HEAD code `2887341dd47da88fff2e8fe8b875b01e76fcb174` a obtenu 5/5 jobs verts (workflow `46451044211`), avec 737 tests backend réussis (89 ignorés) et 87 tests PostgreSQL réussis. La couverture comprend les contrôles RBAC route × rôle, les tests HTTP des rôles Audit/Reporting, la non-divulgation des erreurs IA, la concurrence refresh/logout et la visibilité conditionnelle des données fournisseurs dans l'analyse d'impact des actifs. La Phase 0 n'est toutefois pas clôturée : la revue humaine indépendante du diff reste à consigner et les preuves opérationnelles CTF (configuration réseau/secrets, sauvegarde/restauration, RPO/RTO, supervision) restent ouvertes.
 
 **Critère de sortie :** tous les jobs CI verts sur le HEAD exact, migrations et restauration CI démontrées, matrice d'autorisation approfondie et non-régression réussies, revue indépendante consignée. Les gates réseau/secrets/backup réels restent explicitement « à valider en recette CTF ».
 
