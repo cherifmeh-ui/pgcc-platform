@@ -210,6 +210,8 @@ async def create_action(
     action_dict = data.model_dump(exclude={"risk_id", "iso_control_ref"})
     action = ActionItem(**action_dict, risk_id=data.risk_id)
     db.add(action)
+    # Materialize the generated UUID before recording the durable audit event.
+    await db.flush()
     await enqueue_audit_event(
         db,
         user_email=current_user.email, action="CREATE", resource="actions",
@@ -291,6 +293,8 @@ async def verify_action_effectiveness(
         notes=data.notes,
     )
     db.add(verification)
+    # Ensure the generated verification UUID is available to the audit outbox.
+    await db.flush()
     await enqueue_audit_event(
         db,
         user_email=current_user.email, action="VERIFY_EFFECTIVENESS", resource="action_verifications",
