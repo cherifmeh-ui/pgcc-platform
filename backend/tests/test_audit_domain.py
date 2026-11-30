@@ -781,7 +781,7 @@ async def test_audit_report_version_integrity_endpoint_detects_snapshot_tamperin
     db.scalar = AsyncMock(return_value=version)
 
     valid = await audits.get_report_version(
-        report_version_id=version.id, db=db, current_user=actor
+        report_version_id=version.id, request=None, db=db, current_user=actor
     )
     assert valid["integrity_valid"] is True
 
@@ -914,9 +914,13 @@ async def test_audit_report_pdf_requires_approval_and_valid_integrity(monkeypatc
     db.execute = AsyncMock(return_value=Mock(all=Mock(return_value=[
         (approved_event, "Auditeur indépendant", "reviewer@example.invalid")
     ])))
+    db.commit = AsyncMock()
+    db.rollback = AsyncMock()
+    monkeypatch.setattr(audits, "enqueue_audit_event", AsyncMock())
     response = await audits.download_approved_report_pdf(
         report_version_id=version.id, db=db, current_user=actor
     )
+    db.commit.assert_awaited_once()
     assert response.media_type == "application/pdf"
     assert response.body.startswith(b"%PDF-")
     assert response.headers["cache-control"] == "no-store"
