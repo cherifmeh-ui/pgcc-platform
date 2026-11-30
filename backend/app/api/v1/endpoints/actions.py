@@ -370,7 +370,10 @@ async def delete_action(
     current_user: User = require_permission("actions", "delete"),
 ):
     """Supprime définitivement une action."""
-    result = await db.execute(select(ActionItem).where(ActionItem.id == action_id))
+    # Serialize deletion against updates and effectiveness verification.
+    result = await db.execute(
+        select(ActionItem).where(ActionItem.id == action_id).with_for_update()
+    )
     action = result.scalar_one_or_none()
     if not action:
         raise HTTPException(status_code=404, detail="Action non trouvée.")
