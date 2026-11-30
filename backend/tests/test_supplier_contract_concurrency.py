@@ -40,8 +40,11 @@ async def test_supplier_contract_update_locks_row_before_applying_changes(monkey
     result.scalar_one_or_none.return_value = contract
     latest = MagicMock()
     latest.scalar_one.return_value = 1
-    db = AsyncMock()
-    db.execute.side_effect = [result, latest]
+    db = MagicMock()
+    db.execute = AsyncMock(side_effect=[result, latest])
+    db.flush = AsyncMock()
+    db.commit = AsyncMock()
+    db.rollback = AsyncMock()
     audit = AsyncMock()
     monkeypatch.setattr(suppliers, "enqueue_audit_event", audit)
 
