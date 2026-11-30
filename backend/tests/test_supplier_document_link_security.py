@@ -7,7 +7,11 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
-from app.api.v1.endpoints.suppliers import _ensure_supplier_documents_linkable
+from app.api.v1.endpoints.suppliers import (
+    SupplierContractUpdate,
+    _ensure_supplier_documents_linkable,
+    update_supplier_contract,
+)
 
 
 def _document(*, doc_type="CONTRAT", file_data=b"contract evidence", digest=None):
@@ -111,3 +115,55 @@ async def test_supplier_contract_replacement_locks_new_and_historical_documents_
     statement = db.execute.await_args.args[0]
     assert statement._for_update_arg is not None
     assert statement._order_by_clauses  # Stable ordering avoids inconsistent lock acquisition.
+
+
+@pytest.mark.asyncio
+async def test_contract_update_rejects_concurrent_document_reference_change():
+    historical_document = _document()
+    replacement_document = _document()
+    concurrently_selected_document_id = uuid4()
+    initial_contract = SimpleNamespace(
+        id=uuid4(),
+        supplier_id=uuid4(),
+        document_id=historical_document.id,
+    )
+    concurrently_updated_contract = SimpleNamespace(
+        id=initial_contract.id,
+        supplier_id=initial_contract.supplier_id,
+        document_id=concurrently_selected_document_id,
+    )
+    db = AsyncMock()
+    db.execute.side_effect = [
+        _db_result_for_contract(initial_contract),
+        _db_result_for_documents([historical_document, replacement_document]),
+        _db_result_for_contract(concurrently_updated_contract),
+    ]
+    admin = SimpleNamespace(id=uuid4(), role="admin", email="admin@example.test")
+    request = MagicMock()
+
+    with pytest.raises(HTTPException) as exc:
+        await update_supplier_contract(
+            initial_contract.supplier_id,
+            initial_contract.id,
+            SupplierContractUpdate(document_id=replacement_document.id),
+            request=request,
+            db=db,
+            current_user=admin,
+        )
+
+    assert exc.value.status_code == 409
+    assert "modifié simultanément" in exc.value.detail
+    assert db.execute.await_count == 3
+    assert db.commit.await_count == 0
+
+
+def _db_result_for_contract(contract):
+    result = MagicMock()
+    result.scalar_one_or_none.return_value = contract
+    return result
+
+
+def _db_result_for_documents(documents):
+    result = MagicMock()
+    result.scalars.return_value.all.return_value = documents
+    return result
