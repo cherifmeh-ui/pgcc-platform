@@ -475,3 +475,5 @@ Correctif appliqué :
 - Regression coverage added: unit tests for deletion refusal and ordered document locking, plus a PostgreSQL integration test that creates a live contract pointing to a new document while its immutable version snapshot retains an older document.
 - CI for the new commits is pending. This control must not be considered validated until backend and PostgreSQL integration jobs pass on the exact resulting HEAD.
 - Structural follow-up: consider a normalized relational document-reference table for historical contract/assessment evidence. Do not remove the JSONB compatibility until historical snapshots have been migrated and reconciled.
+
+- La revue du modèle générique `EntityLink` a également identifié des relations typées `DOCUMENT` sans clé étrangère vers GED. La suppression refuse désormais les liens où le document est source ou cible (HTTP 409), avec un test unitaire dédié.
