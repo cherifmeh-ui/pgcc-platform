@@ -494,3 +494,8 @@ Le test PostgreSQL `test_supplier_nested_resource_scope_postgres.py` vérifie d�
 - Test PostgreSQL audit : une preuve GED ne peut pas être rattachée à un constat appartenant à une autre mission.
 - HEAD code `7259be43a74750c34dd1e953170dec5a38b3599d` : workflow `46426894157`, 5/5 jobs verts et 81 tests PostgreSQL passés.
 - Ces contrôles augmentent la couverture IDOR ; ils ne remplacent pas encore une matrice exhaustive de toutes les ressources et tous les domaines.
+
+
+### Revue des projections API
+- Tests de non-régression ajoutés pour les réponses GED, administration utilisateurs, authentification et profil courant afin de limiter l'exposition accidentelle de données sensibles.
+- Le périmètre de ces tests est ciblé : la revue exhaustive des réponses imbriquées et des exports reste un contrôle Phase 0 à poursuivre.
