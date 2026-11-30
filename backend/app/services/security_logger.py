@@ -30,6 +30,8 @@ def utcnow() -> datetime:
 def get_client_ip(request: Optional[Request]) -> Optional[str]:
     if not request:
         return None
+    if not request.client:
+        return None
     # Apply the same explicit trusted-proxy policy as authentication throttling.
     # This records the originating client behind the production Nginx proxy
     # without trusting caller-supplied forwarding headers from untrusted peers.
