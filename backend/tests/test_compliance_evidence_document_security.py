@@ -176,6 +176,7 @@ async def test_iso_evidence_create_rolls_back_when_audit_outbox_fails(monkeypatc
         file_sha256=hashlib.sha256(file_bytes).hexdigest(),
     )
     db = AsyncMock()
+    db.add = MagicMock()
     db.execute.side_effect = [
         _result(control),
         _result(document),
