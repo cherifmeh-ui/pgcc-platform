@@ -65,3 +65,30 @@ async def test_document_delete_rejects_supplier_contract_version_snapshot_eviden
     db.delete.assert_not_awaited()
     db.commit.assert_not_awaited()
     db.rollback.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_document_delete_rejects_generic_entity_link_references():
+    document_id = uuid4()
+    document = SimpleNamespace(id=document_id, filename="linked-reference.pdf")
+    entity_link_id = uuid4()
+    db = AsyncMock()
+    db.execute.side_effect = [
+        _result(scalar=document),
+        _result(rows=[]),  # No ISO evidence link.
+        _result(scalar=None),  # No supplier assessment evidence.
+        _result(scalar=None),  # No supplier contract version snapshot.
+        _result(scalar=None),  # No audit evidence link.
+        _result(scalar=entity_link_id),  # Generic entity link references this document.
+    ]
+    actor = SimpleNamespace(id=uuid4(), email="admin@example.test", role="admin")
+    request = MagicMock()
+
+    with pytest.raises(HTTPException) as exc:
+        await delete_document(str(document_id), request=request, db=db, current_user=actor)
+
+    assert exc.value.status_code == 409
+    assert "relation inter-entités" in exc.value.detail
+    assert db.execute.await_count == 6
+    db.delete.assert_not_awaited()
+    db.commit.assert_not_awaited()
