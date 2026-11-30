@@ -8,7 +8,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException, Request
-from sqlalchemy import delete, text
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.api.v1.endpoints.suppliers import (
@@ -188,7 +188,7 @@ async def test_supplier_child_resources_cannot_be_accessed_through_another_suppl
             assert stored_assessment.answers == []
             versions = (
                 await verify.execute(
-                    __import__("sqlalchemy").select(SupplierContractVersion)
+                    select(SupplierContractVersion)
                     .where(SupplierContractVersion.contract_id == contract.id)
                 )
             ).scalars().all()
