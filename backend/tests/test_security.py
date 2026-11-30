@@ -88,10 +88,15 @@ from pydantic import ValidationError
 from app.schemas.risk import RiskCreate, RiskUpdate
 
 
-def test_risk_schema_accepts_valid_ref_and_status():
-    payload = RiskCreate(ref="M-EXT-01", title="Cyber risk", impact=5, likelihood=4, status="En traitement", treatment_plan="Plan de traitement initial.")
+def test_risk_schema_accepts_valid_ref_and_defaults_to_open():
+    payload = RiskCreate(ref="M-EXT-01", title="Cyber risk", impact=5, likelihood=4)
     assert payload.ref == "M-EXT-01"
-    assert payload.status == "En traitement"
+    assert payload.status == "Ouvert"
+
+
+def test_risk_schema_rejects_direct_transition_at_creation():
+    with pytest.raises(ValidationError):
+        RiskCreate(ref="M-EXT-02", title="Cyber risk", status="En traitement", treatment_plan="Plan initial.")
 
 
 def test_risk_schema_rejects_invalid_ref():
@@ -162,8 +167,8 @@ def test_risk_schema_rejects_formal_acceptance_at_creation():
         RiskCreate(ref="R-ACCEPT-01", title="Accepted risk", status="Accepté")
 
 
-def test_risk_schema_requires_plan_for_in_treatment():
-    with pytest.raises(ValidationError, match="plan"):
+def test_risk_schema_rejects_treatment_status_at_creation():
+    with pytest.raises(ValidationError, match="status"):
         RiskCreate(ref="R-TREAT-01", title="Treatment risk", status="En traitement")
 
 from scripts.seed_iso_controls import SEED_DATA, validate_seed_data
