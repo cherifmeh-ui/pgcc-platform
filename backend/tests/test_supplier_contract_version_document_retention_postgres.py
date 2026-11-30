@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import os
 from datetime import date
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -39,7 +40,8 @@ def _request(method: str = "DELETE", path: str = "/documents/phase0-supplier-con
 
 
 @pytest.mark.asyncio
-async def test_ged_delete_is_blocked_by_historical_supplier_contract_version_snapshot():
+async def test_ged_delete_is_blocked_by_historical_supplier_contract_version_snapshot(monkeypatch):
+    monkeypatch.setattr("app.api.v1.endpoints.suppliers.enqueue_audit_event", AsyncMock())
     engine = create_async_engine(DATABASE_URL, pool_size=3, max_overflow=0)
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     actor_id = uuid4()
