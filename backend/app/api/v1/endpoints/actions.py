@@ -243,7 +243,7 @@ async def verify_action_effectiveness(
     data: ActionVerificationCreate,
     request: Request,
     db: AsyncSession = Depends(get_db),
-    current_user: User = require_permission("actions", "update"),
+    current_user: User = require_permission("actions", "verify_effectiveness"),
 ):
     # Serialize verification with action lifecycle changes and deletion.
     action_result = await db.execute(
