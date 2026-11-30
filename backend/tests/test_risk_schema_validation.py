@@ -19,8 +19,11 @@ def test_risk_creation_is_always_open():
     assert risk.status == "Ouvert"
 
 
-def test_risk_creation_rejects_non_open_initial_status():
+def test_risk_creation_rejects_formal_acceptance_status():
     with pytest.raises(ValidationError):
         RiskCreate(ref="RISK-003", title="Accepted risk", status="Accepté")
-    with pytest.raises(ValidationError):
+
+
+def test_treated_risk_creation_requires_a_plan():
+    with pytest.raises(ValidationError, match="plan"):
         RiskCreate(ref="RISK-004", title="Treated risk", status="Traité")
