@@ -278,8 +278,13 @@ test('admin navigates inventory pages, applies filters and opens dependency grap
 
   await expect(page.getByRole('heading', { name: 'Cartographie des actifs' })).toBeVisible();
   await expect(page.getByText('AST-001')).toBeVisible();
+  // The first row can render just before the pagination request finishes.
+  // Wait for the server-derived page metadata and enabled state before paging.
+  await expect(page.getByText('Page 1 / 2 · 2 actif(s)')).toBeVisible();
+  const nextPageButton = page.getByRole('button', { name: 'Suivant' });
+  await expect(nextPageButton).toBeEnabled();
 
-  await page.getByRole('button', { name: 'Suivant' }).click();
+  await nextPageButton.click();
   await expect(page.getByText('AST-002')).toBeVisible();
 
   await page.getByPlaceholder('Rechercher référence, nom, hostname…').fill('AST-002');
