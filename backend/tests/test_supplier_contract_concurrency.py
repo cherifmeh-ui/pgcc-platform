@@ -41,7 +41,7 @@ async def test_supplier_contract_update_locks_row_before_applying_changes(monkey
     latest = MagicMock()
     latest.scalar_one.return_value = 1
     db = MagicMock()
-    db.execute = AsyncMock(side_effect=[result, latest])
+    db.execute = AsyncMock(side_effect=[result, result, latest])
     db.flush = AsyncMock()
     db.refresh = AsyncMock()
     db.commit = AsyncMock()
@@ -61,8 +61,10 @@ async def test_supplier_contract_update_locks_row_before_applying_changes(monkey
         MagicMock(id=uuid4(), email="admin@example.invalid"),
     )
 
-    statement = db.execute.await_args_list[0].args[0]
-    compiled = str(statement.compile(dialect=postgresql.dialect()))
+    initial_statement = db.execute.await_args_list[0].args[0]
+    contract_lock_statement = db.execute.await_args_list[1].args[0]
+    assert "FOR UPDATE" not in str(initial_statement.compile(dialect=postgresql.dialect()))
+    compiled = str(contract_lock_statement.compile(dialect=postgresql.dialect()))
     assert "FOR UPDATE" in compiled
     assert response is contract
     assert contract.title == "Contrat modifié"
