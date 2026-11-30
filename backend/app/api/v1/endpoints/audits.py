@@ -796,6 +796,7 @@ async def get_engagement_report(
             "filename": document.filename or "",
             "doc_type": document.doc_type,
             "file_sha256": document.file_sha256 or "",
+            "document_integrity_valid": document_integrity_valid(document),
             "current_status": link_events[-1].status if link_events else "unknown",
             "events": [
                 AuditEvidenceLinkEventResponse.model_validate(event).model_dump()
@@ -1373,6 +1374,7 @@ async def create_engagement_evidence_link(
         "filename": document.filename or "",
         "doc_type": document.doc_type,
         "file_sha256": document.file_sha256 or "",
+        "document_integrity_valid": True,
         "current_status": "linked",
     }
 
