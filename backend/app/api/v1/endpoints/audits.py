@@ -6,6 +6,7 @@ import json
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -1020,10 +1021,18 @@ async def download_approved_report_pdf(
             status_code=409,
             detail="L'intégrité de l'instantané est invalide ; le PDF est bloqué.",
         )
+    if len(canonical_snapshot.encode("utf-8")) > 5_000_000:
+        raise HTTPException(
+            status_code=413,
+            detail="L'instantané dépasse la taille maximale autorisée pour la génération PDF.",
+        )
     from app.services.audit_report_pdf import render_audit_report_pdf
 
-    pdf_content = render_audit_report_pdf(
-        version.snapshot, version.version_number, version.snapshot_sha256
+    pdf_content = await run_in_threadpool(
+        render_audit_report_pdf,
+        version.snapshot,
+        version.version_number,
+        version.snapshot_sha256,
     )
     engagement = version.snapshot.get("engagement") or {}
     reference = re.sub(r"[^A-Za-z0-9._-]+", "-", str(engagement.get("reference") or "audit"))
