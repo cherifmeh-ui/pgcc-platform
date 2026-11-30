@@ -891,3 +891,38 @@ async def test_audit_report_pdf_requires_approval_and_valid_integrity(monkeypatc
     assert response.body.startswith(b"%PDF-")
     assert response.headers["cache-control"] == "no-store"
     assert "audit-report-CTF-AUD-001-v1.pdf" in response.headers["content-disposition"]
+
+
+@pytest.mark.asyncio
+async def test_report_version_with_requested_changes_is_terminal_and_requires_new_version():
+    from types import SimpleNamespace
+    from app.api.v1.endpoints import audits
+    from app.models.user import User
+    from app.schemas.audit import AuditReportVersionEventCreate
+
+    version_id = uuid4()
+    version = SimpleNamespace(id=version_id, version_number=1, created_by_id=uuid4())
+    changes_requested = SimpleNamespace(status="changes_requested", sequence_number=2)
+    author = User(
+        id=version.created_by_id, email="report-author@example.invalid",
+        full_name="Report author", role="admin", password_hash="not-used", is_active=True,
+    )
+    db = Mock()
+    db.scalar = AsyncMock(side_effect=[version, changes_requested])
+    db.add = Mock()
+    db.commit = AsyncMock()
+
+    with pytest.raises(HTTPException) as error:
+        await audits.add_report_version_event(
+            report_version_id=version_id,
+            payload=AuditReportVersionEventCreate(
+                status="submitted_for_review", comment="Nouvelle soumission de la même version."
+            ),
+            request=None,
+            db=db,
+            current_user=author,
+        )
+    assert error.value.status_code == 409
+    assert "Transition impossible" in error.value.detail
+    db.add.assert_not_called()
+    db.commit.assert_not_awaited()
