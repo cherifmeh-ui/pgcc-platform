@@ -448,3 +448,10 @@ Preuve CI du HEAD `ace9f0a8afd8e697f50e8dc8c571585b5802e62e` : workflow `4641296
 Une revue statique ciblée a vérifié le cloisonnement parent/enfant des opérations de demandes d'accès, revues, contacts et évaluations fournisseurs, ainsi que les règles de séparation des tâches (demandeur/approbateur, évaluateur/validateur). Les routes de relations d'actifs vérifient l'appartenance de la relation à l'actif parent et sérialisent la création des dépendances avant contrôle des cycles. Les tests PostgreSQL dédiés existants couvrent la portée fournisseur/actif, les cycles d'accès et la concurrence. Aucun défaut exploitable n'a été confirmé dans cet échantillon ; la revue exhaustive IDOR et la matrice des champs exposés restent ouvertes.
 
 Preuve du HEAD documentaire `b2bc46dcd793857baba68fe738d2a8ff0c3daf47` : workflow `46413571133`, 5/5 jobs réussis. Le travail continue sur les tests négatifs parent/enfant des autres ressources, la revue des schémas de réponse et des exports, puis les gates opérationnels CTF.
+
+
+### GED — intégrité des preuves d'évaluations fournisseurs (30 novembre 2026)
+
+Le chemin de suppression documentaire protège maintenant les références `evidence_document_id` stockées dans `SupplierAssessment.answers` (JSONB) : suppression refusée en HTTP 409 tant que la preuve est référencée. Le rattachement des preuves verrouille les lignes documentaires pour éviter la course avec une suppression concurrente. Deux tests de non-régression couvrent le refus de suppression et le verrouillage au rattachement.
+
+Validation du HEAD `c5bb5e00e2495ed83e1bf19d25faf946bdd3fc58` : workflows `46415150399` et `46415161765`, chacun 5/5 jobs réussis. À moyen terme, étudier la migration du champ JSONB vers une table d'association avec FK, après analyse de compatibilité et des données historiques. Ce correctif ne clôt pas la Phase 0.
