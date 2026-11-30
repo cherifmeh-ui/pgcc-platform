@@ -421,3 +421,16 @@ Le test dynamique route × permission × rôle est également ajouté ; ses deux
 **Preuve automatisée :** HEAD code `966b248d47559fd69b24b5cf8f15fdde677346fd`, workflow `46409590956`, 5/5 jobs réussis. Les contrôles intermédiaires `8365f0f2` et `9490050e` ont aussi obtenu 5/5 jobs (`46409494098`, `46409573367`).
 
 **Limites et risques résiduels :** la couverture négative ajoutée ne remplace pas une revue exhaustive IDOR sur chaque ressource métier, ni une vérification de la matrice d'exposition des champs des réponses API. La revue humaine indépendante, les tests d'intrusion, la recette CTF et la validation des ACL sur données représentatives restent requis. La Phase 0 reste ouverte.
+
+
+## Revue complémentaire des preuves Actions et de l'annuaire — 30 novembre 2026
+
+- **ACL des preuves d'action :** l'endpoint de vérification d'efficacité refuse les documents que l'utilisateur courant n'est pas autorisé à lire. L'historique des vérifications vérifie aussi les droits sur chaque document lié et masque l'ensemble de l'historique par 404 si une preuve référencée est inaccessible ou absente.
+- **Intégrité des preuves :** la création d'un lien de preuve exige un fichier source et une empreinte SHA-256 correspondante. Une empreinte manquante ou une divergence du binaire produit un refus 409 ; aucun lien n'est créé et aucun événement d'audit n'est émis.
+- **Traçabilité :** les identifiants générés pour les actions et vérifications sont matérialisés avant l'écriture de l'événement dans l'outbox, évitant une référence d'audit vide.
+- **Minimisation de l'annuaire :** la liste des responsables d'actions est réservée à la permission RBAC `actions.manage_assignees`, accordée uniquement à l'administrateur.
+- Quatre tests de sécurité couvrent les cas négatifs et le cas de preuve valide. La matrice route × permission × rôle vérifie les droits de la nouvelle permission pour les quatre rôles.
+
+**Preuve CI :** HEAD `ace9f0a8afd8e697f50e8dc8c571585b5802e62e`, workflow `46412966728`, 5/5 jobs réussis. Backend : 710 passés, 77 ignorés ; PostgreSQL : 75 passés ; navigateur réel, frontend, Compose et runtime production : réussis.
+
+**Risques résiduels :** la revue n'est pas une analyse exhaustive IDOR de chaque ressource ni une revue complète des champs exposés par toutes les réponses API. La revue humaine indépendante, les tests d'intrusion, la recette CTF, la réconciliation contrôlée des documents historiques sans empreinte et les exercices opérationnels de restauration restent obligatoires. La Phase 0 reste ouverte.
