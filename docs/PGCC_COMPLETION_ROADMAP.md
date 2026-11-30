@@ -520,3 +520,10 @@ Les tests `test_response_schema_security.py` vérifient que le schéma GED n'exp
 - Ces résultats valident le SHA indiqué uniquement. Ils ne remplacent pas la revue humaine indépendante, le pentest, la recette métier ni les exercices opérationnels sur l'infrastructure CTF.
 
 **État Phase 0 :** toujours ouverte. Les principaux travaux restants sont la revue exhaustive des autorisations objet par objet et des champs exposés, la revue indépendante du diff, puis les gates CTF réels (topologie, secrets/clés, sauvegardes chiffrées, restauration mesurée, RPO/RTO et supervision). La PR #1 demeure en Draft et `main` n'est pas modifiée.
+
+
+### Validation complémentaire — concurrence des transitions de risque (30 novembre 2026)
+
+Le test PostgreSQL `test_concurrent_status_transitions_are_serialized_by_postgres_row_lock` exécute deux transitions identiques simultanées sur le même risque via l'endpoint applicatif réel. Il vérifie qu'une seule requête réussit, que l'autre reçoit HTTP 409, que le statut final est cohérent et qu'un seul événement append-only est enregistré.
+
+Validation du commit `3f28d6d405462115670cca22c22a7ccd28a0edf7` : workflows push `46436979291` et pull request `46436991024`, chacun 5/5 jobs réussis (backend, frontend/Playwright, PostgreSQL, Compose et runtime production). Cette preuve porte sur ce SHA ; les gates opérationnelles CTF et la revue humaine indépendante restent ouvertes.
