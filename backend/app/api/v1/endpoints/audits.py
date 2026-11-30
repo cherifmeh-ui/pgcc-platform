@@ -1366,6 +1366,7 @@ async def create_engagement_evidence_link(
     link = AuditEvidenceLink(
         engagement_id=engagement_id,
         document_id=payload.document_id,
+        file_sha256=document.file_sha256,
         finding_id=payload.finding_id,
         recommendation_id=payload.recommendation_id,
         rationale=payload.rationale.strip(),
