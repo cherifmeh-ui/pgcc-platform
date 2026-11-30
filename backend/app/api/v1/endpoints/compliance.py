@@ -377,14 +377,6 @@ async def verify_control_evidence(
         raise HTTPException(status_code=404, detail="Preuve introuvable.")
     if evidence.sha256 != document.file_sha256:
         raise HTTPException(status_code=409, detail="L'empreinte de la preuve ne correspond plus au document source.")
-    result = await db.execute(
-        select(IsoControlEvidence)
-        .where(IsoControlEvidence.id == evidence_id)
-        .with_for_update()
-    )
-    evidence = result.scalar_one_or_none()
-    if evidence is None:
-        raise HTTPException(status_code=404, detail="Preuve introuvable.")
     evidence.verification_status = payload.verification_status
     evidence.verified_by_id = current_user.id if payload.verification_status != "Pending" else None
     evidence.verified_at = datetime.now(timezone.utc) if payload.verification_status != "Pending" else None
