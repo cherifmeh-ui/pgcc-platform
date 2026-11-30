@@ -9,7 +9,7 @@ from sqlalchemy import delete, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.models.action_item import ActionItem
+from app.models.action_item import ActionItem, ActionStatus, Priority
 from app.models.action_verification import ActionVerification
 from app.models.risk import Risk
 from app.models.user import User
@@ -57,8 +57,8 @@ async def test_action_effectiveness_verifications_are_append_only():
                 action = ActionItem(
                     risk_id=risk.id,
                     title="Validate corrective action",
-                    status="Terminé",
-                    priority="Moyenne",
+                    status=ActionStatus.DONE,
+                    priority=Priority.MEDIUM,
                 )
                 session.add(action)
                 await session.flush()
