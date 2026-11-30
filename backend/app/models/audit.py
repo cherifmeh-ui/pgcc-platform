@@ -227,3 +227,74 @@ class AuditFindingDecision(Base):
     created_at = Column(
         DateTime(timezone=True), nullable=False, default=utcnow, server_default=text("now()")
     )
+
+
+
+class AuditRecommendation(Base):
+    """Immutable recommendation linked to a finding and optional risk/action treatment."""
+    __tablename__ = "audit_recommendations"
+    __table_args__ = (
+        CheckConstraint("btrim(reference) <> ''", name="ck_audit_recommendations_reference_nonblank"),
+        CheckConstraint("btrim(title) <> ''", name="ck_audit_recommendations_title_nonblank"),
+        CheckConstraint("btrim(description) <> ''", name="ck_audit_recommendations_description_nonblank"),
+        CheckConstraint(
+            "priority IN ('low', 'moderate', 'high', 'critical')",
+            name="ck_audit_recommendations_priority",
+        ),
+        Index(
+            "uq_audit_recommendations_finding_reference_ci",
+            "finding_id", text("lower(btrim(reference))"), unique=True,
+        ),
+        Index("ix_audit_recommendations_owner_due", "owner_id", "due_date"),
+        Index("ix_audit_recommendations_risk", "risk_id"),
+        Index("ix_audit_recommendations_action", "action_item_id"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    finding_id = Column(
+        UUID(as_uuid=True), ForeignKey("audit_findings.id", ondelete="RESTRICT"), nullable=False
+    )
+    reference = Column(String(50), nullable=False)
+    title = Column(String(255), nullable=False)
+    description = Column(Text, nullable=False)
+    priority = Column(String(20), nullable=False)
+    owner_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
+    due_date = Column(Date, nullable=True)
+    risk_id = Column(UUID(as_uuid=True), ForeignKey("risks.id", ondelete="RESTRICT"), nullable=True)
+    action_item_id = Column(
+        UUID(as_uuid=True), ForeignKey("action_items.id", ondelete="RESTRICT"), nullable=True
+    )
+    created_by_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, server_default=text("now()"))
+
+
+class AuditRecommendationEvent(Base):
+    """Append-only recommendation lifecycle history with monotonic per-item ordering."""
+    __tablename__ = "audit_recommendation_events"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('accepted', 'rejected', 'in_progress', 'implemented', 'verified', 'closed', 'reopened')",
+            name="ck_audit_recommendation_events_status",
+        ),
+        CheckConstraint("sequence_number > 0", name="ck_audit_recommendation_events_sequence_positive"),
+        CheckConstraint("btrim(comment) <> ''", name="ck_audit_recommendation_events_comment_nonblank"),
+        Index(
+            "uq_audit_recommendation_events_recommendation_sequence",
+            "recommendation_id", "sequence_number", unique=True,
+        ),
+        Index("ix_audit_recommendation_events_recommendation_created", "recommendation_id", "created_at"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    recommendation_id = Column(
+        UUID(as_uuid=True), ForeignKey("audit_recommendations.id", ondelete="RESTRICT"), nullable=False
+    )
+    sequence_number = Column(Integer, nullable=False)
+    status = Column(String(20), nullable=False)
+    comment = Column(Text, nullable=False)
+    created_by_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, server_default=text("now()"))
