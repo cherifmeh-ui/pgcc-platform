@@ -813,7 +813,18 @@ def test_audit_report_pdf_renderer_creates_readable_pdf_bytes():
             "findings_by_severity": {"critical": 1},
             "recommendations_total": 1,
             "overdue_recommendations": 0,
+            "evidence_links_total": 1,
         },
+        "evidence_links": [{
+            "document_title": "PSSI CTF",
+            "filename": "pssi.pdf",
+            "doc_type": "PSSI",
+            "current_status": "linked",
+            "rationale": "Référentiel de sécurité applicable",
+            "file_sha256": "b" * 64,
+            "document_integrity_valid": True,
+            "events": [{"status": "linked", "comment": "Preuve examinée."}],
+        }],
         "scope_items": [{
             "item_type": "application", "description": "ERP central",
             "is_included": True, "justification": "Criticité métier",
