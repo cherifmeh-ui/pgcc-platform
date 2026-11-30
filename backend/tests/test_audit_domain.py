@@ -684,3 +684,70 @@ async def test_audit_report_can_be_approved_by_an_independent_reviewer(monkeypat
     assert result.sequence_number == 2
     assert result.status == "approved"
     db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_audit_report_version_freezes_validated_snapshot_and_hash(monkeypatch):
+    import hashlib
+    import json
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from app.api.v1.endpoints import audits
+    from app.models.user import User
+
+    engagement_id = uuid4()
+    now = datetime.now(timezone.utc)
+    engagement = SimpleNamespace(id=engagement_id, reference="AUD-SNAPSHOT-001")
+    report = {
+        "generated_at": now,
+        "engagement": {
+            "id": engagement_id, "program_id": None, "reference": "AUD-SNAPSHOT-001",
+            "title": "Mission de test", "audit_type": "Interne", "objectives": None,
+            "criteria": None, "methodology": None, "planned_start": None, "planned_end": None,
+            "lead_auditor_id": None, "created_by_id": uuid4(), "status": "in_progress",
+            "created_at": now, "updated_at": now,
+        },
+        "scope_items": [],
+        "findings": [],
+        "summary": {
+            "findings_total": 0,
+            "findings_by_severity": {"low": 0, "moderate": 0, "high": 0, "critical": 0},
+            "recommendations_total": 0,
+            "recommendations_by_status": {
+                "open": 0, "accepted": 0, "rejected": 0, "in_progress": 0,
+                "implemented": 0, "verified": 0, "closed": 0, "reopened": 0,
+            },
+            "overdue_recommendations": 0,
+        },
+    }
+    actor = User(
+        id=uuid4(), email="snapshot-author@example.invalid", full_name="Snapshot author",
+        role="admin", password_hash="not-used", is_active=True,
+    )
+    db = Mock()
+    db.scalar = AsyncMock(side_effect=[engagement, 1])
+    db.add = Mock()
+    db.flush = AsyncMock()
+    db.commit = AsyncMock()
+    db.refresh = AsyncMock()
+    db.rollback = AsyncMock()
+    monkeypatch.setattr(audits, "get_engagement_report", AsyncMock(return_value=report))
+    monkeypatch.setattr(audits, "enqueue_audit_event", AsyncMock())
+
+    version = await audits.create_engagement_report_version(
+        engagement_id=engagement_id,
+        request=None,
+        db=db,
+        current_user=actor,
+    )
+
+    created_version = db.add.call_args_list[0].args[0]
+    created_event = db.add.call_args_list[1].args[0]
+    canonical = json.dumps(
+        created_version.snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    assert created_version.version_number == 1
+    assert created_version.snapshot_sha256 == hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    assert created_event.status == "submitted_for_review"
+    assert created_event.sequence_number == 1
+    db.commit.assert_awaited_once()
