@@ -31,7 +31,7 @@ def _paragraph(value, style) -> Paragraph:
     return Paragraph(_text(value), style)
 
 
-def render_audit_report_pdf(snapshot: dict, version_number: int, digest: str) -> bytes:
+def render_audit_report_pdf(snapshot: dict, version_number: int, digest: str, approval_events: list[dict] | None = None) -> bytes:
     """Render a controlled PDF copy; approval/signature is handled by the workflow."""
     output = BytesIO()
     styles = getSampleStyleSheet()
@@ -130,7 +130,19 @@ def render_audit_report_pdf(snapshot: dict, version_number: int, digest: str) ->
         if item.get("justification"):
             story.append(Paragraph(f"Justification : {_text(item.get('justification'))}", styles["Meta"]))
 
-    story.append(Paragraph("4. Constats et réponses", styles["SectionHeading"]))
+    story.append(Paragraph("4. Cycle de revue et d’approbation", styles["SectionHeading"]))
+    if not approval_events:
+        story.append(_paragraph("Aucun événement de revue n’est disponible.", styles["BodySmall"]))
+    for review_event in approval_events or []:
+        story.append(Paragraph(
+            f"<b>{_text(review_event.get('status'))}</b> · "
+            f"{_text(review_event.get('created_at'))} · "
+            f"{_text(review_event.get('created_by'))}",
+            styles["BodySmall"],
+        ))
+        story.append(Paragraph(_text(review_event.get("comment")), styles["Meta"]))
+
+    story.append(Paragraph("5. Constats et réponses", styles["SectionHeading"]))
     findings = snapshot.get("findings") or []
     if not findings:
         story.append(_paragraph("Aucun constat n’est enregistré.", styles["BodySmall"]))
