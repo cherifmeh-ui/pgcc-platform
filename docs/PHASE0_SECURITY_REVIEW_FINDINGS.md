@@ -560,3 +560,10 @@ La revue du cycle de vie a identifié deux voies de contournement de l'historiqu
 **Validation :** HEAD code `f9c2f7c0e10fc612c61410c9359255a9dfb5fce9`, workflows `46435516702` (push) et `46435530440` (pull request) : chacun 5/5 jobs réussis. Les jobs backend, frontend/Playwright, PostgreSQL, Compose et runtime production sont verts.
 
 **Limites / suite :** cette correction ferme les deux contournements identifiés, mais ne valide pas encore l'intégralité du workflow de décision/acceptation des risques, ses délégations, ses seuils ou ses approbations CTF. La revue RBAC/IDOR par ressource et la revue des projections API restent à poursuivre. La Phase 0 n'est pas clôturée.
+
+
+### Validation complémentaire — concurrence des transitions de risque (30 novembre 2026)
+
+Le test PostgreSQL `test_concurrent_status_transitions_are_serialized_by_postgres_row_lock` exécute deux transitions identiques simultanées sur le même risque via l'endpoint applicatif réel. Il vérifie qu'une seule requête réussit, que l'autre reçoit HTTP 409, que le statut final est cohérent et qu'un seul événement append-only est enregistré.
+
+Validation du commit `3f28d6d405462115670cca22c22a7ccd28a0edf7` : workflows push `46436979291` et pull request `46436991024`, chacun 5/5 jobs réussis (backend, frontend/Playwright, PostgreSQL, Compose et runtime production). Cette preuve porte sur ce SHA ; les gates opérationnelles CTF et la revue humaine indépendante restent ouvertes.
