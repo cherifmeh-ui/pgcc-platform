@@ -192,8 +192,14 @@
             <div><h2>Recommandations et plan de suivi</h2><p>Responsabilités, échéances et avancement des mesures issues des constats</p></div>
             <span class="count">{{ Object.values(findingRecommendations).flat().length }}</span>
           </div>
-          <form v-if="canManageRecommendations" class="entry-form" @submit.prevent="createRecommendation">
+          <form v-if="canManageRecommendations && findings.length" class="entry-form" @submit.prevent="createRecommendation">
             <div class="form-grid">
+              <label>Constat concerné
+                <select v-model="recommendationForm.finding_id" required>
+                  <option value="">Sélectionner un constat</option>
+                  <option v-for="finding in findings" :key="finding.id" :value="finding.id">{{ finding.reference }} — {{ finding.title }}</option>
+                </select>
+              </label>
               <label>Référence <input v-model.trim="recommendationForm.reference" required minlength="2" maxlength="50" pattern="[A-Za-z0-9][A-Za-z0-9._-]*" placeholder="REC-001" /></label>
               <label>Intitulé <input v-model.trim="recommendationForm.title" required minlength="3" maxlength="255" /></label>
               <label>Priorité
@@ -222,7 +228,7 @@
               </label>
             </div>
             <label>Description / mesure attendue <textarea v-model.trim="recommendationForm.description" required minlength="3" maxlength="20000" rows="3"></textarea></label>
-            <button class="primary-button" type="submit" :disabled="saving || !recommendationForm.reference || !recommendationForm.title || !recommendationForm.description">
+            <button class="primary-button" type="submit" :disabled="saving || !recommendationForm.finding_id || !recommendationForm.reference || !recommendationForm.title || !recommendationForm.description">
               {{ saving ? 'Enregistrement…' : 'Créer la recommandation' }}
             </button>
           </form>
@@ -306,7 +312,7 @@ const programForm = reactive({ code: '', title: '', period_start: '', period_end
 const engagementForm = reactive({ program_id: '', reference: '', title: '', audit_type: '', objectives: '', criteria: '', methodology: '', planned_start: '', planned_end: '' });
 const scopeForm = reactive({ item_type: '', target_reference: '', description: '', justification: '', is_included: true });
 const findingForm = reactive({ reference: '', title: '', severity: 'moderate', criteria: '', condition: '', cause: '', consequence: '' });
-const recommendationForm = reactive({ reference: '', title: '', description: '', priority: 'moderate', owner_id: '', due_date: '', risk_id: '', action_item_id: '' });
+const recommendationForm = reactive({ finding_id: '', reference: '', title: '', description: '', priority: 'moderate', owner_id: '', due_date: '', risk_id: '', action_item_id: '' });
 
 function cleanOptional(value) { return value?.trim() ? value.trim() : null; }
 function formatPeriod(start, end) {
@@ -536,8 +542,8 @@ async function createRecommendation() {
       risk_id: cleanOptional(recommendationForm.risk_id),
       action_item_id: cleanOptional(recommendationForm.action_item_id),
     };
-    await apiClient.post('/audits/findings/' + findings.value[0].id + '/recommendations', payload);
-    Object.assign(recommendationForm, { reference: '', title: '', description: '', priority: 'moderate', owner_id: '', due_date: '', risk_id: '', action_item_id: '' });
+    await apiClient.post('/audits/findings/' + recommendationForm.finding_id + '/recommendations', payload);
+    Object.assign(recommendationForm, { finding_id: '', reference: '', title: '', description: '', priority: 'moderate', owner_id: '', due_date: '', risk_id: '', action_item_id: '' });
     success.value = 'Recommandation créée et historisée.';
     await loadFindings(selectedEngagement.value.id);
   } catch (err) {
