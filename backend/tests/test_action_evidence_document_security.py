@@ -41,6 +41,7 @@ def _document(owner_id, *, doc_type="Contrat", data=b"evidence", digest="auto"):
 def _db(*results):
     db = MagicMock()
     db.execute = AsyncMock(side_effect=list(results))
+    db.flush = AsyncMock()
     db.commit = AsyncMock()
     db.refresh = AsyncMock()
     db.rollback = AsyncMock()
@@ -123,6 +124,7 @@ async def test_action_verification_accepts_readable_intact_evidence(monkeypatch)
 
     assert result.evidence_document_id == document.id
     db.add.assert_called_once()
+    db.flush.assert_awaited_once()
     db.commit.assert_awaited_once()
     db.refresh.assert_awaited_once_with(result)
     enqueue.assert_awaited_once()
