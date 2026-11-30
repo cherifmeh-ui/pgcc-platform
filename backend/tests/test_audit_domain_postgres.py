@@ -3,14 +3,16 @@ from __future__ import annotations
 
 import os
 from uuid import uuid4
+import hashlib
 
 import pytest
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.models.audit import AuditEngagement, AuditFinding, AuditFindingDecision, AuditFindingEvent, AuditProgram, AuditScopeItem
+from app.models.audit import AuditEngagement, AuditFinding, AuditFindingDecision, AuditFindingEvent, AuditProgram, AuditScopeItem, AuditEvidenceLink, AuditEvidenceLinkEvent
 from app.models.user import User
+from app.models.document import Document
 
 DATABASE_URL = os.getenv("PGCC_INTEGRATION_DATABASE_URL")
 pytestmark = pytest.mark.skipif(
@@ -550,6 +552,147 @@ async def test_audit_report_versions_and_review_events_are_immutable():
                 )
                 assert persisted.snapshot_sha256 == digest
                 assert persisted.snapshot == snapshot
+            await outer.rollback()
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_audit_evidence_links_enforce_target_consistency_and_immutability():
+    engine = create_async_engine(DATABASE_URL, pool_size=2, max_overflow=0)
+    try:
+        async with engine.connect() as connection:
+            outer = await connection.begin()
+            sessions = async_sessionmaker(
+                bind=connection,
+                expire_on_commit=False,
+                join_transaction_mode="create_savepoint",
+            )
+            marker = uuid4().hex
+            async with sessions() as session:
+                actor = User(
+                    email=f"audit-evidence-{marker}@example.invalid",
+                    full_name="Audit evidence integration test",
+                    role="admin",
+                    password_hash="not-used",
+                    is_active=True,
+                )
+                session.add(actor)
+                await session.flush()
+
+                program = AuditProgram(
+                    code=f"EVD-{marker[:12]}",
+                    title="Evidence programme fixture",
+                    created_by_id=actor.id,
+                )
+                session.add(program)
+                await session.flush()
+
+                engagement_a = AuditEngagement(
+                    program_id=program.id,
+                    reference=f"EVD-A-{marker[:10]}",
+                    title="Evidence mission A",
+                    created_by_id=actor.id,
+                )
+                engagement_b = AuditEngagement(
+                    program_id=program.id,
+                    reference=f"EVD-B-{marker[:10]}",
+                    title="Evidence mission B",
+                    created_by_id=actor.id,
+                )
+                session.add_all([engagement_a, engagement_b])
+                await session.flush()
+
+                finding = AuditFinding(
+                    engagement_id=engagement_a.id,
+                    reference=f"EVD-F-{marker[:8]}",
+                    title="Evidence target finding",
+                    severity="moderate",
+                    criteria="Documented control",
+                    condition="Evidence relation test",
+                    created_by_id=actor.id,
+                )
+                session.add(finding)
+                await session.flush()
+
+                raw_file = b"immutable audit evidence fixture"
+                document = Document(
+                    title="Evidence fixture",
+                    doc_type="PSSI",
+                    filename=f"evidence-{marker[:12]}.pdf",
+                    file_data=raw_file,
+                    file_sha256=hashlib.sha256(raw_file).hexdigest(),
+                    owner_id=actor.id,
+                    file_size_kb=1,
+                    mime_type="application/pdf",
+                    is_indexed=False,
+                )
+                session.add(document)
+                await session.flush()
+
+                invalid_link = AuditEvidenceLink(
+                    engagement_id=engagement_b.id,
+                    document_id=document.id,
+                    finding_id=finding.id,
+                    rationale="Must be rejected because target belongs to another mission",
+                    created_by_id=actor.id,
+                )
+                with pytest.raises(DBAPIError, match="must belong to the linked engagement"):
+                    async with session.begin_nested():
+                        session.add(invalid_link)
+                        await session.flush()
+
+                valid_link = AuditEvidenceLink(
+                    engagement_id=engagement_a.id,
+                    document_id=document.id,
+                    finding_id=finding.id,
+                    rationale="Evidence supports the finding",
+                    created_by_id=actor.id,
+                )
+                session.add(valid_link)
+                await session.flush()
+                link_id = valid_link.id
+
+                link_event = AuditEvidenceLinkEvent(
+                    evidence_link_id=link_id,
+                    sequence_number=1,
+                    status="linked",
+                    comment="Evidence attached to the finding",
+                    created_by_id=actor.id,
+                )
+                session.add(link_event)
+                await session.flush()
+                event_id = link_event.id
+
+                with pytest.raises(DBAPIError, match="immutable"):
+                    async with session.begin_nested():
+                        await session.execute(
+                            update(AuditEvidenceLink)
+                            .where(AuditEvidenceLink.id == link_id)
+                            .values(rationale="Tampered rationale")
+                        )
+
+                with pytest.raises(DBAPIError, match="immutable"):
+                    async with session.begin_nested():
+                        await session.execute(
+                            delete(AuditEvidenceLink).where(AuditEvidenceLink.id == link_id)
+                        )
+
+                with pytest.raises(DBAPIError, match="append-only"):
+                    async with session.begin_nested():
+                        await session.execute(
+                            update(AuditEvidenceLinkEvent)
+                            .where(AuditEvidenceLinkEvent.id == event_id)
+                            .values(comment="Tampered event")
+                        )
+
+                with pytest.raises(DBAPIError, match="append-only"):
+                    async with session.begin_nested():
+                        await session.execute(
+                            delete(AuditEvidenceLinkEvent).where(
+                                AuditEvidenceLinkEvent.id == event_id
+                            )
+                        )
             await outer.rollback()
     finally:
         await engine.dispose()
