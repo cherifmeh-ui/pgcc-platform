@@ -43,6 +43,7 @@ async def test_supplier_contract_update_locks_row_before_applying_changes(monkey
     db = MagicMock()
     db.execute = AsyncMock(side_effect=[result, latest])
     db.flush = AsyncMock()
+    db.refresh = AsyncMock()
     db.commit = AsyncMock()
     db.rollback = AsyncMock()
     audit = AsyncMock()
