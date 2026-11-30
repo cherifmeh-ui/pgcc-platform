@@ -23,7 +23,7 @@ from app.schemas.audit import (
     AuditScopeItemCreate, AuditScopeItemResponse,
     AuditRecommendationCreate, AuditRecommendationResponse,
     AuditRecommendationEventCreate, AuditRecommendationEventResponse,
-    AuditEngagementReportResponse, AuditReportVersionResponse,
+    AuditEngagementReportResponse, AuditReportVersionResponse, AuditReportVersionDetailResponse,
     AuditReportVersionEventCreate, AuditReportVersionEventResponse,
 )
 from app.services.security_logger import enqueue_audit_event
@@ -951,6 +951,37 @@ async def list_engagement_report_versions(
         .offset(offset)
     )
     return result.scalars().all()
+
+
+@router.get(
+    "/report-versions/{report_version_id}",
+    response_model=AuditReportVersionDetailResponse,
+)
+async def get_report_version(
+    report_version_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("audits", "read"),
+):
+    """Return a frozen report snapshot and verify its canonical SHA-256 digest."""
+    version = await db.scalar(
+        select(AuditReportVersion).where(AuditReportVersion.id == report_version_id)
+    )
+    if version is None:
+        raise HTTPException(status_code=404, detail="Version de rapport introuvable.")
+    canonical_snapshot = json.dumps(
+        version.snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    calculated_digest = hashlib.sha256(canonical_snapshot.encode("utf-8")).hexdigest()
+    return {
+        "id": version.id,
+        "engagement_id": version.engagement_id,
+        "version_number": version.version_number,
+        "snapshot": version.snapshot,
+        "snapshot_sha256": version.snapshot_sha256,
+        "created_by_id": version.created_by_id,
+        "created_at": version.created_at,
+        "integrity_valid": calculated_digest == version.snapshot_sha256,
+    }
 
 
 @router.get(
