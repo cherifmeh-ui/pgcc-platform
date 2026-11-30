@@ -296,6 +296,8 @@ async def test_audit_finding_decisions_are_append_only():
 @pytest.mark.asyncio
 async def test_audit_recommendations_and_follow_up_events_are_immutable():
     from app.models.audit import AuditRecommendation, AuditRecommendationEvent
+    from app.models.action_item import ActionItem, ActionStatus, Priority
+    from app.models.risk import Risk
 
     engine = create_async_engine(DATABASE_URL, pool_size=2, max_overflow=0)
     try:
@@ -342,6 +344,47 @@ async def test_audit_recommendations_and_follow_up_events_are_immutable():
                 )
                 session.add(finding)
                 await session.flush()
+                risk = Risk(
+                    ref=f"REC-R-{marker[:8]}",
+                    title="Risque de droits excessifs",
+                    impact=2,
+                    likelihood=3,
+                    risk_level=6,
+                    owner_id=actor.id,
+                )
+                other_risk = Risk(
+                    ref=f"REC-R2-{marker[:8]}",
+                    title="Risque de rupture de service",
+                    impact=1,
+                    likelihood=4,
+                    risk_level=4,
+                    owner_id=actor.id,
+                )
+                session.add_all([risk, other_risk])
+                await session.flush()
+                action = ActionItem(
+                    risk_id=risk.id,
+                    title="Mettre en place la revue trimestrielle",
+                    status=ActionStatus.TODO,
+                    priority=Priority.MEDIUM,
+                )
+                session.add(action)
+                await session.flush()
+
+                with pytest.raises(DBAPIError, match="recommendation risk"):
+                    async with session.begin_nested():
+                        session.add(AuditRecommendation(
+                            finding_id=finding.id,
+                            reference=f"REC-BAD-{marker[:8]}",
+                            title="Lien incohérent",
+                            description="Cette recommandation doit être rejetée par le trigger.",
+                            priority="high",
+                            risk_id=other_risk.id,
+                            action_item_id=action.id,
+                            created_by_id=actor.id,
+                        ))
+                        await session.flush()
+
                 recommendation = AuditRecommendation(
                     finding_id=finding.id,
                     reference=f"REC-{marker[:8]}",
@@ -349,6 +392,8 @@ async def test_audit_recommendations_and_follow_up_events_are_immutable():
                     description="Définir une revue périodique et conserver les preuves.",
                     priority="high",
                     owner_id=actor.id,
+                    risk_id=risk.id,
+                    action_item_id=action.id,
                     created_by_id=actor.id,
                 )
                 session.add(recommendation)
