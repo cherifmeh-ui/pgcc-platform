@@ -157,19 +157,9 @@ def test_security_logger_truncates_user_agent():
     request = SimpleNamespace(headers={"user-agent": "x" * 400}, client=None)
     assert len(get_user_agent(request)) == 255
 
-def test_risk_schema_requires_treatment_plan_for_accepted_risk():
-    with pytest.raises(ValidationError, match="justification"):
+def test_risk_schema_rejects_formal_acceptance_at_creation():
+    with pytest.raises(ValidationError, match="status"):
         RiskCreate(ref="R-ACCEPT-01", title="Accepted risk", status="Accepté")
-
-
-def test_risk_schema_accepts_documented_risk_acceptance():
-    payload = RiskCreate(
-        ref="R-ACCEPT-02",
-        title="Accepted risk",
-        status="Accepté",
-        treatment_plan="Acceptation formelle par la Direction, revue prévue le 31/12.",
-    )
-    assert payload.status == "Accepté"
 
 
 def test_risk_schema_requires_plan_for_in_treatment():
