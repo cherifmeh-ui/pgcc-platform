@@ -17,6 +17,7 @@ from app.models.document import Document
 from app.models.audit import AuditEvidenceLink
 from app.models.document_chunk import DocumentChunk
 from app.models.iso_control_evidence import IsoControlEvidence
+from app.models.supplier import SupplierAssessment
 from app.services.antivirus import scan_document_bytes, AntivirusUnavailable, MalwareDetected
 from app.services.isolated_parser_client import extract_document_text, ParserUnavailable, ParserRejected
 from app.models.user import User
@@ -233,6 +234,16 @@ async def delete_document(
         raise HTTPException(
             status_code=409,
             detail="Ce document est utilisé comme preuve ISO. Retirez ses associations de preuve avant de le supprimer.",
+        )
+    supplier_assessment_evidence_result = await db.execute(
+        select(SupplierAssessment.id)
+        .where(SupplierAssessment.answers.contains([{"evidence_document_id": str(doc.id)}]))
+        .limit(1)
+    )
+    if supplier_assessment_evidence_result.scalar_one_or_none() is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Ce document est utilisé comme preuve dans une évaluation fournisseur. Son historique probant interdit sa suppression.",
         )
     audit_evidence_result = await db.execute(
         select(AuditEvidenceLink.id).where(AuditEvidenceLink.document_id == doc.id).limit(1)
