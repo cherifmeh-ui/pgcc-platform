@@ -1,16 +1,21 @@
 """PostgreSQL enforcement for immutable, versioned risk assessments and treatment proposals."""
 from __future__ import annotations
 
+import asyncio
 import os
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import delete, update
+from fastapi import HTTPException, Request
+from sqlalchemy import delete, update, select
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.models.action_item import ActionItem
 from app.models.risk import Risk
+from app.models.risk_lifecycle import RiskStatusEvent
+from app.api.v1.endpoints import risks as risks_endpoint
+from app.schemas.risk_lifecycle import RiskStatusTransitionCreate
 from app.models.risk_lifecycle import (
     RiskAssessment,
     RiskMethodology,
@@ -266,3 +271,96 @@ async def test_postgres_enforces_immutable_risk_assessments_and_treatment_propos
 
         await transaction.rollback()
     await engine.dispose()
+
+
+
+@pytest.mark.asyncio
+async def test_concurrent_status_transitions_are_serialized_by_postgres_row_lock(monkeypatch):
+    """Two concurrent identical transitions must produce one event and one 409."""
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setattr(risks_endpoint, "enqueue_audit_event", AsyncMock())
+    engine = create_async_engine(DATABASE_URL, pool_size=4, max_overflow=0)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    marker = uuid4().hex
+    actor_id = uuid4()
+    risk_id = uuid4()
+    email = f"risk-transition-concurrency-{marker}@example.invalid"
+
+    async with sessions() as setup:
+        actor = User(
+            id=actor_id,
+            email=email,
+            full_name="Risk transition concurrency test",
+            role="admin",
+            password_hash="not-used",
+            must_change_password=False,
+            is_active=True,
+        )
+        risk = Risk(
+            id=risk_id,
+            ref=f"RLC-{marker[:12]}",
+            title="Concurrent transition fixture",
+            impact=2,
+            likelihood=3,
+            risk_level=6,
+            status="Ouvert",
+            treatment_plan="Plan de traitement documenté pour le test concurrent.",
+        )
+        setup.add_all([actor, risk])
+        await setup.commit()
+
+    request = Request({
+        "type": "http",
+        "method": "POST",
+        "path": f"/api/v1/risks/{risk_id}/transitions",
+        "headers": [(b"user-agent", b"pgcc-risk-transition-concurrency-test")],
+        "client": ("127.0.0.1", 12345),
+        "server": ("localhost", 80),
+        "scheme": "http",
+        "query_string": b"",
+    })
+
+    async def transition():
+        async with sessions() as db:
+            actor = await db.get(User, actor_id)
+            try:
+                await risks_endpoint.transition_risk_status(
+                    risk_id,
+                    RiskStatusTransitionCreate(
+                        target_status="En traitement",
+                        reason="Démarrage du plan de traitement validé.",
+                    ),
+                    request,
+                    db,
+                    actor,
+                )
+                return "success"
+            except HTTPException as exc:
+                return exc.status_code
+
+    try:
+        outcomes = await asyncio.gather(transition(), transition())
+        assert sorted(outcomes, key=str) == [409, "success"]
+
+        async with sessions() as verify:
+            stored_risk = await verify.get(Risk, risk_id)
+            events = (
+                await verify.execute(
+                    select(RiskStatusEvent).where(RiskStatusEvent.risk_id == risk_id)
+                )
+            ).scalars().all()
+            assert stored_risk.status == "En traitement"
+            assert len(events) == 1
+            assert events[0].from_status == "Ouvert"
+            assert events[0].to_status == "En traitement"
+            assert events[0].reason == "Démarrage du plan de traitement validé."
+    finally:
+        async with sessions() as cleanup:
+            await cleanup.execute(
+                delete(RiskStatusEvent).where(RiskStatusEvent.risk_id == risk_id)
+            )
+            await cleanup.execute(delete(Risk).where(Risk.id == risk_id))
+            await cleanup.execute(delete(User).where(User.id == actor_id))
+            await cleanup.commit()
+        await engine.dispose()
