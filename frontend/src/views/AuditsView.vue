@@ -139,6 +139,7 @@
           </div>
           <p class="hash-value">Empreinte SHA-256 : {{ selectedReportVersion.snapshot_sha256 }}</p>
           <p v-if="!selectedReportVersion.integrity_valid" class="alert error" role="alert">L'empreinte ne correspond plus au contenu de l'instantané. Ne pas approuver ni archiver cette version.</p>
+          <p v-if="auth.user?.id === selectedReportVersion.created_by_id" class="immutability-note">Vous êtes l’auteur de cette version : vous ne pouvez pas l’approuver. Un autre approbateur habilité doit intervenir.</p>
           <h5>Historique de revue</h5>
           <ol class="report-version-events">
             <li v-for="event in reportVersionEvents" :key="event.id">
@@ -155,7 +156,7 @@
                 :key="transition"
                 class="secondary-button"
                 type="button"
-                :disabled="reportVersionLoading || !reportVersionComment.trim() || (transition === 'approved' && !selectedReportVersion.integrity_valid)"
+                :disabled="reportVersionLoading || !reportVersionComment.trim() || (transition === 'approved' && (!selectedReportVersion.integrity_valid || auth.user?.id === selectedReportVersion.created_by_id))"
                 @click="addReportVersionEvent(transition)"
               >{{ reportVersionStatusLabel(transition) }}</button>
             </div>
