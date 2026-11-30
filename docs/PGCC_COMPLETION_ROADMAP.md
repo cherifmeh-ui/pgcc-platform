@@ -537,3 +537,13 @@ Validation du commit `3f28d6d405462115670cca22c22a7ccd28a0edf7` : workflows push
 - Les tests des nouveaux scénarios ISO sont ajoutés ; les commits `86f916b` et `ede5043` sont en cours de validation CI au moment de cette mise à jour.
 
 **Prochaine revue :** terminer l'analyse des schémas de réponse et des associations entre missions d'audit, constats, recommandations, rapports et documents ; traiter uniquement les défauts démontrés et ajouter un test ciblé à chaque correction. La Phase 0 reste ouverte, la PR #1 reste en Draft et `main` demeure inchangée.
+
+
+### Dernier contrôle — ACL des versions de rapports d'audit (30 novembre 2026)
+
+- Correction de l'ACL sur les listes de versions de rapports et sur les endpoints de consultation et de transition des événements de revue : les documents confidentiels référencés dans un instantané ne doivent pas être révélés indirectement par ces routes.
+- Les contrôles ACL des instantanés sont mutualisés, mis en cache pour une liste et limités aux métadonnées documentaires nécessaires ; les binaires ne sont pas chargés pour cette vérification.
+- Tests PostgreSQL dédiés ajoutés. Sur le commit code `b2c64253c81a17814e0aa5578eb3ff0fa2c48d0b`, le push `46443861594` a réussi 5/5 jobs : backend 728 passés, 88 ignorés ; PostgreSQL 86 passés. La PR de ce commit attendait encore le frontend au dernier relevé.
+- Le commit documentation courant `fb9f4ab1f9608a1feb344d0b74772e22ea8826b8` a obtenu 5/5 jobs sur la PR `46444398764`.
+
+**État Phase 0 :** ouverte. La revue des schémas de réponse et du diff complet reste à terminer ; la recette métier et les exercices opérationnels CTF restent distincts des validations CI. PR #1 toujours Draft ; `main` inchangée.
