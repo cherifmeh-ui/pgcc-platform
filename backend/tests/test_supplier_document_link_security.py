@@ -154,6 +154,11 @@ async def test_contract_update_rejects_concurrent_document_reference_change():
     assert exc.value.status_code == 409
     assert "modifié simultanément" in exc.value.detail
     assert db.execute.await_count == 3
+    document_lock_statement = db.execute.await_args_list[1].args[0]
+    assert document_lock_statement._for_update_arg is not None
+    assert document_lock_statement._order_by_clauses
+    contract_lock_statement = db.execute.await_args_list[2].args[0]
+    assert contract_lock_statement._for_update_arg is not None
     assert db.commit.await_count == 0
 
 
