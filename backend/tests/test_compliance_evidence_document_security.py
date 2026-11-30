@@ -1,5 +1,7 @@
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from uuid import uuid4
+import hashlib
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -86,10 +88,21 @@ async def test_iso_evidence_list_filters_unreadable_and_tampered_documents():
         id=uuid4(), title="Tampered", filename="tampered.pdf", doc_type="PSSI",
         owner_id=None, department=None, file_data=b"changed", file_sha256="0" * 64,
     )
+    now = datetime.now(timezone.utc)
+
+    def evidence_for(document):
+        return SimpleNamespace(
+            id=uuid4(), control_id=7, document_id=document.id,
+            assessment_id=None, evidence_owner=None, collected_at=now,
+            valid_until=None, verification_status="Pending", verified_by_id=None,
+            verified_at=None, sha256=document.file_sha256, notes=None,
+            created_at=now,
+        )
+
     rows = [
-        (SimpleNamespace(id=uuid4()), allowed),
-        (SimpleNamespace(id=uuid4()), restricted),
-        (SimpleNamespace(id=uuid4()), tampered),
+        (evidence_for(allowed), allowed),
+        (evidence_for(restricted), restricted),
+        (evidence_for(tampered), tampered),
     ]
     control_result = _result(control)
     evidence_result = MagicMock()
