@@ -1,16 +1,18 @@
 """PostgreSQL regression test for historical supplier contract document retention."""
 from __future__ import annotations
 
+import hashlib
 import os
 from datetime import date
 from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException, Request
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.api.v1.endpoints.documents import delete_document
+from app.api.v1.endpoints.suppliers import SupplierContractUpdate, update_supplier_contract
 from app.models.document import Document
 from app.models.supplier import Supplier, SupplierContract, SupplierContractVersion
 from app.models.user import User
@@ -23,11 +25,11 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def _request() -> Request:
+def _request(method: str = "DELETE", path: str = "/documents/phase0-supplier-contract-version") -> Request:
     return Request({
         "type": "http",
-        "method": "DELETE",
-        "path": "/documents/phase0-supplier-contract-version",
+        "method": method,
+        "path": path,
         "headers": [(b"user-agent", b"phase0-contract-version-retention-postgres-test")],
         "client": ("127.0.0.1", 12345),
         "server": ("localhost", 80),
@@ -71,7 +73,7 @@ async def test_ged_delete_is_blocked_by_historical_supplier_contract_version_sna
                 doc_type="CONTRAT",
                 filename=f"phase0-contract-old-{actor_id.hex}.pdf",
                 file_data=b"%PDF-1.7 historical",
-                file_sha256="1" * 64,
+                file_sha256=hashlib.sha256(b"%PDF-1.7 historical").hexdigest(),
             )
             current_document = Document(
                 id=current_document_id,
@@ -79,7 +81,7 @@ async def test_ged_delete_is_blocked_by_historical_supplier_contract_version_sna
                 doc_type="CONTRAT",
                 filename=f"phase0-contract-current-{actor_id.hex}.pdf",
                 file_data=b"%PDF-1.7 current",
-                file_sha256="2" * 64,
+                file_sha256=hashlib.sha256(b"%PDF-1.7 current").hexdigest(),
             )
             setup.add_all([actor, supplier, historical_document, current_document])
             await setup.flush()
@@ -90,7 +92,7 @@ async def test_ged_delete_is_blocked_by_historical_supplier_contract_version_sna
                 title="Supplier master services agreement",
                 contract_type="Service",
                 start_date=date(2026, 1, 1),
-                document_id=current_document_id,
+                document_id=historical_document_id,
             )
             setup.add(contract)
             await setup.flush()
@@ -98,13 +100,13 @@ async def test_ged_delete_is_blocked_by_historical_supplier_contract_version_sna
             version = SupplierContractVersion(
                 contract_id=contract.id,
                 version_number=1,
-                change_type="Modification",
+                change_type="Création",
                 snapshot={
                     "reference": contract.reference,
                     "title": contract.title,
                     "document_id": str(historical_document_id),
                 },
-                source_kind="patch_api",
+                source_kind="create_api",
                 changed_by_id=actor_id,
             )
             setup.add(version)
@@ -112,6 +114,19 @@ async def test_ged_delete_is_blocked_by_historical_supplier_contract_version_sna
 
         async with sessions() as db:
             actor = await db.get(User, actor_id)
+            updated_contract = await update_supplier_contract(
+                supplier.id,
+                contract.id,
+                SupplierContractUpdate(
+                    document_id=current_document_id,
+                    change_reason="Remplacement du document contractuel",
+                ),
+                request=_request("PATCH", f"/suppliers/{supplier.id}/contracts/{contract.id}"),
+                db=db,
+                current_user=actor,
+            )
+            assert updated_contract.document_id == current_document_id
+
             with pytest.raises(HTTPException) as exc:
                 await delete_document(
                     str(historical_document_id),
@@ -128,6 +143,15 @@ async def test_ged_delete_is_blocked_by_historical_supplier_contract_version_sna
             stored_version = await verify.get(SupplierContractVersion, version.id)
             assert stored_version is not None
             assert stored_version.snapshot["document_id"] == str(historical_document_id)
+            versions = (
+                await verify.execute(
+                    select(SupplierContractVersion)
+                    .where(SupplierContractVersion.contract_id == contract.id)
+                    .order_by(SupplierContractVersion.version_number)
+                )
+            ).scalars().all()
+            assert len(versions) == 2
+            assert versions[1].snapshot["document_id"] == str(current_document_id)
             stored_contract = await verify.get(SupplierContract, contract.id)
             assert stored_contract is not None
             assert stored_contract.document_id == current_document_id
