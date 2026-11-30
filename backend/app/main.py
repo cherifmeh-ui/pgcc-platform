@@ -156,6 +156,36 @@ async def lifespan(app: FastAPI):
                 BEFORE UPDATE OR DELETE ON audit_recommendation_events
                 FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_audit_recommendation_event_mutation()
             """))
+            await conn.execute(text("""
+                CREATE OR REPLACE FUNCTION pgcc_prevent_audit_report_version_mutation()
+                RETURNS trigger AS $report$
+                BEGIN
+                    RAISE EXCEPTION 'Audit report versions are immutable; create a new version'
+                        USING ERRCODE = '55000';
+                END;
+                $report$ LANGUAGE plpgsql;
+            """))
+            await conn.execute(text("DROP TRIGGER IF EXISTS trg_audit_report_versions_immutable ON audit_report_versions"))
+            await conn.execute(text("""
+                CREATE TRIGGER trg_audit_report_versions_immutable
+                BEFORE UPDATE OR DELETE ON audit_report_versions
+                FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_audit_report_version_mutation()
+            """))
+            await conn.execute(text("""
+                CREATE OR REPLACE FUNCTION pgcc_prevent_audit_report_version_event_mutation()
+                RETURNS trigger AS $report_event$
+                BEGIN
+                    RAISE EXCEPTION 'Audit report version events are append-only'
+                        USING ERRCODE = '55000';
+                END;
+                $report_event$ LANGUAGE plpgsql;
+            """))
+            await conn.execute(text("DROP TRIGGER IF EXISTS trg_audit_report_version_events_append_only ON audit_report_version_events"))
+            await conn.execute(text("""
+                CREATE TRIGGER trg_audit_report_version_events_append_only
+                BEFORE UPDATE OR DELETE ON audit_report_version_events
+                FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_audit_report_version_event_mutation()
+            """))
             # create_all does not manage PostgreSQL triggers; mirror the Alembic
             # append-only guards in disposable development schemas.
             await conn.execute(text("""
