@@ -95,6 +95,29 @@ def upgrade() -> None:
         FOR EACH ROW EXECUTE FUNCTION pgcc_prevent_audit_recommendation_mutation();
     """)
     op.execute("""
+        CREATE OR REPLACE FUNCTION pgcc_validate_audit_recommendation_action_risk()
+        RETURNS trigger AS $recommendation_link$
+        DECLARE linked_risk_id uuid;
+        BEGIN
+            IF NEW.action_item_id IS NOT NULL THEN
+                SELECT risk_id INTO linked_risk_id
+                FROM action_items
+                WHERE id = NEW.action_item_id;
+                IF linked_risk_id IS NULL OR linked_risk_id IS DISTINCT FROM NEW.risk_id THEN
+                    RAISE EXCEPTION 'Linked corrective action must belong to the recommendation risk'
+                        USING ERRCODE = '23514';
+                END IF;
+            END IF;
+            RETURN NEW;
+        END;
+        $recommendation_link$ LANGUAGE plpgsql;
+    """)
+    op.execute("""
+        CREATE TRIGGER trg_audit_recommendations_action_risk_consistency
+        BEFORE INSERT ON audit_recommendations
+        FOR EACH ROW EXECUTE FUNCTION pgcc_validate_audit_recommendation_action_risk();
+    """)
+    op.execute("""
         CREATE OR REPLACE FUNCTION pgcc_prevent_audit_recommendation_event_mutation()
         RETURNS trigger AS $recommendation_event$
         BEGIN
@@ -113,6 +136,8 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.execute("DROP TRIGGER IF EXISTS trg_audit_recommendation_events_append_only ON audit_recommendation_events")
     op.execute("DROP FUNCTION IF EXISTS pgcc_prevent_audit_recommendation_event_mutation()")
+    op.execute("DROP TRIGGER IF EXISTS trg_audit_recommendations_action_risk_consistency ON audit_recommendations")
+    op.execute("DROP FUNCTION IF EXISTS pgcc_validate_audit_recommendation_action_risk()")
     op.execute("DROP TRIGGER IF EXISTS trg_audit_recommendations_immutable ON audit_recommendations")
     op.execute("DROP FUNCTION IF EXISTS pgcc_prevent_audit_recommendation_mutation()")
     op.drop_index("ix_audit_recommendation_events_recommendation_created", table_name="audit_recommendation_events")
