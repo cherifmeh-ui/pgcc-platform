@@ -12,6 +12,9 @@ test('audit workspace creates a program, an engagement and an immutable scope en
   let scopePayload = null;
   let findingEvents = [];
   let findingDecisions = [];
+  let recommendations = [];
+  let recommendationEvents = [];
+  let recommendationPayload = null;
 
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request();
@@ -30,7 +33,13 @@ test('audit workspace creates a program, an engagement and an immutable scope en
         },
       };
     } else if (url.pathname === '/api/v1/me/permissions' && method === 'GET') {
-      body = { permissions: { audits: ['read', 'create', 'manage_scope', 'manage_findings', 'submit_response', 'validate_decision'], dashboard: ['read'] } };
+      body = { permissions: { audits: ['read', 'create', 'manage_scope', 'manage_findings', 'submit_response', 'validate_decision', 'manage_recommendations'], dashboard: ['read'] } };
+    } else if (url.pathname === '/api/v1/actions/assignees' && method === 'GET') {
+      body = [{ id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0010', email: 'owner@example.invalid', full_name: 'Responsable métier', department: 'DI' }];
+    } else if (url.pathname === '/api/v1/risks/' && method === 'GET') {
+      body = [{ id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0011', ref: 'RISK-001', title: 'Défaut de revue des accès', risk_level: 12 }];
+    } else if (url.pathname === '/api/v1/actions/' && method === 'GET') {
+      body = [{ id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0012', risk_id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0011', title: 'Mettre en place la revue trimestrielle' }];
     } else if (url.pathname === '/api/v1/audits/programs' && method === 'GET') {
       body = programs;
     } else if (url.pathname === '/api/v1/audits/programs' && method === 'POST') {
@@ -75,6 +84,37 @@ test('audit workspace creates a program, an engagement and an immutable scope en
         created_at: '2026-11-29T09:15:00Z',
       };
       findings = [body];
+      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(body) });
+      return;
+    } else if (url.pathname === '/api/v1/audits/findings/f3a50b48-0a17-4c4b-93d2-7f1b0a0a0004/recommendations' && method === 'GET') {
+      body = recommendations;
+    } else if (url.pathname === '/api/v1/audits/findings/f3a50b48-0a17-4c4b-93d2-7f1b0a0a0004/recommendations' && method === 'POST') {
+      recommendationPayload = request.postDataJSON();
+      const created = {
+        id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0013',
+        finding_id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0004',
+        ...recommendationPayload,
+        created_by_id: 'audit-e2e-admin',
+        created_at: '2026-11-30T09:30:00Z',
+      };
+      recommendations = [created];
+      body = created;
+      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(body) });
+      return;
+    } else if (url.pathname === '/api/v1/audits/recommendations/f3a50b48-0a17-4c4b-93d2-7f1b0a0a0013/events' && method === 'GET') {
+      body = recommendationEvents;
+    } else if (url.pathname === '/api/v1/audits/recommendations/f3a50b48-0a17-4c4b-93d2-7f1b0a0a0013/events' && method === 'POST') {
+      const payload = request.postDataJSON();
+      const created = {
+        id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0014',
+        recommendation_id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0013',
+        sequence_number: 1,
+        ...payload,
+        created_by_id: 'audit-e2e-admin',
+        created_at: '2026-11-30T09:35:00Z',
+      };
+      recommendationEvents = [created];
+      body = created;
       await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(body) });
       return;
     } else if (url.pathname === '/api/v1/audits/findings/f3a50b48-0a17-4c4b-93d2-7f1b0a0a0004/events' && method === 'GET') {
@@ -217,4 +257,28 @@ test('audit workspace creates a program, an engagement and an immutable scope en
   await expect(findingPanel.getByText('La réponse est documentée et vérifiable.')).toBeVisible();
   await expect(findingPanel.locator('.finding-decisions').getByText(/Réponse acceptée/)).toBeVisible();
   await expect(findingPanel.getByRole('button', { name: 'Enregistrer la décision' })).toHaveCount(0);
+
+  await findingPanel.getByLabel('Constat concerné').selectOption('f3a50b48-0a17-4c4b-93d2-7f1b0a0a0004');
+  await findingPanel.getByLabel('Référence', { exact: true }).last().fill('CTF-REC-001');
+  await findingPanel.getByLabel('Intitulé', { exact: true }).last().fill('Formaliser la revue trimestrielle');
+  await findingPanel.getByLabel('Priorité').selectOption('high');
+  await findingPanel.getByLabel('Échéance').fill('2027-03-31');
+  await findingPanel.getByLabel('Responsable').selectOption('f3a50b48-0a17-4c4b-93d2-7f1b0a0a0010');
+  await findingPanel.getByLabel('Risque associé (facultatif)').selectOption('f3a50b48-0a17-4c4b-93d2-7f1b0a0a0011');
+  await findingPanel.getByLabel('Action corrective existante (facultatif)').selectOption('f3a50b48-0a17-4c4b-93d2-7f1b0a0a0012');
+  await findingPanel.getByLabel('Description / mesure attendue').fill('Formaliser et exécuter une revue trimestrielle des comptes privilégiés.');
+  await findingPanel.getByRole('button', { name: 'Créer la recommandation' }).click();
+  await expect(findingPanel.getByText('CTF-REC-001 — Formaliser la revue trimestrielle')).toBeVisible();
+  expect(recommendationPayload).toMatchObject({
+    reference: 'CTF-REC-001',
+    priority: 'high',
+    owner_id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0010',
+    risk_id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0011',
+    action_item_id: 'f3a50b48-0a17-4c4b-93d2-7f1b0a0a0012',
+  });
+  await findingPanel.getByLabel('Nouvel état').selectOption('accepted');
+  await findingPanel.getByLabel('Commentaire de suivi').fill('Le plan de traitement est accepté par la direction.');
+  await findingPanel.getByRole('button', { name: 'Enregistrer le suivi' }).click();
+  await expect(findingPanel.getByText('État : Acceptée')).toBeVisible();
+  await expect(findingPanel.getByText('Le plan de traitement est accepté par la direction.')).toBeVisible();
 });
