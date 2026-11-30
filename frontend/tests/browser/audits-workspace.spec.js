@@ -306,6 +306,6 @@ test('audit workspace creates a program, an engagement and an immutable scope en
   await reportPanel.getByRole('button', { name: 'Générer le rapport consolidé' }).click();
   await expect(reportPanel.getByRole('heading', { name: /Rapport consolidé — CTF-AUD-M-001/ })).toBeVisible();
   await expect(reportPanel.getByText('1', { exact: true }).first()).toBeVisible();
-  await expect(reportPanel.getByText('CTF-REC-001 — Formaliser la revue trimestrielle')).toBeVisible();
+  await expect(reportPanel.getByText('CTF-REC-001 — Formaliser la revue trimestrielle', { exact: true })).toBeVisible();
   await expect(reportPanel.getByText(/Acceptée/).last()).toBeVisible();
 });
