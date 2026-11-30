@@ -428,3 +428,16 @@ API ajoutées : `POST/GET /audits/engagements/{id}/report-versions`, `GET /audit
 Preuve CI du HEAD 966b248d47559fd69b24b5cf8f15fdde677346fd : workflow 46409590956, 5/5 jobs réussis (backend, frontend, PostgreSQL integration, Compose smoke, production runtime smoke). Deux exécutions précédentes sur les commits intermédiaires 8365f0f2 et 9490050e ont également réussi 5/5 (46409494098, 46409573367). Ces résultats couvrent le code testé, mais ne remplacent pas la revue humaine indépendante ni la recette CTF.
 
 État : ces contrôles de sécurité sont implémentés et couverts par CI ; Phase 0 reste ouverte jusqu'à la clôture des gates opérationnels et de revue humaine décrits dans les sections de risques.
+
+
+### Revue complémentaire Actions et RBAC — 30 novembre 2026
+
+- Les preuves documentaires associées aux vérifications d'efficacité des actions sont désormais soumises à l'ACL GED du document. Un utilisateur ne peut ni rattacher un document restreint ni consulter l'historique d'une vérification qui révélerait un lien documentaire auquel il n'a pas accès.
+- Le rattachement d'une preuve exige un binaire présent et une empreinte SHA-256 valide ; les documents absents, sans empreinte ou altérés sont refusés en mode fail-closed.
+- Les UUID générés pour les actions et leurs vérifications sont matérialisés par flush avant l'écriture de l'événement d'audit, afin de garantir une référence de ressource exploitable dans l'outbox.
+- Le répertoire des responsables d'actions est maintenant protégé par la permission dédiée `actions.manage_assignees`, réservée à l'administrateur. La matrice de tests route × permission × rôle contrôle automatiquement ce droit.
+- Quatre tests couvrent le refus d'un document restreint, l'absence ou l'altération du SHA-256, l'acceptation d'une preuve valide et la protection de l'historique.
+
+Preuve CI du HEAD `ace9f0a8afd8e697f50e8dc8c571585b5802e62e` : workflow `46412966728`, 5/5 jobs réussis. Le backend compte 710 tests réussis et 77 ignorés ; l'intégration PostgreSQL compte 75 tests réussis. Le frontend, les tests navigateur réels de rotation inter-onglets, Compose (dont les verdicts ClamAV clean/EICAR) et le runtime de production sont également verts.
+
+État : correctifs de ce lot implémentés et couverts par CI. La Phase 0 reste ouverte jusqu'aux validations sur infrastructure CTF, à la revue humaine indépendante, à la revue IDOR exhaustive et à la recette métier RSSI/DI.
