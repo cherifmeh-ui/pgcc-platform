@@ -377,6 +377,8 @@ Une première brique de formalisation est ajoutée avec la migration additive `0
 
 API ajoutées : `POST/GET /audits/engagements/{id}/report-versions`, `GET /audits/report-versions/{id}` (recalcul et contrôle SHA-256), `GET /audits/report-versions/{id}/events` et `POST /audits/report-versions/{id}/events`.
 
+**Interface de revue ajoutée :** l'espace Audit liste les versions d'une mission, permet d'ouvrir une version et son historique, affiche le résultat du contrôle d'intégrité, crée une version à partir du rapport courant et propose les transitions autorisées. L'interface bloque l'approbation si l'empreinte est invalide ou si l'utilisateur connecté est l'auteur de la version. Un test Playwright couvre la création, la demande de corrections et la resoumission ; l'approbation indépendante reste imposée côté serveur et doit être validée avec deux identités distinctes en test d'intégration.
+
 **Limites explicites :** cette tranche fournit un instantané vérifiable et un workflow serveur, pas encore un PDF signé. La génération PDF, la signature électronique, le scellement/horodatage de confiance, les règles d'archivage légal, la gestion des pièces justificatives et l'interface de revue doivent être traités séparément. L'empreinte SHA-256 détecte une altération du contenu stocké si elle est recalculée et comparée ; elle ne constitue pas à elle seule une signature électronique ni une preuve de non-répudiation.
 
 **État :** code, migration, RBAC et tests ajoutés sur la branche de travail ; validation CI complète en attente. Ne pas fusionner avant réussite des contrôles et revue métier RSSI/Direction.
