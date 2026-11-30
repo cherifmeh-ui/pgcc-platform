@@ -26,7 +26,7 @@ La **mise en service CTF** est une acceptation distincte : recette utilisateur, 
 
 | Domaine | État de développement | Reste principal |
 |---|---|---|
-| Phase 0 — socle technique et sécurité | CI 5/5 verte sur le HEAD code `85fc24fb50496d5ee9645f313f8092f4e64fc9b5` ; 719 tests backend et 81 tests PostgreSQL passés | compléter les tests IDOR route × rôle × ressource et fuite de champs, la revue indépendante du diff et les preuves opérationnelles CTF |
+| Phase 0 — socle technique et sécurité | CI 5/5 verte sur le HEAD code `f9c2f7c0e10fc612c61410c9359255a9dfb5fce9` (push et PR) | compléter la couverture IDOR route × rôle × ressource et la revue exhaustive des projections API, puis consigner la revue indépendante et les validations opérationnelles CTF |
 | Cartographie des actifs et dépendances | Avancé | règles métier CTF, référentiel des responsables, benchmark représentatif, parcours et reporting final |
 | Risques GRC | Partiel, fondations versionnées livrées | décisions de traitement, workflow d'approbation configurable, concurrence/rollback, matrice RBAC, KPI |
 | Fournisseurs / TPRM | Partiel avancé | alertes, échéances, RBAC exhaustif, KPI/rapports DG, performance, validation questionnaire et règles métier CTF |
@@ -508,3 +508,15 @@ Les tests `test_response_schema_security.py` vérifient que le schéma GED n'exp
 **Validation sur HEAD code `85fc24fb50496d5ee9645f313f8092f4e64fc9b5` :** workflow `46428307271`, 5/5 jobs verts ; 719 tests backend passés (83 ignorés), 81 tests PostgreSQL passés.
 
 - Revue statique des 140 routes API et vérification du périmètre du test AST RBAC route × rôle ; la preuve RBAC reste distincte des contrôles IDOR par ressource.
+
+
+### Mise à jour — cycle de vie des risques et validation CI (30 novembre 2026)
+
+- La création d'un risque est désormais limitée au statut initial `Ouvert`. Un risque ne peut pas être créé directement comme `En traitement`, `Traité` ou `Accepté` : les états ultérieurs doivent suivre le workflow de transition audité.
+- L'endpoint CRUD historique refuse maintenant toute modification directe du champ `status` (HTTP 409) et renvoie vers l'endpoint de transition motivée. L'acceptation formelle reste distincte et doit être liée à une décision de gouvernance.
+- L'interface Risques ne propose plus de sélecteur de statut dans le formulaire CRUD ; elle oriente l'utilisateur vers l'historique et les transitions motivées.
+- Tests ajoutés/ajustés : refus de modification directe sans mutation ni événement d'audit, statut initial obligatoire, refus de création dans un statut terminal ou intermédiaire.
+- HEAD code `f9c2f7c0e10fc612c61410c9359255a9dfb5fce9` : workflows push `46435516702` et pull request `46435530440`, chacun **5/5 jobs réussis**. Backend, frontend/Playwright (y compris tests navigateur de rotation multi-onglets contre le backend), intégration PostgreSQL, Compose smoke et runtime production smoke sont verts. Les jobs PostgreSQL ont également validé les migrations, le contrôle de dérive, le parcours upgrade/downgrade et le backup/restore CI.
+- Ces résultats valident le SHA indiqué uniquement. Ils ne remplacent pas la revue humaine indépendante, le pentest, la recette métier ni les exercices opérationnels sur l'infrastructure CTF.
+
+**État Phase 0 :** toujours ouverte. Les principaux travaux restants sont la revue exhaustive des autorisations objet par objet et des champs exposés, la revue indépendante du diff, puis les gates CTF réels (topologie, secrets/clés, sauvegardes chiffrées, restauration mesurée, RPO/RTO et supervision). La PR #1 demeure en Draft et `main` n'est pas modifiée.
