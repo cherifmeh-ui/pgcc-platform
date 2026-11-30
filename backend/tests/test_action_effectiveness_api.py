@@ -6,6 +6,7 @@ from fastapi import HTTPException
 
 from app.api.v1.endpoints.actions import verify_action_effectiveness, ActionVerificationCreate
 from app.models.action_item import ActionStatus
+from app.utils.rbac import role_has_permission
 
 
 @pytest.mark.asyncio
@@ -57,3 +58,11 @@ async def test_action_assignee_cannot_verify_own_effectiveness():
     assert exc.value.status_code == 403
     assert "ne peut pas vérifier lui-même" in exc.value.detail
     db.commit.assert_not_awaited()
+
+
+
+def test_effectiveness_verification_has_a_dedicated_restrictive_permission():
+    assert role_has_permission("admin", "actions", "verify_effectiveness")
+    assert not role_has_permission("executive", "actions", "verify_effectiveness")
+    assert not role_has_permission("auditor", "actions", "verify_effectiveness")
+    assert not role_has_permission("viewer", "actions", "verify_effectiveness")
