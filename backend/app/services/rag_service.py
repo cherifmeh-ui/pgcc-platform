@@ -8,6 +8,7 @@ from app.models.document import Document
 from app.models.document_chunk import DocumentChunk
 from app.core.config import settings
 from app.services.security_logger import enqueue_audit_event
+from app.services.document_access import document_integrity_valid
 
 OLLAMA_URL = (settings.OLLAMA_BASE_URL or "http://host.docker.internal:11434").rstrip("/")
 EMBED_MODEL = "nomic-embed-text"
@@ -27,7 +28,17 @@ class RAGService:
         """Generate all vectors first, then atomically replace a document's chunks."""
         result = await db.execute(select(Document).where(Document.id == doc_id).with_for_update())
         doc = result.scalar_one_or_none()
-        if not doc or not doc.content_text or not doc.content_text.strip():
+        if not doc:
+            return False
+        # Never create or refresh embeddings from a document whose source bytes
+        # cannot be verified against the immutable upload-time SHA-256 digest.
+        # Legacy records without a digest must be remediated through a controlled
+        # integrity-baselining process before they can be indexed.
+        if not document_integrity_valid(doc):
+            raise RuntimeError(
+                "Intégrité du fichier documentaire non vérifiable ; indexation bloquée."
+            )
+        if not doc.content_text or not doc.content_text.strip():
             return False
 
         chunks = _split_text(doc.content_text, CHUNK_SIZE, CHUNK_OVERLAP)
