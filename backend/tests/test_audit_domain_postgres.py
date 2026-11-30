@@ -6,11 +6,14 @@ from uuid import uuid4
 import hashlib
 
 import pytest
+from fastapi import HTTPException, Request
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.models.audit import AuditEngagement, AuditFinding, AuditFindingDecision, AuditFindingEvent, AuditProgram, AuditScopeItem, AuditEvidenceLink, AuditEvidenceLinkEvent
+from app.api.v1.endpoints.audits import create_engagement_evidence_link
+from app.schemas.audit import AuditEvidenceLinkCreate
 from app.models.user import User
 from app.models.document import Document
 
@@ -695,6 +698,102 @@ async def test_audit_evidence_links_enforce_target_consistency_and_immutability(
                                 AuditEvidenceLinkEvent.id == event_id
                             )
                         )
+            await outer.rollback()
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_audit_evidence_cannot_link_finding_from_another_engagement(monkeypatch):
+    monkeypatch.setattr(
+        "app.api.v1.endpoints.audits.enqueue_audit_event",
+        __import__("unittest.mock", fromlist=["AsyncMock"]).AsyncMock(),
+    )
+    engine = create_async_engine(DATABASE_URL, pool_size=2, max_overflow=0)
+    try:
+        async with engine.connect() as connection:
+            outer = await connection.begin()
+            sessions = async_sessionmaker(
+                bind=connection,
+                expire_on_commit=False,
+                join_transaction_mode="create_savepoint",
+            )
+            marker = uuid4().hex
+            async with sessions() as session:
+                actor = User(
+                    email=f"audit-cross-scope-{marker}@example.invalid",
+                    full_name="Audit cross-engagement scope test",
+                    role="admin",
+                    password_hash="not-used",
+                    is_active=True,
+                )
+                session.add(actor)
+                await session.flush()
+
+                owner_engagement = AuditEngagement(
+                    reference=f"AUD-A-{marker[:12]}",
+                    title="Mission propriétaire du chemin",
+                    created_by_id=actor.id,
+                )
+                foreign_engagement = AuditEngagement(
+                    reference=f"AUD-B-{marker[:12]}",
+                    title="Mission propriétaire du constat",
+                    created_by_id=actor.id,
+                )
+                session.add_all([owner_engagement, foreign_engagement])
+                await session.flush()
+
+                finding = AuditFinding(
+                    engagement_id=foreign_engagement.id,
+                    reference=f"F-{marker[:8]}",
+                    title="Constat d'une autre mission",
+                    severity="high",
+                    condition="Le constat appartient exclusivement à la mission B.",
+                    created_by_id=actor.id,
+                )
+                document_bytes = b"%PDF-1.7 audit cross-engagement evidence"
+                document = Document(
+                    title="Preuve audit inter-missions",
+                    doc_type="PSSI",
+                    filename=f"audit-cross-scope-{marker}.pdf",
+                    file_data=document_bytes,
+                    file_sha256=hashlib.sha256(document_bytes).hexdigest(),
+                )
+                session.add_all([finding, document])
+                await session.flush()
+
+                request = Request({
+                    "type": "http",
+                    "method": "POST",
+                    "path": f"/audits/engagements/{owner_engagement.id}/evidence",
+                    "headers": [(b"user-agent", b"phase0-audit-cross-scope-postgres-test")],
+                    "client": ("127.0.0.1", 12345),
+                    "server": ("localhost", 80),
+                    "scheme": "http",
+                    "query_string": b"",
+                })
+                with pytest.raises(HTTPException) as exc:
+                    await create_engagement_evidence_link(
+                        owner_engagement.id,
+                        AuditEvidenceLinkCreate(
+                            document_id=document.id,
+                            finding_id=finding.id,
+                            rationale="Vérification du cloisonnement entre missions d'audit",
+                        ),
+                        request=request,
+                        db=session,
+                        current_user=actor,
+                    )
+                assert exc.value.status_code == 404
+                assert "dans cette mission" in exc.value.detail
+
+                linked = await session.scalar(
+                    select(AuditEvidenceLink.id).where(
+                        AuditEvidenceLink.engagement_id == owner_engagement.id,
+                        AuditEvidenceLink.document_id == document.id,
+                    )
+                )
+                assert linked is None
             await outer.rollback()
     finally:
         await engine.dispose()
