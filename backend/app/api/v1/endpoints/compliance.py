@@ -18,7 +18,7 @@ from app.models.user import User
 from app.models.iso_control_assessment import IsoControlAssessment
 from app.models.iso_control_evidence import IsoControlEvidence
 from app.models.document import Document
-from app.services.security_logger import log_action
+from app.services.security_logger import enqueue_audit_event
 from app.services.document_access import can_read_document, document_integrity_valid
 
 router = APIRouter(prefix="/compliance", tags=["Conformité ISO"])
@@ -291,16 +291,21 @@ async def create_control_evidence(
     )
     db.add(evidence)
     try:
+        await db.flush()
+        await enqueue_audit_event(
+            db, user_email=current_user.email, action="CREATE",
+            resource="iso_evidence", resource_id=str(evidence.id),
+            details=f"Evidence linked to ISO control {ref_code}",
+            event_type="COMPLIANCE", request=request,
+        )
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
         raise HTTPException(status_code=409, detail="Cette preuve est déjà associée à ce contrôle.") from exc
+    except Exception:
+        await db.rollback()
+        raise
     await db.refresh(evidence)
-    await log_action(
-        user_email=current_user.email, action="CREATE", resource="iso_evidence",
-        resource_id=str(evidence.id), details=f"Evidence linked to ISO control {ref_code}",
-        event_type="COMPLIANCE", request=request,
-    )
     return evidence_response(evidence, document)
 
 
@@ -335,12 +340,18 @@ async def delete_control_evidence(
     document_id = str(evidence.document_id)
     control_id = evidence.control_id
     await db.delete(evidence)
-    await db.commit()
-    await log_action(
-        user_email=current_user.email, action="DELETE", resource="iso_evidence",
-        resource_id=str(evidence_id), details=f"Evidence removed from ISO control {control_id}; document {document_id}",
-        event_type="COMPLIANCE", request=request,
-    )
+    try:
+        await db.flush()
+        await enqueue_audit_event(
+            db, user_email=current_user.email, action="DELETE",
+            resource="iso_evidence", resource_id=str(evidence_id),
+            details=f"Evidence removed from ISO control {control_id}; document {document_id}",
+            event_type="COMPLIANCE", request=request,
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
 
 
 @router.patch("/evidence/{evidence_id}/verify", response_model=EvidenceResponse)
@@ -382,13 +393,19 @@ async def verify_control_evidence(
     evidence.verified_at = datetime.now(timezone.utc) if payload.verification_status != "Pending" else None
     if payload.notes is not None:
         evidence.notes = payload.notes.strip() or None
-    await db.commit()
+    try:
+        await db.flush()
+        await enqueue_audit_event(
+            db, user_email=current_user.email, action="VERIFY",
+            resource="iso_evidence", resource_id=str(evidence.id),
+            details=f"Evidence verification status: {payload.verification_status}",
+            event_type="COMPLIANCE", request=request,
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
     await db.refresh(evidence)
-    await log_action(
-        user_email=current_user.email, action="VERIFY", resource="iso_evidence",
-        resource_id=str(evidence.id), details=f"Evidence verification status: {payload.verification_status}",
-        event_type="COMPLIANCE", request=request,
-    )
     return evidence_response(evidence, document)
 
 
