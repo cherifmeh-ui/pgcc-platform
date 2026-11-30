@@ -27,12 +27,16 @@ async def test_logout_invalid_token_is_idempotent(monkeypatch):
 @pytest.mark.asyncio
 async def test_logout_revokes_refresh_session_by_jti_hash(monkeypatch):
     db = AsyncMock()
-    session = MagicMock(id=uuid4(), user_id=uuid4(), revoked_at=None)
+    user_id = uuid4()
+    session = MagicMock(id=uuid4(), user_id=user_id, revoked_at=None)
     session_result = MagicMock()
     session_result.scalar_one_or_none.return_value = session
+    user = MagicMock(id=user_id, email="logout@example.test")
     user_result = MagicMock()
-    user_result.scalar_one_or_none.return_value = "logout@example.test"
-    db.execute.side_effect = [session_result, user_result]
+    user_result.scalar_one_or_none.return_value = user
+    locked_session_result = MagicMock()
+    locked_session_result.scalar_one_or_none.return_value = session
+    db.execute.side_effect = [session_result, user_result, locked_session_result]
     audit = AsyncMock()
     monkeypatch.setattr(auth_endpoint, "decode_token", lambda token, expected_type: {"jti": "logout-jti", "type": expected_type})
     monkeypatch.setattr(auth_endpoint, "enqueue_audit_event", audit)
@@ -49,7 +53,7 @@ async def test_logout_revokes_refresh_session_by_jti_hash(monkeypatch):
     )
     assert result is None
     assert session.revoked_at is not None
-    assert db.execute.await_count == 2
+    assert db.execute.await_count == 3
     audit.assert_awaited_once()
     assert audit.await_args.kwargs["action"] == "REFRESH_SESSION_LOGOUT"
     db.commit.assert_awaited_once()
