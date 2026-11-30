@@ -1051,6 +1051,7 @@ async def get_report_version(
 )
 async def download_approved_report_pdf(
     report_version_id: UUID,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current_user: User = require_permission("audits", "read"),
 ):
@@ -1136,6 +1137,20 @@ async def download_approved_report_pdf(
     engagement = version.snapshot.get("engagement") or {}
     reference = re.sub(r"[^A-Za-z0-9._-]+", "-", str(engagement.get("reference") or "audit"))
     filename = f"audit-report-{reference}-v{version.version_number}.pdf"
+    try:
+        await enqueue_audit_event(
+            db,
+            user_email=current_user.email,
+            action="EXPORT_AUDIT_REPORT_PDF",
+            resource="audits",
+            resource_id=str(report_version_id),
+            details=f"PDF exporté : version {version.version_number}, SHA-256 {version.snapshot_sha256}.",
+            request=request,
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
     return Response(
         content=pdf_content,
         media_type="application/pdf",
