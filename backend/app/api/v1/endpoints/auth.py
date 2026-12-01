@@ -806,6 +806,10 @@ async def logout(
         select(RefreshTokenSession)
         .where(RefreshTokenSession.token_jti_hash == token_hash)
         .with_for_update()
+        # The candidate was loaded before the user lock. Another refresh may
+        # have rotated it while this transaction waited; force SQLAlchemy to
+        # replace identity-map state with the row values read under the lock.
+        .execution_options(populate_existing=True)
     )
     session = locked_result.scalar_one_or_none()
     if session is None:
