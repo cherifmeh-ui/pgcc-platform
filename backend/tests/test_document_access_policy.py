@@ -116,6 +116,7 @@ async def test_viewer_can_preview_internal_policy_document():
     doc = MagicMock(
         id=uuid4(), doc_type="PSSI", content_text="internal policy",
         title="PSSI", filename="pssi.pdf", version="1", author="RSSI",
+        file_data=None, file_sha256=None,
     )
     result = MagicMock()
     result.scalar_one_or_none.return_value = doc
@@ -206,3 +207,50 @@ async def test_indexing_endpoint_rejects_tampered_source_before_rag(monkeypatch)
 
     assert denied.value.status_code == 409
     index.assert_not_awaited()
+
+
+
+@pytest.mark.asyncio
+async def test_preview_rejects_tampered_original_binary():
+    import hashlib
+
+    doc = MagicMock(
+        id=uuid4(), doc_type="PSSI", content_text="extracted policy text",
+        title="PSSI", filename="pssi.pdf", version="1", author="RSSI",
+        file_data=b"%PDF-tampered",
+        file_sha256=hashlib.sha256(b"%PDF-original").hexdigest(),
+    )
+    result = MagicMock()
+    result.scalar_one_or_none.return_value = doc
+    db = AsyncMock()
+    db.execute.return_value = result
+
+    with pytest.raises(HTTPException) as exc:
+        await preview_document(
+            str(doc.id), db=db, current_user=MagicMock(role="admin")
+        )
+
+    assert exc.value.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_preview_accepts_intact_original_binary():
+    import hashlib
+
+    original = b"%PDF-valid"
+    doc = MagicMock(
+        id=uuid4(), doc_type="PSSI", content_text="extracted policy text",
+        title="PSSI", filename="pssi.pdf", version="1", author="RSSI",
+        file_data=original,
+        file_sha256=hashlib.sha256(original).hexdigest(),
+    )
+    result = MagicMock()
+    result.scalar_one_or_none.return_value = doc
+    db = AsyncMock()
+    db.execute.return_value = result
+
+    response = await preview_document(
+        str(doc.id), db=db, current_user=MagicMock(role="admin")
+    )
+
+    assert response["preview"] == "extracted policy text"
