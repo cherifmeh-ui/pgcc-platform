@@ -675,3 +675,26 @@ Cette validation CI n'est pas un pentest, une revue indépendante du diff ni une
 ### Limites maintenues
 
 La réussite CI ne remplace pas la revue indépendante, le pentest, la recette métier, ni les validations sur l'environnement réel CTF. Les documents historiques sans binaire/empreinte nécessitent une réconciliation avec une source fiable avant d'être utilisés comme preuves cryptographiquement vérifiées. La Phase 0 reste ouverte.
+
+
+## Revalidation CI et revue ciblée GED/RAG, outbox et Cartographie — 01/12/2026
+
+### Preuve CI sur le HEAD exact
+- HEAD code : `5df3e51317bd82bb1044eab79784bd84d2453089`.
+- Workflows Push `46626171922` et Pull Request `46626181742` : **5/5 jobs réussis chacun**.
+- Backend : **795 tests passés / 90 ignorés**.
+- PostgreSQL : **88 tests passés** ; migrations jusqu'à `0048_audit_evidence_links`, contrôle de dérive, upgrade/downgrade, sauvegarde/restauration CI réussis.
+- Restauration PostgreSQL CI : **3 secondes** ; version restaurée `0048_audit_evidence_links` et fixture de contrôle présentes.
+- Frontend : **36 tests Playwright réussis** sur Chromium, Firefox et WebKit.
+- Compose/runtime production smoke réussis ; `npm audit` indique **0 vulnérabilité** dans le contrôle Compose.
+
+### Revue complémentaire effectuée
+- Outbox d'audit : l'événement est ajouté à la transaction appelante ; la livraison vers `security_logs` est séparée, verrouillée avec `SKIP LOCKED`, idempotente et réessayable.
+- GED/RAG : les contrôles d'accès documentaires sont appliqués avant le contexte IA ; les fichiers sont contrôlés par SHA-256 avant téléchargement, aperçu et indexation ; le remplacement des chunks et l'événement d'indexation partagent la transaction.
+- Cartographie : les mutations de liens actif–actif et actif–risque incluent leur événement d'audit dans la transaction ; les contrôles de cycle de dépendance et les verrous des actifs ont été revus. Les parcours IDOR enfants inter-domaines sont déjà couverts par les tests PostgreSQL du lot.
+- Administration des comptes : la revue confirme la revalidation de l'administrateur sous verrou, la protection du dernier administrateur actif avec MFA, l'invalidation des sessions et l'audit transactionnel.
+
+Aucun nouveau défaut confirmé nécessitant une modification du code n'a été relevé dans ce périmètre de revue ciblée. Cette revue ciblée n'est pas une revue humaine exhaustive des 299 fichiers de la PR.
+
+### Limites maintenues
+Les tests de restauration CI démontrent la procédure automatisée sur une base de test, pas la capacité de restauration de l'infrastructure CTF. Restent obligatoires : restauration réelle avec sauvegardes et clés CTF, validation WAL/PITR et RPO/RTO, configuration réseau/secrets/CORS/SameSite, supervision, pentest indépendant, revue humaine complète et recette RSSI/DI. **La Phase 0 reste ouverte.**
