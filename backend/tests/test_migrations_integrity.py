@@ -122,7 +122,9 @@ def test_refresh_token_sessions_migration_is_linked_and_revocable():
     assert "revoked_at" in source
     assert "replaced_by_jti_hash" in source
     assert "expires_at" in source
-    assert 'ondelete="RESTRICT"' in source
+    assert 'ondelete="CASCADE"' in source
+    model = (MIGRATIONS_DIR.parent.parent / "app" / "models" / "refresh_token_session.py").read_text(encoding="utf-8")
+    assert 'ondelete="CASCADE"' in model
 
 
 def test_refresh_endpoint_uses_persisted_session_and_replay_revocation():
