@@ -2,7 +2,7 @@
 from typing import Optional
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class RiskResponse(BaseModel):
@@ -53,3 +53,20 @@ class RiskUpdate(BaseModel):
     status: Optional[str] = Field(default=None, max_length=50, pattern=r"^(Ouvert|En traitement|Traité|Accepté)$")
     treatment_plan: Optional[str] = Field(default=None, max_length=10000)
     status_change_reason: Optional[str] = Field(default=None, min_length=3, max_length=2000)
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return value
+        value = value.strip()
+        if not value:
+            raise ValueError("Le titre du risque ne peut pas être vide.")
+        return value
+
+    @model_validator(mode="after")
+    def reject_null_required_fields(self):
+        for field_name in ("title", "impact", "likelihood", "status"):
+            if field_name in self.model_fields_set and getattr(self, field_name) is None:
+                raise ValueError(f"Le champ {field_name} ne peut pas être nul.")
+        return self
