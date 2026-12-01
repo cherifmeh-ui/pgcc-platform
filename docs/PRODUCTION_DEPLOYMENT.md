@@ -12,7 +12,7 @@ Le fichier docker-compose.production.yaml est distinct du stack de développemen
 - Frontend Vue compilé et servi par Nginx non privilégié, avec terminaison TLS, redirection HTTP vers HTTPS et proxy API same-origin.
 - Aucun port PostgreSQL, parser, ClamAV ou backend publié ; seuls les ports HTTP/HTTPS du frontend sont exposés.
 
-Le backend fait confiance uniquement à l'adresse statique du proxy Nginx (172.31.10.10/32). Nginx remplace X-Forwarded-For par l'adresse source observée et ne relaie pas une valeur fournie arbitrairement par le client.
+Le backend fait confiance uniquement à l'adresse statique du proxy Nginx (172.31.10.10/32). En production, `AUTH_TRUSTED_PROXY_IPS` doit contenir des adresses IP exactes (`/32` ou `/128`) ; les sous-réseaux larges sont rejetés afin d'éviter de faire confiance à des pairs non maîtrisés. Nginx remplace X-Forwarded-For par l'adresse source observée et ne relaie pas une valeur fournie arbitrairement par le client.
 
 ## Préparation des secrets
 
