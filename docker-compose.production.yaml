@@ -93,7 +93,9 @@ services:
       DEBUG: "false"
       DATABASE_URL: ${DATABASE_URL:?Définir DATABASE_URL}
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
-      JWT_SECRET: ${JWT_SECRET:?Définir JWT_SECRET}
+      JWT_SECRET: ${JWT_SECRET:-}
+      JWT_PRIVATE_KEY_PATH: ${JWT_PRIVATE_KEY_PATH:-/run/secrets/jwt/private.pem}
+      JWT_PUBLIC_KEY_PATH: ${JWT_PUBLIC_KEY_PATH:-/run/secrets/jwt/public.pem}
       MFA_ENCRYPTION_KEYS: ${MFA_ENCRYPTION_KEYS:?Définir MFA_ENCRYPTION_KEYS}
       AUTH_RATE_LIMIT_HMAC_KEY: ${AUTH_RATE_LIMIT_HMAC_KEY:?Définir AUTH_RATE_LIMIT_HMAC_KEY}
       AUTH_TRUSTED_PROXY_IPS: ${AUTH_TRUSTED_PROXY_IPS:-172.31.10.10/32}
@@ -116,6 +118,8 @@ services:
       - db_internal
       - parser_internal
       - clamav_internal
+    volumes:
+      - ./secrets/jwt:/run/secrets/jwt:ro
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m
