@@ -20,8 +20,10 @@ PERMISSIONS: dict[str, dict[str, list[str]]] = {
     },
     
     # --- Registre des Risques SI ---
+    # Le rôle viewer ne consulte pas le registre global : les API ne disposent
+    # pas encore d'un filtrage métier par propriétaire/périmètre.
     "risks": {
-        "read": [Role.ADMIN.value, Role.EXECUTIVE.value, Role.AUDITOR.value, Role.VIEWER.value],
+        "read": [Role.ADMIN.value, Role.EXECUTIVE.value, Role.AUDITOR.value],
         "create": [Role.ADMIN.value],
         "update": [Role.ADMIN.value],
         "delete": [Role.ADMIN.value],
@@ -34,8 +36,10 @@ PERMISSIONS: dict[str, dict[str, list[str]]] = {
     },
     
     # --- Plan d'Actions Correctives (PAC) ---
+    # Le rôle viewer ne consulte pas toutes les actions : la liste n'est pas
+    # encore restreinte aux actions qui lui sont individuellement affectées.
     "actions": {
-        "read": [Role.ADMIN.value, Role.EXECUTIVE.value, Role.AUDITOR.value, Role.VIEWER.value],
+        "read": [Role.ADMIN.value, Role.EXECUTIVE.value, Role.AUDITOR.value],
         "manage_assignees": [Role.ADMIN.value],
         "create": [Role.ADMIN.value],
         "update": [Role.ADMIN.value],
