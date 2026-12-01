@@ -1,5 +1,7 @@
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+import asyncio
+
 import pytest
 
 from app.core import security
@@ -78,9 +80,27 @@ def test_rs256_rejects_missing_key_file(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="Configuration RS256 invalide"):
         security.get_signing_key()
 
+
 def test_rs256_rejects_rsa_keys_below_2048_bits(tmp_path, monkeypatch):
     private_path, public_path, _ = _write_keypair(tmp_path, bits=1024)
     _configure(monkeypatch, private_path, public_path)
 
     with pytest.raises(RuntimeError, match="Configuration RS256 invalide"):
         security.get_signing_key()
+
+
+
+def test_application_lifespan_fails_fast_on_invalid_jwt_key(monkeypatch):
+    from app import main
+
+    def invalid_key():
+        raise RuntimeError("invalid RS256 keypair")
+
+    monkeypatch.setattr(main, "get_signing_key", invalid_key)
+
+    async def start_application():
+        async with main.lifespan(None):
+            pass
+
+    with pytest.raises(RuntimeError, match="invalid RS256 keypair"):
+        asyncio.run(start_application())
