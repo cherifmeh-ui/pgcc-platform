@@ -107,6 +107,28 @@ class Settings(BaseSettings):
         if not self.DATABASE_URL:
             raise ValueError("DATABASE_URL est obligatoire (voir .env).")
 
+        if self.ENVIRONMENT.lower() == "production":
+            try:
+                database_url = urlparse(self.DATABASE_URL.strip())
+                database_host = database_url.hostname
+                database_port = database_url.port
+            except ValueError as exc:
+                raise ValueError("DATABASE_URL contient un hôte ou un port invalide.") from exc
+            if (
+                database_url.scheme != "postgresql+asyncpg"
+                or not database_host
+                or not database_url.username
+                or not database_url.password
+                or database_url.path in {"", "/"}
+                or database_url.fragment
+                or any(character.isspace() for character in self.DATABASE_URL)
+                or (database_port is not None and not 1 <= database_port <= 65535)
+            ):
+                raise ValueError(
+                    "En production, DATABASE_URL doit être une URL PostgreSQL asyncpg valide, "
+                    "avec hôte, identifiants et nom de base."
+                )
+
         if self.JWT_ALGORITHM not in {"HS256", "RS256"}:
             raise ValueError("JWT_ALGORITHM doit être HS256 ou RS256.")
 
