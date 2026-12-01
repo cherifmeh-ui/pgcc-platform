@@ -17,7 +17,7 @@ Le backend fait confiance uniquement à l'adresse statique du proxy Nginx (172.3
 
 1. Copier .env.production.example vers .env.production.
 2. Remplacer toutes les valeurs CHANGE_ME par des secrets générés indépendamment.
-3. Générer une clé JWT d'au moins 32 caractères, une clé Fernet valide pour MFA_ENCRYPTION_KEYS, une clé HMAC dédiée pour AUTH_RATE_LIMIT_HMAC_KEY et un secret aléatoire d'au moins 32 caractères pour PARSER_SHARED_TOKEN.
+3. Si HS256 est retenu, générer un secret JWT fort ; si RS256 est retenu, préparer la paire RSA selon la section ci-dessous. Générer également une clé Fernet valide pour MFA_ENCRYPTION_KEYS, une clé HMAC dédiée pour AUTH_RATE_LIMIT_HMAC_KEY et un secret aléatoire d'au moins 32 caractères pour PARSER_SHARED_TOKEN.
 4. Utiliser un mot de passe PostgreSQL URL-encodé dans DATABASE_URL ; le mot de passe doit correspondre à POSTGRES_PASSWORD.
 5. Définir CORS_ORIGINS avec l'origine HTTPS exacte, sans joker.
 6. Conserver .env.production hors Git et limiter ses permissions au compte de déploiement.
