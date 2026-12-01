@@ -4,7 +4,7 @@ from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -157,6 +157,22 @@ class SupplierUpdate(BaseModel):
         if not value:
             raise ValueError("La raison sociale ne peut pas être vide")
         return value
+
+    @model_validator(mode="after")
+    def reject_null_required_fields(self):
+        # These columns are mandatory in the supplier register. A PATCH may
+        # omit them, but must not explicitly clear them with JSON null.
+        required_fields = ("code", "legal_name", "criticality", "dependency_level", "status")
+        null_fields = [
+            field for field in required_fields
+            if field in self.model_fields_set and getattr(self, field) is None
+        ]
+        if null_fields:
+            raise ValueError(
+                "Les champs obligatoires ne peuvent pas être définis à null : "
+                + ", ".join(null_fields)
+            )
+        return self
 
 
 class SupplierResponse(SupplierFields):
