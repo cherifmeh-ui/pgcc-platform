@@ -30,6 +30,23 @@ def test_supplier_update_is_partial_and_normalizes_code():
     assert update.model_dump(exclude_unset=True) == {"code": "SUP-002"}
 
 
+@pytest.mark.parametrize(
+    "field",
+    ["code", "legal_name", "criticality", "dependency_level", "status"],
+)
+def test_supplier_update_rejects_explicit_null_for_required_fields(field):
+    with pytest.raises(ValidationError):
+        SupplierUpdate(**{field: None})
+
+
+def test_supplier_update_still_allows_clearing_optional_fields():
+    update = SupplierUpdate(description=None, business_owner_id=None)
+    assert update.model_dump(exclude_unset=True) == {
+        "description": None,
+        "business_owner_id": None,
+    }
+
+
 def test_supplier_contact_validates_email_and_name():
     contact = SupplierContactCreate(full_name="  Contact Sécurité ", email="sec@example.com", contact_type="Sécurité")
     assert contact.full_name == "Contact Sécurité"
