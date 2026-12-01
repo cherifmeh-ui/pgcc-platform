@@ -59,7 +59,9 @@ PERMISSIONS: dict[str, dict[str, list[str]]] = {
     
     # --- Normes ISO 27001/27002 ---
     "iso27002": {
-        "read": [Role.ADMIN.value, Role.EXECUTIVE.value, Role.AUDITOR.value, Role.VIEWER.value],
+        # Les évaluations, écarts et justifications de conformité sont des données
+        # internes GRC ; les documents de sensibilisation restent accessibles via GED/ACL.
+        "read": [Role.ADMIN.value, Role.EXECUTIVE.value, Role.AUDITOR.value],
         "update": [Role.ADMIN.value],   # Marquer un contrôle comme couvert manuellement
     },
     

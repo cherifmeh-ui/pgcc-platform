@@ -208,6 +208,7 @@ def test_rbac_matrix_contains_only_known_roles_and_explicit_nonempty_actions():
         ("risks", "read", {"admin", "executive", "auditor"}),
         ("actions", "read", {"admin", "executive", "auditor"}),
         ("apps", "read", {"admin", "executive", "auditor"}),
+        ("iso27002", "read", {"admin", "executive", "auditor"}),
         ("pam", "read", {"admin"}),
         ("settings", "update", {"admin"}),
         ("security_log", "read", {"admin", "auditor"}),
