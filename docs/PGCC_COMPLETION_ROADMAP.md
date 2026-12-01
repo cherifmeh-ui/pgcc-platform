@@ -626,3 +626,14 @@ Résultats vérifiés :
 La revue ciblée complémentaire a couvert l'outbox d'audit, les accès GED/RAG, les transactions des liens Cartographie et les mutations administratives de comptes. Aucun défaut confirmé supplémentaire n'a justifié une modification de code dans ce périmètre.
 
 **Phase 0 reste ouverte.** Les preuves CI ne remplacent pas la restauration réelle sur infrastructure CTF, la validation des secrets et de la topologie réseau, le pentest indépendant, la revue humaine exhaustive du diff de 299 fichiers et la recette métier RSSI/DI.
+
+
+### Revue IDOR étendue — conformité, risques et actions (1er décembre 2026)
+
+- Revue complémentaire des contrôles d'accès aux preuves ISO, au contexte documentaire IA, aux propositions de traitement/acceptation des risques, aux actions et aux rapports DG.
+- Vérifications observées : correspondance parent-enfant des identifiants, contrôle ACL GED, intégrité SHA-256, cohérence contrôle/évaluation ISO, appartenance des actions au risque parent et permissions reports.generate.
+- Le test RBAC statique vérifie l'existence d'une permission explicite sur chaque route métier et exerce la matrice des rôles connus.
+- Aucun défaut IDOR confirmé dans ce périmètre ; aucun changement de code n'a été nécessaire à la suite de cette revue.
+- Limite : les contrôles ciblés ne constituent ni un pentest ni une revue exhaustive de toutes les combinaisons rôle × ressource × concurrence.
+
+La Phase 0 reste ouverte jusqu'aux validations indépendantes et opérationnelles CTF.
