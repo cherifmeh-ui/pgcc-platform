@@ -25,6 +25,11 @@ def test_production_accepts_explicit_https_origin():
     assert settings.cors_origins_list == ["https://pgcc.example.test"]
 
 
+def test_production_accepts_explicit_internal_dns_origin():
+    settings = make_settings(CORS_ORIGINS="https://pgcc.intra.ctf")
+    assert settings.cors_origins_list == ["https://pgcc.intra.ctf"]
+
+
 @pytest.mark.parametrize(
     "origins",
     [
@@ -35,6 +40,7 @@ def test_production_accepts_explicit_https_origin():
         "https://localhost:5173",
         "https://admin.localhost",
         "https://127.0.0.1",
+        "https://[::1]",
         "https://pgcc.example.test/admin",
         "https://pgcc.example.test/",
         "https://user:password@pgcc.example.test",
