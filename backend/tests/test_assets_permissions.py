@@ -13,7 +13,7 @@ def test_asset_inventory_permissions_are_restricted_to_authorized_roles():
 def test_asset_risk_link_listing_requires_risk_read():
     assert role_has_permission("admin", "risks", "read")
     assert not role_has_permission("viewer", "assets", "read")
-    assert role_has_permission("viewer", "risks", "read")
+    assert not role_has_permission("viewer", "risks", "read")
     assert not role_has_permission("limited", "risks", "read")
     assert not role_has_permission("limited", "assets", "read")
 
@@ -103,7 +103,7 @@ async def test_asset_permission_dependency_enforces_full_role_action_matrix(
         ("admin", True, True, True, True, True, True),
         ("executive", True, True, False, False, False, False),
         ("auditor", True, True, True, False, False, False),
-        ("viewer", False, True, False, False, False, False),
+        ("viewer", False, False, False, False, False, False),
         ("unknown", False, False, False, False, False, False),
     ],
 )

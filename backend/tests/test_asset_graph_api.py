@@ -112,17 +112,25 @@ async def test_impact_excludes_retired_assets_from_dependency_edges(role):
     assert result["source"]["id"] == A
     assert result["impacted_assets"] == []
     assert result["total_impacted"] == 0
-    assert result["source"]["linked_risks"] == [{
-        "id": source_risk_id,
-        "ref": "RISK-SOURCE-001",
-        "title": "Source-only risk",
-        "risk_level": 20,
-        "status": "Ouvert",
-    }]
-    assert result["risk_summary"]["total"] == 1
-    assert result["risk_summary"]["unacceptable"] == 1
+    if role == "viewer":
+        # Viewer cannot read the global risk register, so impact synthesis
+        # must not reveal linked risk identifiers or severity.
+        assert result["source"]["linked_risks"] == []
+        assert result["risk_summary"]["total"] == 0
+        assert result["risk_summary"]["unacceptable"] == 0
+        assert db.execute.await_count == 2
+    else:
+        assert result["source"]["linked_risks"] == [{
+            "id": source_risk_id,
+            "ref": "RISK-SOURCE-001",
+            "title": "Source-only risk",
+            "risk_level": 20,
+            "status": "Ouvert",
+        }]
+        assert result["risk_summary"]["total"] == 1
+        assert result["risk_summary"]["unacceptable"] == 1
+        assert db.execute.await_count == 3
     assert result["supplier_access_available"] is False
-    assert db.execute.await_count == 3
 
     relation_sql = str(db.execute.await_args_list[1].args[0]).lower()
     assert "asset_relationships.relationship_type =" in relation_sql
