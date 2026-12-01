@@ -125,8 +125,34 @@ class Settings(BaseSettings):
         if self.ENVIRONMENT.lower() == "production":
             if self.DEBUG:
                 raise ValueError("DEBUG doit être désactivé en production.")
+            if not self.cors_origins_list:
+                raise ValueError("CORS_ORIGINS doit déclarer au moins une origine explicite en production.")
             if "*" in self.cors_origins_list:
                 raise ValueError("CORS wildcard interdit en production.")
+            for origin in self.cors_origins_list:
+                parsed_origin = urlparse(origin)
+                try:
+                    hostname = (parsed_origin.hostname or "").lower()
+                    loopback = ipaddress.ip_address(hostname).is_loopback if hostname else False
+                    parsed_origin.port  # Force validation of malformed ports.
+                except ValueError as exc:
+                    raise ValueError("CORS_ORIGINS contient une origine invalide.") from exc
+                if (
+                    parsed_origin.scheme != "https"
+                    or not hostname
+                    or parsed_origin.username is not None
+                    or parsed_origin.password is not None
+                    or parsed_origin.path not in ("", "/")
+                    or parsed_origin.query
+                    or parsed_origin.fragment
+                    or hostname == "localhost"
+                    or hostname.endswith(".localhost")
+                    or loopback
+                ):
+                    raise ValueError(
+                        "Chaque origine CORS de production doit être une origine HTTPS explicite, "
+                        "sans chemin, identifiants, localhost ni adresse loopback."
+                    )
         if self.ENVIRONMENT.lower() != "development":
             if self.JWT_ALGORITHM == "HS256" and self.JWT_SECRET.strip().startswith("CHANGE_ME"):
                 raise ValueError("JWT_SECRET placeholder interdit hors développement.")
