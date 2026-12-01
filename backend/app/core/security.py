@@ -9,6 +9,8 @@ from typing import Any, Optional
 import bcrypt
 import jwt
 import pyotp
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 
 from app.core.config import settings
 
@@ -22,22 +24,47 @@ def _read_key(path: str) -> str:
     return Path(path).read_text(encoding="utf-8")
 
 
+def _load_rsa_keypair() -> tuple[str, str]:
+    """Load and validate the configured RS256 keypair before issuing or accepting tokens."""
+    global _private_key, _public_key
+    if _private_key is not None and _public_key is not None:
+        return _private_key, _public_key
+
+    try:
+        private_pem = _read_key(settings.JWT_PRIVATE_KEY_PATH)
+        public_pem = _read_key(settings.JWT_PUBLIC_KEY_PATH)
+        private_key = serialization.load_pem_private_key(
+            private_pem.encode("utf-8"), password=None
+        )
+        public_key = serialization.load_pem_public_key(public_pem.encode("utf-8"))
+        if not isinstance(private_key, rsa.RSAPrivateKey):
+            raise ValueError("La clé privée JWT doit être une clé RSA.")
+        if not isinstance(public_key, rsa.RSAPublicKey):
+            raise ValueError("La clé publique JWT doit être une clé RSA.")
+        if private_key.key_size < 2048 or public_key.key_size < 2048:
+            raise ValueError("Les clés RSA JWT doivent avoir au moins 2048 bits.")
+        if private_key.public_key().public_numbers() != public_key.public_numbers():
+            raise ValueError("Les clés publique et privée JWT ne correspondent pas.")
+    except (OSError, ValueError, TypeError) as exc:
+        raise RuntimeError(
+            "Configuration RS256 invalide : vérifier les fichiers PEM, le type RSA, "
+            "la taille minimale de 2048 bits et la correspondance de la paire."
+        ) from exc
+
+    _private_key, _public_key = private_pem, public_pem
+    return _private_key, _public_key
+
+
 def get_signing_key() -> str:
     if settings.JWT_ALGORITHM == "HS256":
         return settings.JWT_SECRET
-    global _private_key
-    if _private_key is None:
-        _private_key = _read_key(settings.JWT_PRIVATE_KEY_PATH)
-    return _private_key
+    return _load_rsa_keypair()[0]
 
 
 def get_verification_key() -> str:
     if settings.JWT_ALGORITHM == "HS256":
         return settings.JWT_SECRET
-    global _public_key
-    if _public_key is None:
-        _public_key = _read_key(settings.JWT_PUBLIC_KEY_PATH)
-    return _public_key
+    return _load_rsa_keypair()[1]
 
 
 # ---------------- Mots de passe ----------------
