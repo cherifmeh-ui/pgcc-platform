@@ -637,3 +637,41 @@ Cette validation CI n'est pas un pentest, une revue indépendante du diff ni une
 - HEAD code dab14279bff84f4d00d5f0bcc91dfd6f792b156f : workflow 46452122320, 5/5 jobs réussis ; backend 737 passés / 89 ignorés, PostgreSQL 87 passés, frontend/Playwright, Compose et runtime production réussis.
 - Le test confirme la stabilité du parcours automatisé ; il ne constitue pas une validation fonctionnelle de la Cartographie sur des données réelles CTF.
 
+
+
+## Revue complémentaire — GED, rapports d'audit, mises à jour métier et logout (01/12/2026)
+
+### Constats corrigés
+
+1. **Aperçu documentaire sans contrôle d'intégrité du binaire source**
+   - Le téléchargement et l'indexation contrôlaient SHA-256, contrairement à l'aperçu du texte extrait.
+   - Correction : si le binaire ou une empreinte est présent, l'aperçu est bloqué en HTTP 409 lorsque l'intégrité n'est pas valide. Les enregistrements historiques purement textuels (binaire et empreinte absents) conservent leur accès ACL ; ils ne sont pas présentés comme cryptographiquement vérifiés.
+   - Tests : source altérée refusée, source intacte acceptée, document historique sans binaire toujours consultable.
+
+2. **Décision de revue possible sur un instantané de rapport altéré**
+   - L'endpoint de transition des événements de revue vérifiait l'ACL des documents, mais pas le hash canonique de l'instantané avant d'enregistrer une décision.
+   - Correction : recalcul SHA-256 avant toute transition ; HTTP 409 et aucune mutation/outbox si l'instantané ne correspond pas.
+   - Tests : approbation d'un instantané altéré refusée ; fixtures de revue existantes munies d'un hash valide.
+
+3. **Course refresh/logout liée à l'identité ORM**
+   - Le logout chargeait une session candidate avant d'acquérir le verrou utilisateur, puis relisait la même ligne sous verrou. L'identité SQLAlchemy déjà présente dans la session pouvait conserver les attributs antérieurs à la rotation concurrente.
+   - Correction : la requête de relecture sous verrou utilise `populate_existing=True`, ce qui force le remplacement de l'état en mémoire par les valeurs PostgreSQL.
+   - Test PostgreSQL dédié : charge la candidate dans une session, simule une rotation validée par une autre session, puis vérifie que la relecture verrouillée voit `revoked_at` et `replaced_by_jti_hash` actualisés. Le test concurrent refresh/logout de bout en bout reste également dans la suite.
+
+4. **Valeurs nulles explicites sur des champs métier requis**
+   - Les schémas de mise à jour des actions et des risques pouvaient accepter `null` pour certains champs requis ou des titres composés d'espaces.
+   - Correction : validation Pydantic avant l'accès à la base ; les champs facultatifs (description, propriétaire, etc.) restent effaçables lorsqu'ils le sont réellement.
+   - Tests : null/blank refusés pour les champs requis ; effacement explicite des champs facultatifs accepté.
+
+### Preuve CI
+
+- HEAD code `f4abedbc83a057b30ddfd362ceda114cd6c8661e`.
+- Workflow Push `46615526888` : **5/5 jobs réussis**.
+- Backend : **755 passés / 90 ignorés**.
+- PostgreSQL : **88 passés**.
+- Frontend : **36 tests navigateur réussis** sur Chromium, Firefox et WebKit ; build réussi.
+- Compose smoke et runtime de production réussis.
+
+### Limites maintenues
+
+La réussite CI ne remplace pas la revue indépendante, le pentest, la recette métier, ni les validations sur l'environnement réel CTF. Les documents historiques sans binaire/empreinte nécessitent une réconciliation avec une source fiable avant d'être utilisés comme preuves cryptographiquement vérifiées. La Phase 0 reste ouverte.
