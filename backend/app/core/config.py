@@ -145,7 +145,7 @@ class Settings(BaseSettings):
                     or not hostname
                     or parsed_origin.username is not None
                     or parsed_origin.password is not None
-                    or parsed_origin.path not in ("", "/")
+                    or parsed_origin.path != ""
                     or parsed_origin.query
                     or parsed_origin.fragment
                     or hostname == "localhost"
