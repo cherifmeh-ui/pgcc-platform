@@ -45,7 +45,7 @@ def _load_rsa_keypair() -> tuple[str, str]:
             raise ValueError("Les clés RSA JWT doivent avoir au moins 2048 bits.")
         if private_key.public_key().public_numbers() != public_key.public_numbers():
             raise ValueError("Les clés publique et privée JWT ne correspondent pas.")
-    except (OSError, ValueError, TypeError) as exc:
+    except Exception as exc:
         raise RuntimeError(
             "Configuration RS256 invalide : vérifier les fichiers PEM, le type RSA, "
             "la taille minimale de 2048 bits et la correspondance de la paire."
