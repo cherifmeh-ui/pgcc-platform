@@ -124,3 +124,11 @@ async def test_delete_application_maps_referenced_assets_to_conflict(monkeypatch
     assert exc.value.status_code == 409
     enqueue.assert_not_awaited()
     db.rollback.assert_awaited_once()
+
+
+def test_application_name_is_normalized_and_blank_names_are_rejected():
+    from pydantic import ValidationError
+
+    assert AppCreate(name="  Application critique  ").name == "Application critique"
+    with pytest.raises(ValidationError):
+        AppCreate(name="   ")
