@@ -46,7 +46,6 @@ def test_rs256_loads_matching_rsa_keypair(tmp_path, monkeypatch):
 
 def test_rs256_rejects_mismatched_keypair(tmp_path, monkeypatch):
     private_path, public_path, _ = _write_keypair(tmp_path)
-    other_private, _, _ = _write_keypair(tmp_path / "other") if False else (None, None, None)
     other_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     public_path.write_bytes(
         other_key.public_key().public_bytes(
@@ -72,6 +71,13 @@ def test_rs256_rejects_non_rsa_private_key(tmp_path, monkeypatch):
 def test_rs256_rejects_missing_key_file(tmp_path, monkeypatch):
     private_path, public_path, _ = _write_keypair(tmp_path)
     public_path.unlink()
+    _configure(monkeypatch, private_path, public_path)
+
+    with pytest.raises(RuntimeError, match="Configuration RS256 invalide"):
+        security.get_signing_key()
+
+def test_rs256_rejects_rsa_keys_below_2048_bits(tmp_path, monkeypatch):
+    private_path, public_path, _ = _write_keypair(tmp_path, bits=1024)
     _configure(monkeypatch, private_path, public_path)
 
     with pytest.raises(RuntimeError, match="Configuration RS256 invalide"):
