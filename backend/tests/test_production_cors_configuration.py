@@ -14,6 +14,7 @@ def make_settings(**overrides):
         "CLAMAV_HOST": "clamav.internal",
         "PARSER_BASE_URL": "http://parser.internal:8080",
         "PARSER_SHARED_TOKEN": "parser-shared-token-that-is-long-enough-for-ci",
+        "AUTH_TRUSTED_PROXY_IPS": "172.31.10.10/32",
         "CORS_ORIGINS": "https://pgcc.example.test",
     }
     values.update(overrides)
@@ -44,6 +45,26 @@ def test_production_accepts_valid_asyncpg_database_url():
 def test_production_rejects_invalid_database_urls(database_url):
     with pytest.raises(ValidationError, match="DATABASE_URL"):
         make_settings(DATABASE_URL=database_url)
+
+@pytest.mark.parametrize(
+    "trusted_proxies",
+    [
+        "",
+        "0.0.0.0/0",
+        "172.31.10.0/24",
+        "::/0",
+        "2001:db8::/64",
+    ],
+)
+def test_production_rejects_missing_or_broad_trusted_proxy_ranges(trusted_proxies):
+    with pytest.raises(ValidationError, match="AUTH_TRUSTED_PROXY_IPS"):
+        make_settings(AUTH_TRUSTED_PROXY_IPS=trusted_proxies)
+
+
+def test_production_accepts_exact_trusted_proxy_ip():
+    settings = make_settings(AUTH_TRUSTED_PROXY_IPS="172.31.10.10/32")
+    assert settings.auth_trusted_proxy_ips == ["172.31.10.10/32"]
+
 
 def test_production_accepts_explicit_https_origin():
     settings = make_settings()
