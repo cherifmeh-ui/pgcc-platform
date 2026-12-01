@@ -36,6 +36,7 @@ def test_production_accepts_explicit_https_origin():
         "https://admin.localhost",
         "https://127.0.0.1",
         "https://pgcc.example.test/admin",
+        "https://pgcc.example.test/",
         "https://user:password@pgcc.example.test",
         "https://pgcc.example.test?debug=1",
         "https://pgcc.example.test:invalid",
