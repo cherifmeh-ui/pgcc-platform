@@ -1,6 +1,6 @@
 # backend/app/api/v1/endpoints/apps.py
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -28,6 +28,14 @@ class AppBase(BaseModel):
     main_risk: Optional[str] = Field(None, max_length=200)
     treatment_plan: Optional[str] = None
     comment: Optional[str] = None
+
+    @field_validator("name")
+    @classmethod
+    def normalize_name(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Le nom de l'application ne peut pas être vide")
+        return normalized
 
 
 class AppCreate(AppBase):
