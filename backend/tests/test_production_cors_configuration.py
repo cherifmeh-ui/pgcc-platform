@@ -20,6 +20,31 @@ def make_settings(**overrides):
     return Settings(**values)
 
 
+
+def test_production_accepts_valid_asyncpg_database_url():
+    settings = make_settings(
+        DATABASE_URL="postgresql+asyncpg://pgcc:secret@db.internal:5432/pgcc?ssl=require"
+    )
+    assert settings.DATABASE_URL.startswith("postgresql+asyncpg://")
+
+
+@pytest.mark.parametrize(
+    "database_url",
+    [
+        "sqlite+aiosqlite:///./pgcc.db",
+        "postgresql+asyncpg:///pgcc",
+        "postgresql+asyncpg://db.internal/pgcc",
+        "postgresql+asyncpg://pgcc:secret@db.internal/",
+        "postgresql+asyncpg://pgcc:secret@db.internal:invalid/pgcc",
+        "postgresql+asyncpg://pgcc:secret@db.internal:70000/pgcc",
+        "postgresql+asyncpg://pgcc:secret@db.internal/pgcc#fragment",
+        "postgresql+asyncpg://pgcc:secret@db.internal/pgcc with-space",
+    ],
+)
+def test_production_rejects_invalid_database_urls(database_url):
+    with pytest.raises(ValidationError, match="DATABASE_URL"):
+        make_settings(DATABASE_URL=database_url)
+
 def test_production_accepts_explicit_https_origin():
     settings = make_settings()
     assert settings.cors_origins_list == ["https://pgcc.example.test"]
