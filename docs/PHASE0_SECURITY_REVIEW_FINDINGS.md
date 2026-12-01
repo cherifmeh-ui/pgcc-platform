@@ -710,3 +710,16 @@ Les tests de restauration CI démontrent la procédure automatisée sur une base
 - RBAC : le test AST inventorie les routes métier et échoue si une route non-authentification ne déclare pas explicitement de permission ; la matrice exerce les permissions déclarées contre tous les rôles connus.
 
 Aucun défaut IDOR confirmé n'a été relevé dans ces parcours. Cette revue statique et les tests existants ne remplacent pas un pentest ni une revue indépendante exhaustive. Les cas concurrents et les accès par identifiants doivent continuer à être étendus au fil des modules.
+
+
+## Revalidation migrations PostgreSQL — HEAD e0b2fab (01/12/2026)
+
+La CI Push `46669953324` et la CI Pull Request `46669971281` sont toutes deux **5/5 jobs réussis** sur le HEAD `e0b2fab35dbf42140984dbdc9e5245ab83baf95e`.
+
+- PostgreSQL 16 : **88 tests passés**.
+- La base propre est migrée jusqu'à `0048_audit_evidence_links`, puis `alembic check` ne détecte aucune opération de migration supplémentaire.
+- Une base historique de test est construite jusqu'à `0024_audit_outbox`, avec une règle de suppression héritée et des données témoins. Elle est migrée jusqu'à head ; les empreintes documentaires, l'historique de contrat fournisseur et la règle FK attendue sont vérifiés.
+- `alembic check` ne détecte aucune dérive sur cette base historique après upgrade, puis à nouveau après downgrade jusqu'à `0025_user_auth_version` et ré-upgrade jusqu'à head.
+- Le scénario de sauvegarde/restauration CI est réussi et retrouve la version Alembic `0048_audit_evidence_links` ainsi que sa fixture de contrôle.
+
+**Portée et limites :** il s'agit d'une preuve reproductible dans le pipeline CI et d'une simulation de base historique issue de la chaîne Alembic du dépôt. Cela ne prouve pas que la base actuellement exploitée par la CTF correspond à cette baseline. Avant toute intervention CTF, il faut identifier la version réelle, vérifier le schéma et les extensions, établir une sauvegarde restaurable, répéter l'upgrade sur un clone représentatif, vérifier les données et faire approuver le plan de retour arrière. Les validations de restauration réelle, RPO/RTO et continuité restent ouvertes.

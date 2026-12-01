@@ -1,7 +1,7 @@
 # PGCC — Roadmap de finalisation complète
 
 **Version :** 1.0  
-**Date de référence :** 30 novembre 2026  
+**Date de référence :** 01 décembre 2026  
 **Branche de travail :** `chore/phase0-stabilization`  
 **PR de référence :** #1 (Draft, non fusionnée)  
 **Règle de protection :** ne jamais modifier `main` directement ; ne pas fusionner la PR #1 avant revue et critères d'acceptation.
@@ -26,7 +26,7 @@ La **mise en service CTF** est une acceptation distincte : recette utilisateur, 
 
 | Domaine | État de développement | Reste principal |
 |---|---|---|
-| Phase 0 — socle technique et sécurité | CI 5/5 verte sur le HEAD code `dab14279bff84f4d00d5f0bcc91dfd6f792b156f` (workflow `46452122320`) | compléter la revue exhaustive des autorisations objet/champs exposés, revue indépendante du diff et validations opérationnelles CTF |
+| Phase 0 — socle technique et sécurité | CI 5/5 verte sur le HEAD `e0b2fab35dbf42140984dbdc9e5245ab83baf95e` (Push `46669953324`, PR `46669971281`) | revue humaine exhaustive, pentest indépendant et validations opérationnelles CTF |
 | Cartographie des actifs et dépendances | Avancé | règles métier CTF, référentiel des responsables, benchmark représentatif, parcours et reporting final |
 | Risques GRC | Partiel, fondations versionnées livrées | décisions de traitement, workflow d'approbation configurable, concurrence/rollback, matrice RBAC, KPI |
 | Fournisseurs / TPRM | Partiel avancé | alertes, échéances, RBAC exhaustif, KPI/rapports DG, performance, validation questionnaire et règles métier CTF |
@@ -55,7 +55,7 @@ La **mise en service CTF** est une acceptation distincte : recette utilisateur, 
 - ACL documentaire/RAG et tests de fuite de contexte.
 
 **Reste à faire :**
-- La CI est désormais entièrement verte sur le HEAD code `dab14279bff84f4d00d5f0bcc91dfd6f792b156f`, workflow `46452122320` : 5/5 jobs (backend, PostgreSQL, frontend/Playwright, Compose et runtime production). Le backend a exécuté 737 tests (89 ignorés) et PostgreSQL 87 tests. Les validations concernent le SHA exact ; toute modification ultérieure doit repasser les cinq jobs ;
+- La CI est entièrement verte sur le HEAD `e0b2fab35dbf42140984dbdc9e5245ab83baf95e` : Push `46669953324` et Pull Request `46669971281`, 5/5 jobs chacun. Résultats : backend 841 passés / 90 ignorés ; PostgreSQL 88 passés ; Playwright 36 réussis sur Chromium, Firefox et WebKit ; `npm audit` 0 vulnérabilité ; Compose et runtime de production réussis. Les contrôles de migration comprennent l'upgrade propre, l'upgrade d'une base historique simulée depuis `0024_audit_outbox`, deux contrôles `alembic check` sur la base historique et un cycle downgrade `0025_user_auth_version` / upgrade head. Toute modification ultérieure doit repasser les deux workflows ;
 - vérifier les chemins de révocation pour chaque mutation administrative et les scénarios de concurrence restants ;
 - compléter la matrice RBAC route × rôle × opération, avec tests négatifs et absence de mutation ;
 - terminer la revue indépendante du diff PR #1 et corriger tout constat bloquant/majeur ;
@@ -637,3 +637,19 @@ La revue ciblée complémentaire a couvert l'outbox d'audit, les accès GED/RAG,
 - Limite : les contrôles ciblés ne constituent ni un pentest ni une revue exhaustive de toutes les combinaisons rôle × ressource × concurrence.
 
 La Phase 0 reste ouverte jusqu'aux validations indépendantes et opérationnelles CTF.
+
+
+## Validation HEAD `e0b2fab` — 01/12/2026
+
+Le HEAD `e0b2fab35dbf42140984dbdc9e5245ab83baf95e` a obtenu **5/5 jobs réussis** sur les deux workflows GitHub Actions : Push `46669953324` et Pull Request `46669971281`.
+
+- Backend : **841 tests passés / 90 ignorés**.
+- PostgreSQL 16 : **88 tests passés**.
+- Migrations : upgrade propre jusqu'à `0048_audit_evidence_links`, upgrade d'une base historique simulée depuis `0024_audit_outbox`, vérification `alembic check` sans dérive sur la base historique, downgrade jusqu'à `0025_user_auth_version`, réapplication jusqu'à head et second `alembic check` sans dérive.
+- Données témoins historiques et règles de clés étrangères vérifiées après migration ; sauvegarde/restauration PostgreSQL CI réussie.
+- Frontend : **36 tests Playwright réussis** sur Chromium, Firefox et WebKit ; build de production réussi.
+- `npm audit` : **0 vulnérabilité** ; Compose smoke et runtime de production réussis.
+
+Cette preuve couvre l'environnement CI et le scénario historique simulé. Elle ne valide pas automatiquement une base de données CTF existante, son schéma réel, ses extensions, ses données, ses sauvegardes ou sa capacité de restauration. La migration de production reste interdite avant inventaire, sauvegarde vérifiée, répétition sur clone et validation RSSI/DI.
+
+**Phase 0 reste ouverte** : revue exhaustive indépendante du diff, pentest, recette métier, configuration des secrets/réseau CTF, restauration réelle, RPO/RTO, supervision et acceptation des risques résiduels restent des critères distincts.
