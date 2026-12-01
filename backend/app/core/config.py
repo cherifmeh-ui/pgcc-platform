@@ -145,6 +145,15 @@ class Settings(BaseSettings):
             raise ValueError("AUTH_TRUSTED_PROXY_IPS contient un réseau IP invalide.") from exc
 
         if self.ENVIRONMENT.lower() == "production":
+            if not self.auth_trusted_proxy_ips:
+                raise ValueError("AUTH_TRUSTED_PROXY_IPS doit déclarer chaque proxy de confiance en production.")
+            for trusted_proxy in self.auth_trusted_proxy_ips:
+                network = ipaddress.ip_network(trusted_proxy, strict=False)
+                if network.prefixlen != network.max_prefixlen:
+                    raise ValueError(
+                        "En production, AUTH_TRUSTED_PROXY_IPS doit contenir des adresses IP exactes "
+                        "(/32 ou /128), pas des sous-réseaux."
+                    )
             if self.DEBUG:
                 raise ValueError("DEBUG doit être désactivé en production.")
             if not self.cors_origins_list:
