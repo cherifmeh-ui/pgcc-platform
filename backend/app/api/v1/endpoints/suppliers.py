@@ -258,6 +258,27 @@ class SupplierContractUpdate(BaseModel):
             raise ValueError("Le motif de modification doit contenir au moins 5 caractères")
         return value
 
+    @model_validator(mode="after")
+    def reject_null_required_fields(self):
+        required_fields = (
+            "reference", "title", "contract_type", "start_date", "notice_period_days",
+            "auto_renew", "status", "clause_confidentiality",
+            "clause_incident_notification", "clause_audit_right",
+            "clause_business_continuity", "clause_reversibility",
+            "clause_data_location", "clause_subcontracting",
+            "clause_data_return_destruction",
+        )
+        null_fields = [
+            field for field in required_fields
+            if field in self.model_fields_set and getattr(self, field) is None
+        ]
+        if null_fields:
+            raise ValueError(
+                "Les champs obligatoires du contrat ne peuvent pas être définis à null : "
+                + ", ".join(null_fields)
+            )
+        return self
+
 
 class SupplierContractResponse(SupplierContractFields):
     model_config = ConfigDict(from_attributes=True)
@@ -303,6 +324,30 @@ class SupplierContactUpdate(BaseModel):
     phone: str | None = Field(default=None, max_length=50)
     contact_type: ContactType | None = None
     is_active: bool | None = None
+
+    @field_validator("full_name")
+    @classmethod
+    def normalize_contact_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("Le nom du contact ne peut pas être vide")
+        return value
+
+    @model_validator(mode="after")
+    def reject_null_required_fields(self):
+        required_fields = ("full_name", "contact_type", "is_active")
+        null_fields = [
+            field for field in required_fields
+            if field in self.model_fields_set and getattr(self, field) is None
+        ]
+        if null_fields:
+            raise ValueError(
+                "Les champs obligatoires du contact ne peuvent pas être définis à null : "
+                + ", ".join(null_fields)
+            )
+        return self
 
 
 class SupplierContactResponse(BaseModel):
