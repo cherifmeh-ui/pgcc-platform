@@ -160,8 +160,44 @@ class Settings(BaseSettings):
             if self.JWT_ALGORITHM == "HS256" and self.JWT_SECRET.strip().startswith("CHANGE_ME"):
                 raise ValueError("JWT_SECRET placeholder interdit hors développement.")
 
-        if self.PARSER_BASE_URL and not self.PARSER_BASE_URL.startswith("http://"):
-            raise ValueError("PARSER_BASE_URL doit utiliser le réseau interne HTTP du service parser.")
+        if self.PARSER_BASE_URL:
+            parser_origin = urlparse(self.PARSER_BASE_URL.strip())
+            try:
+                parser_port = parser_origin.port
+            except ValueError as exc:
+                raise ValueError("PARSER_BASE_URL contient un port invalide.") from exc
+            parser_host = (parser_origin.hostname or "").lower()
+            if (
+                parser_origin.scheme != "http"
+                or not parser_host
+                or parser_origin.username is not None
+                or parser_origin.password is not None
+                or parser_origin.path not in {"", "/"}
+                or parser_origin.query
+                or parser_origin.fragment
+            ):
+                raise ValueError(
+                    "PARSER_BASE_URL doit être une URL HTTP interne sans identifiants, chemin, requête ni fragment."
+                )
+            if self.ENVIRONMENT.lower() != "development":
+                try:
+                    parser_ip = ipaddress.ip_address(parser_host)
+                except ValueError:
+                    parser_ip = None
+                if parser_ip is not None:
+                    if not parser_ip.is_private or parser_ip.is_loopback or parser_ip.is_multicast or parser_ip.is_unspecified:
+                        raise ValueError("PARSER_BASE_URL ne peut pas cibler une adresse IP publique ou loopback.")
+                elif (
+                    parser_host == "localhost"
+                    or parser_host.endswith(".localhost")
+                    or (
+                        "." in parser_host
+                        and not parser_host.endswith((".internal", ".local", ".svc", ".cluster.local"))
+                    )
+                ):
+                    raise ValueError(
+                        "PARSER_BASE_URL doit cibler un nom DNS interne (nom de service ou suffixe interne autorisé)."
+                    )
 
         if self.CLAMAV_PORT < 1 or self.CLAMAV_PORT > 65535:
             raise ValueError("CLAMAV_PORT doit être compris entre 1 et 65535.")
