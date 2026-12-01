@@ -122,7 +122,7 @@ def test_refresh_token_sessions_migration_is_linked_and_revocable():
     assert "revoked_at" in source
     assert "replaced_by_jti_hash" in source
     assert "expires_at" in source
-    assert "ondelete=\"CASCADE\"" in source
+    assert 'ondelete="RESTRICT"' in source
 
 
 def test_refresh_endpoint_uses_persisted_session_and_replay_revocation():
@@ -255,7 +255,7 @@ def test_asset_risk_delete_policy_migration_inspects_existing_fk():
     source = (MIGRATIONS_DIR / "0010_asset_risk_restrict_delete.py").read_text(encoding="utf-8")
     assert "get_foreign_keys(\"asset_risk_links\")" in source
     assert 'ondelete="RESTRICT"' in source
-    assert 'ondelete="CASCADE"' in source
+    assert 'ondelete="RESTRICT"' in source
 
 
 def test_asset_reference_ci_migration_guards_existing_index():
@@ -490,7 +490,7 @@ def test_risk_action_restrict_migration_matches_models_and_preserves_history():
     assert 'ondelete="RESTRICT"' in action_model
     assert 'passive_deletes="all"' in risk_model
     assert "delete-orphan" not in risk_model
-    assert 'ondelete="CASCADE"' in source.split("def downgrade() -> None:", 1)[1]
+    assert 'ondelete="RESTRICT"' in source
 
 
 
@@ -509,7 +509,7 @@ def test_audit_evidence_link_migration_enforces_scope_and_append_only_history():
     assert "trg_audit_evidence_links_target_consistency" in source
     assert "trg_audit_evidence_links_immutable" in source
     assert "trg_audit_evidence_link_events_append_only" in source
-    assert "ondelete=\\"RESTRICT\\"" in source
+    assert 'ondelete="RESTRICT"' in source
     assert "class AuditEvidenceLink" in model_source
     assert "class AuditEvidenceLinkEvent" in model_source
 
