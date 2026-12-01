@@ -1,6 +1,6 @@
 # backend/app/api/v1/endpoints/actions.py
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Request
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, and_
 from typing import List, Optional
@@ -67,6 +67,23 @@ class ActionUpdate(BaseModel):
     iso_control_id: Optional[int] = Field(default=None, gt=0)
     iso_control_ref: Optional[str] = Field(default=None, max_length=50)
     iso_assessment_id: Optional[UUID] = None
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return value
+        value = value.strip()
+        if not value:
+            raise ValueError("Le titre de l'action ne peut pas être vide.")
+        return value
+
+    @model_validator(mode="after")
+    def reject_null_required_fields(self):
+        for field_name in ("title", "status", "priority"):
+            if field_name in self.model_fields_set and getattr(self, field_name) is None:
+                raise ValueError(f"Le champ {field_name} ne peut pas être nul.")
+        return self
 
 
 class ActionResponse(ActionBase):
