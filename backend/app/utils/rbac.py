@@ -67,7 +67,9 @@ PERMISSIONS: dict[str, dict[str, list[str]]] = {
     # ⚠️ IMPORTANT : Le nom du module doit être EXACTEMENT "apps" 
     # pour matcher avec require_permission("apps", ...) dans apps.py et reports.py
     "apps": {
-        "read": [Role.ADMIN.value, Role.EXECUTIVE.value, Role.AUDITOR.value, Role.VIEWER.value],
+        # L'inventaire applicatif expose hébergement, niveaux d'accès et risques :
+        # pas de consultation globale par le rôle viewer.
+        "read": [Role.ADMIN.value, Role.EXECUTIVE.value, Role.AUDITOR.value],
         "create": [Role.ADMIN.value],
         "update": [Role.ADMIN.value],
         "delete": [Role.ADMIN.value],
