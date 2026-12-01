@@ -25,6 +25,32 @@ Le backend fait confiance uniquement à l'adresse statique du proxy Nginx (172.3
 
 Ne pas utiliser les valeurs d'exemple. Le backend refuse les placeholders et les paramètres de sécurité incomplets en environnement de production.
 
+### Choix de l'algorithme JWT
+
+Le profil Compose accepte HS256 (mode par défaut) et RS256. Avec HS256, renseigner `JWT_SECRET` avec une valeur aléatoire forte ; les chemins de clés RSA peuvent rester configurés sans fichiers, car ils ne sont pas utilisés.
+
+Pour activer RS256 :
+
+1. Définir `JWT_ALGORITHM=RS256` et laisser `JWT_SECRET` vide dans `.env.production`.
+2. Créer le répertoire ignoré par Git et générer une paire RSA non chiffrée de 3072 bits :
+   ```bash
+   mkdir -p secrets/jwt
+   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out secrets/jwt/private.pem
+   openssl pkey -in secrets/jwt/private.pem -pubout -out secrets/jwt/public.pem
+   ```
+3. Conserver le répertoire accessible en traversée au groupe 1000, la clé privée lisible uniquement par root et le groupe du backend :
+   ```bash
+   chown root:1000 secrets/jwt
+   chmod 750 secrets/jwt
+   chown root:1000 secrets/jwt/private.pem
+   chmod 640 secrets/jwt/private.pem
+   chmod 644 secrets/jwt/public.pem
+   ```
+4. Vérifier que `JWT_PRIVATE_KEY_PATH` et `JWT_PUBLIC_KEY_PATH` correspondent aux chemins montés par défaut (`/run/secrets/jwt/private.pem` et `/run/secrets/jwt/public.pem`).
+
+Le répertoire est monté en lecture seule dans le backend. Au premier usage RS256, PGCC vérifie le format PEM, le type RSA, la taille minimale de 2048 bits et la correspondance cryptographique des deux clés. Une paire invalide empêche la signature et la vérification des tokens. Ne jamais copier les clés privées dans le dépôt, les journaux ou les images Docker.
+
+
 Pour les permissions des certificats, exécuter en tant que root (adapter le chemin si nécessaire) :
 
 ```bash
