@@ -20,7 +20,7 @@ Le backend fait confiance uniquement à l'adresse statique du proxy Nginx (172.3
 2. Remplacer toutes les valeurs CHANGE_ME par des secrets générés indépendamment.
 3. Si HS256 est retenu, générer un secret JWT fort ; si RS256 est retenu, préparer la paire RSA selon la section ci-dessous. Générer également une clé Fernet valide pour MFA_ENCRYPTION_KEYS, une clé HMAC dédiée pour AUTH_RATE_LIMIT_HMAC_KEY et un secret aléatoire d'au moins 32 caractères pour PARSER_SHARED_TOKEN.
 4. Utiliser un mot de passe PostgreSQL URL-encodé dans DATABASE_URL ; le mot de passe doit correspondre à POSTGRES_PASSWORD. En production, `DATABASE_URL` doit utiliser le pilote `postgresql+asyncpg`, avec hôte, identifiants et nom de base valides ; les URL SQLite ou incomplètes sont rejetées au démarrage.
-5. Définir CORS_ORIGINS avec l'origine HTTPS exacte, sans joker.
+5. Définir CORS_ORIGINS avec l'origine HTTPS exacte, sans joker, puis remplacer `pgcc.example.com` dans `frontend/nginx.production.conf` par le nom DNS public canonique de PGCC. Nginx rejette les autres valeurs de `Host` et redirige HTTP vers ce nom fixe, sans réutiliser un en-tête client dans l'URL de redirection.
 6. Conserver .env.production hors Git et limiter ses permissions au compte de déploiement.
 7. Installer le certificat TLS et la clé privée dans certs/fullchain.pem et certs/privkey.pem. Le dossier certs est monté en lecture seule dans le frontend. L'image nginx-unprivileged exécute Nginx avec l'UID/GID 101 : rendre la chaîne publique lisible et la clé privée accessible uniquement au groupe 101.
 
