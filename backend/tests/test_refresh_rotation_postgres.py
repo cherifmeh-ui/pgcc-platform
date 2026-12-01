@@ -717,3 +717,78 @@ async def test_concurrent_refresh_and_logout_leave_no_active_replacement_session
             await cleanup.commit()
         await engine.dispose()
 
+
+
+
+@pytest.mark.asyncio
+async def test_logout_locked_session_reloads_concurrent_rotation_from_identity_map():
+    """The post-lock reread must replace a stale ORM candidate after refresh commits."""
+    from sqlalchemy import delete
+
+    engine = create_async_engine(DATABASE_URL, pool_size=3, max_overflow=0)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    user_id = uuid.uuid4()
+    old_hash = hashlib.sha256(uuid.uuid4().hex.encode()).hexdigest()
+    new_hash = hashlib.sha256(uuid.uuid4().hex.encode()).hexdigest()
+    email = f"phase0-logout-identity-refresh-{user_id.hex}@example.invalid"
+    now = datetime.now(timezone.utc)
+
+    try:
+        async with sessions() as setup:
+            setup.add(User(
+                id=user_id, email=email, full_name="Logout identity-map test",
+                role="viewer", password_hash="unused",
+                must_change_password=False, is_active=True, mfa_enabled=False,
+            ))
+            await setup.flush()
+            setup.add(RefreshTokenSession(
+                user_id=user_id, token_jti_hash=old_hash,
+                expires_at=now + timedelta(days=1),
+            ))
+            await setup.commit()
+
+        async with sessions() as logout_db:
+            candidate = (await logout_db.execute(
+                select(RefreshTokenSession).where(
+                    RefreshTokenSession.token_jti_hash == old_hash
+                )
+            )).scalar_one()
+
+            # Simulate a refresh transaction committing while logout waits
+            # between its unlocked candidate lookup and locked reread.
+            async with sessions() as refresh_db:
+                rotated = await refresh_db.scalar(
+                    select(RefreshTokenSession)
+                    .where(RefreshTokenSession.token_jti_hash == old_hash)
+                    .with_for_update()
+                )
+                rotated.revoked_at = now
+                rotated.replaced_by_jti_hash = new_hash
+                refresh_db.add(RefreshTokenSession(
+                    user_id=user_id, token_jti_hash=new_hash,
+                    expires_at=now + timedelta(days=1),
+                ))
+                await refresh_db.commit()
+
+            locked = (await logout_db.execute(
+                select(RefreshTokenSession)
+                .where(RefreshTokenSession.token_jti_hash == old_hash)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )).scalar_one()
+
+            assert locked is candidate
+            assert locked.revoked_at is not None
+            assert locked.replaced_by_jti_hash == new_hash
+            await logout_db.rollback()
+    finally:
+        async with sessions() as cleanup:
+            await cleanup.execute(delete(AuditOutbox).where(
+                AuditOutbox.payload["user_email"].astext == email
+            ))
+            await cleanup.execute(delete(RefreshTokenSession).where(
+                RefreshTokenSession.user_id == user_id
+            ))
+            await cleanup.execute(delete(User).where(User.id == user_id))
+            await cleanup.commit()
+        await engine.dispose()
