@@ -11,7 +11,7 @@ from app.api.deps import require_permission
 from app.core.database import get_db
 from app.models.application import Application
 from app.models.user import User
-from app.services.security_logger import log_action
+from app.services.security_logger import enqueue_audit_event
 
 router = APIRouter(prefix="/apps", tags=["Applications Critiques"])
 
@@ -61,17 +61,18 @@ async def create_application(
 ):
     app = Application(**data.model_dump())
     db.add(app)
-    await db.commit()
+    try:
+        await db.flush()
+        await enqueue_audit_event(
+            db, user_email=current_user.email, action="CREATE", resource="applications",
+            resource_id=str(app.id), details=f"Application created: {app.name[:100]}",
+            event_type="APPLICATION", request=request,
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
     await db.refresh(app)
-    await log_action(
-        user_email=current_user.email,
-        action="CREATE",
-        resource="applications",
-        resource_id=str(app.id),
-        details=f"Application created: {app.name[:100]}",
-        event_type="APPLICATION",
-        request=request,
-    )
     return app
 
 
@@ -83,23 +84,24 @@ async def update_application(
     db: AsyncSession = Depends(get_db),
     current_user: User = require_permission("apps", "update"),
 ):
-    result = await db.execute(select(Application).where(Application.id == app_id))
+    result = await db.execute(select(Application).where(Application.id == app_id).with_for_update())
     app = result.scalar_one_or_none()
     if not app:
         raise HTTPException(status_code=404, detail="Application non trouvée")
     for k, v in data.model_dump().items():
         setattr(app, k, v)
-    await db.commit()
+    try:
+        await db.flush()
+        await enqueue_audit_event(
+            db, user_email=current_user.email, action="UPDATE", resource="applications",
+            resource_id=str(app.id), details=f"Application updated: {app.name[:100]}",
+            event_type="APPLICATION", request=request,
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
     await db.refresh(app)
-    await log_action(
-        user_email=current_user.email,
-        action="UPDATE",
-        resource="applications",
-        resource_id=str(app.id),
-        details=f"Application updated: {app.name[:100]}",
-        event_type="APPLICATION",
-        request=request,
-    )
     return app
 
 
@@ -110,13 +112,19 @@ async def delete_application(
     db: AsyncSession = Depends(get_db),
     current_user: User = require_permission("apps", "delete"),
 ):
-    result = await db.execute(select(Application).where(Application.id == app_id))
+    result = await db.execute(select(Application).where(Application.id == app_id).with_for_update())
     app = result.scalar_one_or_none()
     if not app:
         raise HTTPException(status_code=404, detail="Application non trouvée")
     app_name = app.name[:100]
     await db.delete(app)
     try:
+        await db.flush()
+        await enqueue_audit_event(
+            db, user_email=current_user.email, action="DELETE", resource="applications",
+            resource_id=str(app_id), details=f"Application deleted: {app_name}",
+            event_type="APPLICATION", request=request,
+        )
         await db.commit()
     except IntegrityError:
         await db.rollback()
@@ -124,12 +132,6 @@ async def delete_application(
             status_code=409,
             detail="Cette application est encore référencée par des actifs; détachez ou réaffectez-les avant suppression.",
         )
-    await log_action(
-        user_email=current_user.email,
-        action="DELETE",
-        resource="applications",
-        resource_id=str(app_id),
-        details=f"Application deleted: {app_name}",
-        event_type="APPLICATION",
-        request=request,
-    )
+    except Exception:
+        await db.rollback()
+        raise
