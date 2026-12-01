@@ -54,6 +54,26 @@ def test_alembic_revision_graph_has_one_root_and_no_orphans() -> None:
             f"Unexpected migration branch from {revision}: {child_revisions}"
         )
 
+    # A valid linear history must be reachable end-to-end from the sole root.
+    # This catches disconnected cycles that parent-existence checks alone miss.
+    current = roots[0]
+    visited: set[str] = set()
+    while current not in visited:
+        visited.add(current)
+        next_revisions = children[current]
+        if not next_revisions:
+            break
+        current = next_revisions[0]
+
+    assert current not in visited or not children[current], (
+        f"Migration cycle detected at {current}"
+    )
+    assert visited == known, (
+        f"Orphaned migration revisions: {sorted(known - visited)}"
+    )
+    leaves = [revision for revision, child_revisions in children.items() if not child_revisions]
+    assert leaves == [current], f"Expected one migration head, got {leaves}"
+
 
 def test_baseline_downgrade_is_explicitly_non_destructive() -> None:
     baseline = MIGRATIONS_DIR / "0001_initial.py"
