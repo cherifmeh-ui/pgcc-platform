@@ -131,12 +131,15 @@ class Settings(BaseSettings):
                 raise ValueError("CORS wildcard interdit en production.")
             for origin in self.cors_origins_list:
                 parsed_origin = urlparse(origin)
+                hostname = (parsed_origin.hostname or "").lower()
                 try:
-                    hostname = (parsed_origin.hostname or "").lower()
-                    loopback = ipaddress.ip_address(hostname).is_loopback if hostname else False
                     parsed_origin.port  # Force validation of malformed ports.
                 except ValueError as exc:
                     raise ValueError("CORS_ORIGINS contient une origine invalide.") from exc
+                try:
+                    loopback = ipaddress.ip_address(hostname).is_loopback if hostname else False
+                except ValueError:
+                    loopback = False  # DNS hostnames are valid; only IP literals need this check.
                 if (
                     parsed_origin.scheme != "https"
                     or not hostname
