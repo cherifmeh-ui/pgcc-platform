@@ -297,12 +297,16 @@ jobs:
           done
           container_ip=$(docker inspect pgcc-production-frontend-smoke --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
           test -n "$container_ip"
-          curl --insecure --fail --silent --show-error "https://$container_ip:8443/" -o /tmp/pgcc-production-index.html
+          curl --insecure --fail --silent --show-error -H "Host: pgcc.example.com" "https://$container_ip:8443/" -o /tmp/pgcc-production-index.html
           test -s /tmp/pgcc-production-index.html
           grep -q '<div id="app">' /tmp/pgcc-production-index.html
-          curl --insecure --silent --head "https://$container_ip:8443/" | grep -qi "^Strict-Transport-Security:"
-          redirect_status=$(curl --silent --output /dev/null --write-out "%{http_code}" "http://$container_ip:8080/")
+          curl --insecure --silent --head -H "Host: pgcc.example.com" "https://$container_ip:8443/" | grep -qi "^Strict-Transport-Security:"
+          redirect_status=$(curl --silent --output /dev/null --write-out "%{http_code}" -H "Host: pgcc.example.com" "http://$container_ip:8080/")
           test "$redirect_status" = "308"
+          redirect_location=$(curl --silent --output /dev/null --write-out "%{redirect_url}" -H "Host: pgcc.example.com" "http://$container_ip:8080/")
+          test "$redirect_location" = "https://pgcc.example.com/"
+          rejected_host_status=$(curl --silent --output /dev/null --write-out "%{http_code}" -H "Host: attacker.example" "http://$container_ip:8080/" || true)
+          test "$rejected_host_status" = "000"
       - name: Build backend image
         run: docker compose build backend
       - name: Start complete development stack
@@ -542,13 +546,17 @@ jobs:
           done
           frontend_ip=$(docker inspect "$("${compose[@]}" ps -q frontend)" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
           test "$frontend_ip" = "172.31.10.10"
-          curl --insecure --fail --silent --show-error "https://$frontend_ip:8443/" -o /tmp/pgcc-production-index.html
+          curl --insecure --fail --silent --show-error -H "Host: pgcc.example.com" "https://$frontend_ip:8443/" -o /tmp/pgcc-production-index.html
           test -s /tmp/pgcc-production-index.html
           grep -q '<div id="app">' /tmp/pgcc-production-index.html
-          curl --insecure --silent --head "https://$frontend_ip:8443/" | grep -qi "^Strict-Transport-Security:"
-          redirect_status=$(curl --silent --output /dev/null --write-out "%{http_code}" "http://$frontend_ip:8080/")
+          curl --insecure --silent --head -H "Host: pgcc.example.com" "https://$frontend_ip:8443/" | grep -qi "^Strict-Transport-Security:"
+          redirect_status=$(curl --silent --output /dev/null --write-out "%{http_code}" -H "Host: pgcc.example.com" "http://$frontend_ip:8080/")
           test "$redirect_status" = "308"
-          api_status=$(curl --insecure --silent --output /dev/null --write-out "%{http_code}" "https://$frontend_ip:8443/api/v1/me/profile")
+          redirect_location=$(curl --silent --output /dev/null --write-out "%{redirect_url}" -H "Host: pgcc.example.com" "http://$frontend_ip:8080/")
+          test "$redirect_location" = "https://pgcc.example.com/"
+          rejected_host_status=$(curl --silent --output /dev/null --write-out "%{http_code}" -H "Host: attacker.example" "http://$frontend_ip:8080/" || true)
+          test "$rejected_host_status" = "000"
+          api_status=$(curl --insecure --silent --output /dev/null --write-out "%{http_code}" -H "Host: pgcc.example.com" "https://$frontend_ip:8443/api/v1/me/profile")
           test "$api_status" = "401"
           python - <<'PY'
           import json
