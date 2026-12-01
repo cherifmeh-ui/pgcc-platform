@@ -1338,3 +1338,51 @@ async def test_restricted_document_acl_also_protects_audit_evidence_history(monk
 
     assert error.value.status_code == 404
     db.execute.assert_awaited_once()
+
+
+
+@pytest.mark.asyncio
+async def test_report_version_review_rejects_tampered_snapshot(monkeypatch):
+    from types import SimpleNamespace
+    from app.api.v1.endpoints import audits
+    from app.schemas.audit import AuditReportVersionEventCreate
+    from app.models.user import User
+
+    version = SimpleNamespace(
+        id=uuid4(),
+        version_number=1,
+        snapshot={"engagement": {"reference": "AUD-TAMPERED"}, "evidence_links": []},
+        snapshot_sha256="0" * 64,
+        created_by_id=uuid4(),
+    )
+    reviewer = User(
+        id=uuid4(),
+        email="reviewer@example.invalid",
+        full_name="Independent reviewer",
+        role="admin",
+        password_hash="not-used",
+        is_active=True,
+    )
+    db = Mock()
+    db.scalar = AsyncMock(return_value=version)
+    db.add = Mock()
+    db.flush = AsyncMock()
+    db.commit = AsyncMock()
+    db.rollback = AsyncMock()
+    monkeypatch.setattr(audits, "enqueue_audit_event", AsyncMock())
+
+    with pytest.raises(HTTPException) as exc:
+        await audits.add_report_version_event(
+            report_version_id=version.id,
+            payload=AuditReportVersionEventCreate(
+                status="approved",
+                comment="Revue indépendante et validation du rapport.",
+            ),
+            request=None,
+            db=db,
+            current_user=reviewer,
+        )
+
+    assert exc.value.status_code == 409
+    db.add.assert_not_called()
+    db.commit.assert_not_awaited()
