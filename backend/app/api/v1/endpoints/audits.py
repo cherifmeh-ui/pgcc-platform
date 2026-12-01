@@ -1260,6 +1260,15 @@ async def add_report_version_event(
     if version is None:
         raise HTTPException(status_code=404, detail="Version de rapport introuvable.")
     await _ensure_report_snapshot_documents_readable(db, version.snapshot, current_user)
+    canonical_snapshot = json.dumps(
+        version.snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    calculated_digest = hashlib.sha256(canonical_snapshot.encode("utf-8")).hexdigest()
+    if calculated_digest != version.snapshot_sha256:
+        raise HTTPException(
+            status_code=409,
+            detail="L'intégrité de l'instantané est invalide ; aucune décision de revue ne peut être enregistrée.",
+        )
     latest = await db.scalar(
         select(AuditReportVersionEvent)
         .where(AuditReportVersionEvent.report_version_id == report_version_id)
