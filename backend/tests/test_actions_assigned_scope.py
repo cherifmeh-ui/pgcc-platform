@@ -1,4 +1,5 @@
 """HTTP regression tests for employee-scoped PAC visibility."""
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
@@ -39,8 +40,8 @@ def test_viewer_can_only_retrieve_actions_bound_to_authenticated_email():
         priority="Moyenne",
         assigned_to="employee@ctf.example",
         due_date=None,
-        created_at=None,
-        updated_at=None,
+        created_at=datetime.now(timezone.utc),
+        updated_at=datetime.now(timezone.utc),
     )
     scalar_result = MagicMock()
     scalar_result.scalars.return_value.all.return_value = [assigned_action]
