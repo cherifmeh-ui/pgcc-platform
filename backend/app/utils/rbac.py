@@ -40,6 +40,8 @@ PERMISSIONS: dict[str, dict[str, list[str]]] = {
     # encore restreinte aux actions qui lui sont individuellement affectées.
     "actions": {
         "read": [Role.ADMIN.value, Role.EXECUTIVE.value, Role.AUDITOR.value],
+        # Employee-facing route enforces a server-side identity-bound filter.
+        "read_assigned": [Role.VIEWER.value],
         "manage_assignees": [Role.ADMIN.value],
         "create": [Role.ADMIN.value],
         "update": [Role.ADMIN.value],

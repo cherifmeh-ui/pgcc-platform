@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, and_
+from sqlalchemy import select, and_, func
 from typing import List, Optional
 from uuid import UUID
 from datetime import datetime
@@ -147,6 +147,29 @@ async def list_action_assignees(
         {"id": str(user.id), "email": user.email, "full_name": user.full_name, "department": user.department}
         for user in result.all()
     ]
+
+@router.get("/mine", response_model=List[ActionResponse])
+async def list_my_assigned_actions(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = require_permission("actions", "read_assigned"),
+):
+    """Return only PAC actions assigned to the authenticated employee.
+
+    The identity comes exclusively from the validated server-side principal;
+    there is deliberately no user/email query parameter.
+    """
+    email = (current_user.email or "").strip().casefold()
+    if not email:
+        raise HTTPException(status_code=403, detail="Aucune identité utilisateur exploitable.")
+
+    query = (
+        select(ActionItem)
+        .where(func.lower(func.trim(ActionItem.assigned_to)) == email)
+        .order_by(ActionItem.due_date.asc(), ActionItem.priority.desc())
+    )
+    result = await db.execute(query)
+    return result.scalars().all()
+
 
 @router.get("/", response_model=List[ActionResponse])
 async def list_actions(
