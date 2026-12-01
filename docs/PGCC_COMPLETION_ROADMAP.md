@@ -608,3 +608,21 @@ Le HEAD code `f4abedbc83a057b30ddfd362ceda114cd6c8661e` a obtenu **5/5 jobs réu
 La preuve du workflow Push valide ce SHA. Le workflow Pull Request distinct doit également terminer son contrôle frontend avant d'être considéré vert. La PR #1 reste Draft et non fusionnée.
 
 **Phase 0 reste ouverte.** La revue humaine exhaustive du diff, le pentest indépendant, la recette RSSI/DI et les validations sur l'infrastructure CTF (secrets, réseau, restauration réelle, RPO/RTO et supervision) restent des gates distincts.
+
+
+## Validation HEAD `5df3e51` — 01/12/2026
+
+Le HEAD `5df3e51317bd82bb1044eab79784bd84d2453089` a obtenu **5/5 jobs réussis** sur les deux workflows GitHub Actions :
+- Push : `46626171922`.
+- Pull Request : `46626181742`.
+
+Résultats vérifiés :
+- Backend : **795 passés / 90 ignorés**.
+- PostgreSQL : **88 passés** ; migrations jusqu'à `0048_audit_evidence_links`, contrôles de schéma, upgrade/downgrade et backup/restore CI réussis.
+- Restauration CI : 3 secondes ; version Alembic restaurée `0048_audit_evidence_links`.
+- Frontend : **36 tests Playwright réussis** (Chromium, Firefox, WebKit).
+- Compose smoke, runtime production smoke et contrôle `npm audit` (0 vulnérabilité) réussis.
+
+La revue ciblée complémentaire a couvert l'outbox d'audit, les accès GED/RAG, les transactions des liens Cartographie et les mutations administratives de comptes. Aucun défaut confirmé supplémentaire n'a justifié une modification de code dans ce périmètre.
+
+**Phase 0 reste ouverte.** Les preuves CI ne remplacent pas la restauration réelle sur infrastructure CTF, la validation des secrets et de la topologie réseau, le pentest indépendant, la revue humaine exhaustive du diff de 299 fichiers et la recette métier RSSI/DI.
