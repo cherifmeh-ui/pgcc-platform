@@ -32,6 +32,28 @@ def test_asset_update_is_partial():
     assert payload.model_dump(exclude_unset=True) == {"criticality": "Élevée"}
 
 
+@pytest.mark.parametrize(
+    "field",
+    ["reference", "name", "asset_type", "lifecycle_status", "criticality"],
+)
+def test_asset_update_rejects_explicit_null_for_required_fields(field):
+    with pytest.raises(ValidationError):
+        AssetUpdate(**{field: None})
+
+
+def test_asset_update_normalizes_name_and_rejects_blank_name():
+    assert AssetUpdate(name="  Serveur critique  ").name == "Serveur critique"
+    with pytest.raises(ValidationError):
+        AssetUpdate(name="   ")
+
+
+def test_asset_update_still_allows_clearing_optional_fields():
+    payload = AssetUpdate(description=None, application_id=None, owner=None)
+    assert payload.model_dump(exclude_unset=True) == {
+        "description": None, "application_id": None, "owner": None,
+    }
+
+
 def test_relationship_schema_rejects_invalid_type():
     with pytest.raises(ValidationError):
         RelationshipCreate(
