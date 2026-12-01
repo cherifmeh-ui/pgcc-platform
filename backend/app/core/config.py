@@ -163,7 +163,7 @@ class Settings(BaseSettings):
         if self.PARSER_BASE_URL:
             parser_origin = urlparse(self.PARSER_BASE_URL.strip())
             try:
-                parser_port = parser_origin.port
+                _ = parser_origin.port
             except ValueError as exc:
                 raise ValueError("PARSER_BASE_URL contient un port invalide.") from exc
             parser_host = (parser_origin.hostname or "").lower()
