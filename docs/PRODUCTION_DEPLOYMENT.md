@@ -7,6 +7,7 @@ Le fichier docker-compose.production.yaml est distinct du stack de développemen
 - PostgreSQL sans port publié sur l'hôte, sur un réseau interne dédié.
 - Backend FastAPI sans port publié, sans montage du code source, en lecture seule avec /tmp borné, utilisateur non privilégié, capacités supprimées et limites CPU/mémoire/PID.
 - Parseur PDF/DOCX isolé sur son propre réseau interne, sans accès à PostgreSQL, ClamAV ou au réseau public.
+- Le backend n'envoie le jeton partagé du parseur qu'à une destination HTTP interne : nom de service Docker ou DNS sous un suffixe interne autorisé (`.internal`, `.local`, `.svc`, `.cluster.local`), ou adresse IP privée.
 - ClamAV sur un réseau interne partagé uniquement avec le backend, plus un réseau de sortie réservé aux mises à jour de signatures.
 - Frontend Vue compilé et servi par Nginx non privilégié, avec terminaison TLS, redirection HTTP vers HTTPS et proxy API same-origin.
 - Aucun port PostgreSQL, parser, ClamAV ou backend publié ; seuls les ports HTTP/HTTPS du frontend sont exposés.
