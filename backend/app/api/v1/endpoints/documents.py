@@ -403,6 +403,15 @@ async def preview_document(
     if not doc or not can_read_document(current_user, doc):
         raise HTTPException(status_code=404, detail="Document introuvable")
 
+    # When the original binary or a digest is stored, never expose extracted
+    # text if the source no longer matches its persisted SHA-256. Legacy
+    # text-only records (both fields absent) remain previewable.
+    if (doc.file_data is not None or doc.file_sha256) and not document_integrity_valid(doc):
+        raise HTTPException(
+            status_code=409,
+            detail="Intégrité du document compromise ou non vérifiable. Aperçu bloqué.",
+        )
+
     text_content = doc.content_text or ""
     preview_limit = 20_000
     return {
