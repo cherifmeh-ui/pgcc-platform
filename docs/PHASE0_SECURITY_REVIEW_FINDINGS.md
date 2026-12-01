@@ -698,3 +698,15 @@ Aucun nouveau défaut confirmé nécessitant une modification du code n'a été 
 
 ### Limites maintenues
 Les tests de restauration CI démontrent la procédure automatisée sur une base de test, pas la capacité de restauration de l'infrastructure CTF. Restent obligatoires : restauration réelle avec sauvegardes et clés CTF, validation WAL/PITR et RPO/RTO, configuration réseau/secrets/CORS/SameSite, supervision, pentest indépendant, revue humaine complète et recette RSSI/DI. **La Phase 0 reste ouverte.**
+
+
+### Revue complémentaire IDOR — conformité, risques et actions (1er décembre 2026)
+
+- Conformité ISO : les lectures de preuves filtrent les documents selon l'ACL GED et vérifient l'intégrité SHA-256 ; la création vérifie que l'évaluation référencée appartient au contrôle ISO demandé ; la vérification et la suppression rechargent et verrouillent les ressources concernées.
+- IA avancée : le périmètre documentaire est appliqué en SQL avant la limite de résultats et avant l'injection des extraits dans le prompt ; les documents altérés ou non lisibles sont exclus.
+- Cycle de vie des risques : une proposition d'acceptation doit référencer une évaluation résiduelle du même risque ; une proposition de traitement ne peut lier que des actions appartenant à ce risque ; les références de remplacement sont également vérifiées dans le périmètre du risque.
+- Actions : la création et la mise à jour vérifient la cohérence des références de contrôle et d'évaluation ISO ; les preuves d'efficacité sont soumises à l'ACL GED et au contrôle d'intégrité ; l'historique est refusé si une preuve liée n'est plus accessible ou intègre.
+- Rapports DG : la génération est réservée aux rôles disposant de reports.generate (admin et executive) ; le test HTTP confirme le refus d'un auditeur sans exécution de requête SQL.
+- RBAC : le test AST inventorie les routes métier et échoue si une route non-authentification ne déclare pas explicitement de permission ; la matrice exerce les permissions déclarées contre tous les rôles connus.
+
+Aucun défaut IDOR confirmé n'a été relevé dans ces parcours. Cette revue statique et les tests existants ne remplacent pas un pentest ni une revue indépendante exhaustive. Les cas concurrents et les accès par identifiants doivent continuer à être étendus au fil des modules.
