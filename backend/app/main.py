@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
+from app.core.security import get_signing_key, get_verification_key
 from app.core.database import AsyncSessionLocal, Base, engine
 from app.api.v1.router import api_router
 from app.api.v1.endpoints.auth import router as auth_router
@@ -18,6 +19,11 @@ from app.services.mfa_encryption import assert_no_plaintext_mfa_secrets
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Fail fast: invalid or mismatched RS256 keys must prevent the API from
+    # becoming healthy rather than surfacing as a 500 on the first login.
+    get_signing_key()
+    get_verification_key()
+
     from app.models import user, security_log, audit, audit_outbox, risk, risk_lifecycle, asset, supplier, refresh_token_session, auth_rate_limit_bucket, action_verification, iso_control_evidence  # noqa: F401
 
     if settings.ENVIRONMENT.lower() == "development":
