@@ -587,3 +587,24 @@ Cette preuve valide le pipeline automatisé sur ce SHA. Elle ne clôt pas la rev
 - HEAD code dab14279bff84f4d00d5f0bcc91dfd6f792b156f : workflow 46452122320, **5/5 jobs réussis** ; backend 737 passés / 89 ignorés ; PostgreSQL 87 passés ; Playwright et build frontend réussis.
 - Ce correctif stabilise le test E2E ; il ne modifie pas les règles métier de la Cartographie.
 
+
+
+## Validation complémentaire — HEAD f4abedb (01/12/2026)
+
+Le HEAD code `f4abedbc83a057b30ddfd362ceda114cd6c8661e` a obtenu **5/5 jobs réussis** dans le workflow Push GitHub Actions `46615526888` :
+
+- Backend : **755 tests passés, 90 ignorés**.
+- PostgreSQL : **88 tests passés**, dont le test de relecture d'une session refresh après rotation concurrente.
+- Frontend : **36 tests navigateur passés** sur Chromium, Firefox et WebKit, puis build réussi.
+- Compose smoke et runtime de production réussis.
+
+### Corrections incluses dans ce HEAD
+
+- Aperçu GED : si un binaire original ou une empreinte est présent, l'aperçu du texte extrait est refusé (HTTP 409) lorsque le contrôle SHA-256 échoue. Les enregistrements historiques purement textuels, sans binaire ni empreinte, restent consultables selon leur ACL.
+- Rapports d'audit : aucune transition de revue (approbation, rejet ou demande de modification) n'est enregistrée si l'instantané canonique ne correspond plus à son SHA-256.
+- Plans d'action et risques : les mises à jour rejettent les valeurs nulles explicites sur les champs requis et les titres blancs ; les champs réellement facultatifs restent effaçables.
+- Authentification : le logout force le rafraîchissement de l'objet ORM relu sous verrou (`populate_existing=True`) afin de ne pas prendre une décision sur un état périmé chargé avant l'attente du verrou. Un test PostgreSQL dédié reproduit le scénario d'identité en mémoire périmée après une rotation concurrente.
+
+La preuve du workflow Push valide ce SHA. Le workflow Pull Request distinct doit également terminer son contrôle frontend avant d'être considéré vert. La PR #1 reste Draft et non fusionnée.
+
+**Phase 0 reste ouverte.** La revue humaine exhaustive du diff, le pentest indépendant, la recette RSSI/DI et les validations sur l'infrastructure CTF (secrets, réseau, restauration réelle, RPO/RTO et supervision) restent des gates distincts.
