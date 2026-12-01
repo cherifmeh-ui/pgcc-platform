@@ -54,6 +54,37 @@ def test_supplier_contact_validates_email_and_name():
         SupplierContactCreate(full_name="Contact", email="not-an-email")
 
 
+@pytest.mark.parametrize("field", ["full_name", "contact_type", "is_active"])
+def test_supplier_contact_update_rejects_null_required_fields(field):
+    from app.api.v1.endpoints.suppliers import SupplierContactUpdate
+    with pytest.raises(ValidationError):
+        SupplierContactUpdate(**{field: None})
+
+
+def test_supplier_contact_update_allows_clearing_optional_fields():
+    from app.api.v1.endpoints.suppliers import SupplierContactUpdate
+    update = SupplierContactUpdate(role=None, email=None, phone=None)
+    assert update.model_dump(exclude_unset=True) == {
+        "role": None, "email": None, "phone": None,
+    }
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "reference", "title", "contract_type", "start_date", "notice_period_days",
+        "auto_renew", "status", "clause_confidentiality",
+        "clause_incident_notification", "clause_audit_right",
+        "clause_business_continuity", "clause_reversibility",
+        "clause_data_location", "clause_subcontracting",
+        "clause_data_return_destruction",
+    ],
+)
+def test_supplier_contract_update_rejects_null_required_fields(field):
+    with pytest.raises(ValidationError):
+        SupplierContractUpdate(**{field: None})
+
+
 def test_supplier_models_have_expected_constraints():
     assert Supplier.__tablename__ == "suppliers"
     assert SupplierContact.__tablename__ == "supplier_contacts"
