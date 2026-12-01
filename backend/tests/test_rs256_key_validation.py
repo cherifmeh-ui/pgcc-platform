@@ -42,6 +42,8 @@ def test_rs256_loads_matching_rsa_keypair(tmp_path, monkeypatch):
 
     assert b"BEGIN PRIVATE KEY" in private_pem.encode()
     assert b"BEGIN PUBLIC KEY" in public_pem.encode()
+    token = security.create_access_token("rssi@ctf.tn", "admin")
+    assert security.decode_token(token)["sub"] == "rssi@ctf.tn"
 
 
 def test_rs256_rejects_mismatched_keypair(tmp_path, monkeypatch):
