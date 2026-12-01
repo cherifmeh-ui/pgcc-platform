@@ -56,3 +56,27 @@ def test_production_rejects_unsafe_or_malformed_cors_origins(origins):
 def test_production_rejects_mixed_dev_and_public_origins():
     with pytest.raises(ValidationError, match="localhost"):
         make_settings(CORS_ORIGINS="https://pgcc.example.test,http://localhost:5173")
+
+
+
+def test_production_accepts_internal_parser_dns_and_private_ip():
+    assert make_settings(PARSER_BASE_URL="http://parser.internal:8090").PARSER_BASE_URL
+    assert make_settings(PARSER_BASE_URL="http://10.20.0.15:8090").PARSER_BASE_URL
+
+
+@pytest.mark.parametrize(
+    "parser_url",
+    [
+        "https://parser.internal:8090",
+        "http://attacker.example:8090",
+        "http://127.0.0.1:8090",
+        "http://8.8.8.8:8090",
+        "http://user:secret@parser.internal:8090",
+        "http://parser.internal:8090/v1",
+        "http://parser.internal:invalid",
+        "http://parser.internal:8090?target=attacker",
+    ],
+)
+def test_production_rejects_external_or_malformed_parser_url(parser_url):
+    with pytest.raises(ValidationError):
+        make_settings(PARSER_BASE_URL=parser_url)
