@@ -8,7 +8,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile, File, status
 from fastapi.responses import Response
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 from sqlalchemy import select, func, case
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased, load_only
@@ -124,6 +124,30 @@ class AssetUpdate(BaseModel):
     last_inventory_date: datetime | None = None
     end_of_support_date: datetime | None = None
     comment: str | None = None
+
+    @field_validator("name")
+    @classmethod
+    def normalize_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("Le nom de l'actif ne peut pas être vide")
+        return value
+
+    @model_validator(mode="after")
+    def reject_null_required_fields(self):
+        required_fields = ("reference", "name", "asset_type", "lifecycle_status", "criticality")
+        null_fields = [
+            field for field in required_fields
+            if field in self.model_fields_set and getattr(self, field) is None
+        ]
+        if null_fields:
+            raise ValueError(
+                "Les champs obligatoires de l'actif ne peuvent pas être définis à null : "
+                + ", ".join(null_fields)
+            )
+        return self
 
 
 class AssetResponse(AssetFields):
