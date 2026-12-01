@@ -491,3 +491,57 @@ def test_risk_action_restrict_migration_matches_models_and_preserves_history():
     assert 'passive_deletes="all"' in risk_model
     assert "delete-orphan" not in risk_model
     assert 'ondelete="CASCADE"' in source.split("def downgrade() -> None:", 1)[1]
+
+
+
+def test_audit_evidence_link_migration_enforces_scope_and_append_only_history():
+    migration = MIGRATIONS_DIR / "0048_audit_evidence_links.py"
+    source = migration.read_text(encoding="utf-8")
+    model_source = (
+        MIGRATIONS_DIR.parent.parent / "app" / "models" / "audit.py"
+    ).read_text(encoding="utf-8")
+    assert 'revision = "0048_audit_evidence_links"' in source
+    assert 'down_revision = "0047_audit_report_versions"' in source
+    assert "ck_audit_evidence_links_single_target" in source
+    assert "ck_audit_evidence_links_rationale_nonblank" in source
+    assert "uq_audit_evidence_link_events_sequence" in source
+    assert "pgcc_validate_audit_evidence_link_target" in source
+    assert "trg_audit_evidence_links_target_consistency" in source
+    assert "trg_audit_evidence_links_immutable" in source
+    assert "trg_audit_evidence_link_events_append_only" in source
+    assert "ondelete=\\"RESTRICT\\"" in source
+    assert "class AuditEvidenceLink" in model_source
+    assert "class AuditEvidenceLinkEvent" in model_source
+
+
+def test_audit_evidence_link_api_pins_document_hash_and_checks_acl_and_integrity():
+    endpoint = (
+        MIGRATIONS_DIR.parent.parent / "app" / "api" / "v1" / "endpoints" / "audits.py"
+    )
+    source = endpoint.read_text(encoding="utf-8")
+    create = source.split('async def create_engagement_evidence_link(', 1)[1].split(
+        '@router.get(\\"/evidence/{evidence_link_id}/events\\"', 1
+    )[0]
+    assert ".with_for_update()" in create
+    assert "can_read_document(current_user, document)" in create
+    assert "document_integrity_valid(document)" in create
+    assert "file_sha256=document.file_sha256" in create
+    assert 'sequence_number=1' in create
+    assert "await enqueue_audit_event(" in create
+    assert "await db.commit()" in create
+    assert "await db.rollback()" in create
+
+
+def test_audit_evidence_reactivation_revalidates_document_integrity():
+    endpoint = (
+        MIGRATIONS_DIR.parent.parent / "app" / "api" / "v1" / "endpoints" / "audits.py"
+    )
+    source = endpoint.read_text(encoding="utf-8")
+    transition = source.split("async def add_audit_evidence_link_event(", 1)[1]
+    assert "select(AuditEvidenceLink)" in transition
+    assert ".with_for_update()" in transition
+    assert "document_integrity_valid(document)" in transition
+    assert "document.file_sha256 != link.file_sha256" in transition
+    assert "uq_audit_evidence_link_events_sequence" in (
+        MIGRATIONS_DIR / "0048_audit_evidence_links.py"
+    ).read_text(encoding="utf-8")
